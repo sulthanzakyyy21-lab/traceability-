@@ -17,7 +17,7 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     const dens = avg(vf2Rows, 'Density (g/L)');
     qcMap['qc_dryer_vf2_density'] = dens !== '-' ? `${dens} g/L` : '-';
     qcMap['qc_dryer_vf2_fm'] = vf2Rows.some((r) => String(r['FM']).toUpperCase() === 'NOT OK') ? 'Not OK' : 'Tidak ada';
-    qcMap['qc_dryer_vf2_visual'] = vf2Rows[0]?.['Vis'] || 'OK';
+    qcMap['qc_dryer_vf2_visual'] = vf2Rows[0]?.['Vis'] || '-';
     qcMap['qc_dryer_vf2_warna'] = avg(vf2Rows, 'Warna');
     qcMap['qc_dryer_vf2_brix'] = avg(vf2Rows, 'Brix (°brix)');
     qcMap['qc_dryer_vf2_ph'] = avg(vf2Rows, 'pH');

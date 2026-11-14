@@ -15,7 +15,14 @@ async function createBackup() {
   const backupPath = path.join(backupDir, backupFilename);
   const sha256Path = `${backupPath}.sha256`;
 
-  const tablesToBackup = [...ALLOWED_TABLES, 'users', 'audit_logs'];
+  const tablesToBackup = [
+    ...ALLOWED_TABLES,
+    'users',
+    'audit_logs',
+    'audit_manual_verifications',
+    'audit_session_state',
+    'traceability_work_orders'
+  ];
   const dump = {
     version: '1.0',
     createdAt: new Date().toISOString(),

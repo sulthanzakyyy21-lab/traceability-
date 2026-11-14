@@ -141,24 +141,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName)
   let totalAffected = 0;
 
   try {
-    const [fkRows] = await conn.query(
-      `SELECT 1 FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_TYPE = 'FOREIGN KEY' LIMIT 1`,
-      [tableName]
-    );
-    const hasFk = fkRows.length > 0;
-
-    if (hasFk) {
-      await conn.beginTransaction();
-      await conn.query(`DELETE FROM \`${tableName}\``);
-    } else {
-      try {
-        await conn.query(`TRUNCATE TABLE \`${tableName}\``);
-      } catch {
-        await conn.query(`DELETE FROM \`${tableName}\``);
-        await conn.query(`ALTER TABLE \`${tableName}\` AUTO_INCREMENT = 1`);
-      }
-      await conn.beginTransaction();
-    }
+    await conn.beginTransaction();
 
     for (let i = 0; i < rowsToProcess.length; i += CHUNK_SIZE) {
       const chunk = rowsToProcess.slice(i, i + CHUNK_SIZE);
@@ -169,14 +152,11 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName)
       totalAffected += res.affectedRows || 0;
     }
     await conn.commit();
-    if (hasFk) {
-      await conn.query(`ALTER TABLE \`${tableName}\` AUTO_INCREMENT = 1`);
-    }
 
-    const msg = `Berhasil Full Refresh: ${rowsToProcess.length.toLocaleString()} baris data disinkronkan 100% identik dengan spreadsheet.`;
+    const msg = `Berhasil Sinkronisasi: ${totalAffected.toLocaleString()} baris data baru ditambahkan ke ${tableName} (aman tanpa data loss).`;
 
     return {
-      imported: rowsToProcess.length,
+      imported: totalAffected,
       updated: totalAffected,
       duplicates: inBatchDuplicates,
       table: tableName,

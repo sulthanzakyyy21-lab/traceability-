@@ -21,7 +21,7 @@ async function migrateGbbTables() {
       \`surat_jalan\` VARCHAR(100) NULL,
       \`status_mutu\` VARCHAR(50) NULL,
       \`tanggal_serah_terima\` VARCHAR(150) NULL,
-      \`pic_rmw\` VARCHAR(100) DEFAULT 'Moch. Solichudin',
+      \`pic_rmw\` VARCHAR(100) DEFAULT NULL,
       \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
       INDEX \`idx_gbb_jenis_tgl\` (\`jenis_kopi\`, \`tanggal_masuk\`),
       INDEX \`idx_gbb_surat_jalan\` (\`surat_jalan\`)

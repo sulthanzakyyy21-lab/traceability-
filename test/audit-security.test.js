@@ -151,7 +151,7 @@ describe('SJA-PRAS v1.0 Security, Audit & DR Controls', () => {
     assert.strictEqual(typeof changeUserPassword, 'function', 'Fungsi changeUserPassword wajib tersedia');
   });
 
-  test('TC-18: Verifikasi Anti-Halusinasi PA (Zero Hardcoded Fallback & Pure DB Integrity)', () => {
+  test('TC-18: Verifikasi Anti-Halusinasi PA & Produksi (Zero Hardcoded Fallback & Pure DB Integrity)', () => {
     const paServiceSrc = fs.readFileSync(path.resolve(__dirname, '../server/services/paService.js'), 'utf8');
     assert.strictEqual(paServiceSrc.includes("'08/07/2026'"), false, "Dilarang keras hardcode fallback '08/07/2026' di paService.js");
 
@@ -160,6 +160,17 @@ describe('SJA-PRAS v1.0 Security, Audit & DR Controls', () => {
 
     const paWaterSrc = fs.readFileSync(path.resolve(__dirname, '../server/services/paWaterService.js'), 'utf8');
     assert.strictEqual(paWaterSrc.includes("'Jefri & Reza'"), false, "Dilarang keras hardcode PIC 'Jefri & Reza' di paWaterService.js");
+
+    const gbbSrc = fs.readFileSync(path.resolve(__dirname, '../server/services/gbbService.js'), 'utf8');
+    assert.strictEqual(gbbSrc.includes("'Moch. Solichudin'"), false, "Dilarang keras hardcode fallback 'Moch. Solichudin' di gbbService.js");
+
+    const roastSrc = fs.readFileSync(path.resolve(__dirname, '../server/services/roastingService.js'), 'utf8');
+    assert.strictEqual(roastSrc.includes("'Galih, Barry, Alfian, Baghas'"), false, "Dilarang keras hardcode fallback personil 'Galih, Barry, Alfian, Baghas' di roastingService.js");
+    assert.strictEqual(roastSrc.includes("'018 SK'"), false, "Dilarang keras hardcode material fallback '018 SK' di roastingService.js");
+    assert.strictEqual(roastSrc.includes("'Heri S.'"), false, "Dilarang keras substitusi nama personil 'Heri S.' di roastingService.js");
+
+    const verifRouteSrc = fs.readFileSync(path.resolve(__dirname, '../server/routes/verificationRoute.js'), 'utf8');
+    assert.strictEqual(verifRouteSrc.includes("router.post('/', verifyToken"), true, "Endpoint verifikasi wajib dilindungi verifyToken");
   });
 
 });

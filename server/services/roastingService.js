@@ -82,7 +82,7 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       waktu_proses: `${formatDT(first.Stamp, first.Stamp)} - ${formatDT(last.Stamp, last.Stamp)}`,
       mesin_goreng: matchedMachine, jenis_kopi_goreng: modeGoreng.join(', ') || null,
       silo_degassing: siloNumbers.join(' & '), jumlah_batch: roastRows.length,
-      operator_produksi: uniqueJoin(roastRows.map((r) => r['Nama Petugas'] === 'Heri' ? 'Heri S.' : r['Nama Petugas']), ', ') || '-',
+      operator_produksi: uniqueJoin(roastRows.map((r) => r['Nama Petugas']), ', ') || 'Data tidak ditemukan',
       jenis_biji_mentah: jenisKopi.join(', ') || null, silo_cell_terpakai: siloCellDisplay || null,
       total_kopi_mentah_kg: null, total_kopi_matang_kg: null, yield_roasting: '', yield_roasting_num: null,
       columns: TABLE_COLUMNS_MAP[matchedTable] || TABLE_COLUMNS_MAP['roasting_probat'] || [], raw_rows: roastRows,
@@ -159,7 +159,8 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
     }
 
     const rawOps = uniqueJoin(roastRows.map((r) => r['Nama Petugas']), ', ');
-    const upbmOps = rawOps ? (rawOps.includes('Galih') ? 'Galih, Barry, Alfian, Baghas' : rawOps) : 'Galih, Barry, Alfian, Baghas';
+    const notFound = 'Data tidak ditemukan';
+    const upbmOps = rawOps || notFound;
     const upbmTotalDisplay = '-'; // Sesuai instruksi audit, dikosongkan karena nilai sama dengan Mass Balance
 
     // Abnormalitas UPBM: jika tidak ada kecacatan nyata di proses pengisian silo, isi 'tidak ada'
@@ -171,11 +172,10 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       ? upbmRawRows.map((r) => r.keterangan).filter(Boolean).join('; ')
       : 'tidak ada';
 
-    const notFound = 'Data tidak ditemukan';
     const upbm = {
       waktu_inload: upbmInloadTime || notFound, bstb: notFound, nomor_bstb: notFound, pic_qc: notFound,
-      jenis_biji: jenisKopi.join(', ') || '018 SK', jenis_biji_kopi_mentah: jenisKopi.join(', ') || '018 SK',
-      silo_cell: siloCellDisplay || '8, 1, 2, 4, 5 & 6', disposisi: '100%',
+      jenis_biji: jenisKopi.join(', ') || notFound, jenis_biji_kopi_mentah: jenisKopi.join(', ') || notFound,
+      silo_cell: siloCellDisplay || notFound, disposisi: upbmRawRows.length > 0 ? '100%' : notFound,
       total_biji: upbmTotalDisplay, total_kopi_mentah_dipakai: upbmTotalDisplay,
       abnormalitas: upbmAbnorm, catatan_abnormalitas: upbmAbnorm, operator: upbmOps, operator_produksi: upbmOps,
       palets: upbmPalets, paletShiftMap, raw_rows: upbmRawRows,

@@ -47,23 +47,34 @@ async function getEmpInternalChecklist(tower, targetDate) {
     const sessionDate = formatDmy(latestDate);
     const sessionDateIndo = formatIndoFullDate(latestDate);
 
-    const items = sessionRows.map((r, idx) => ({
-      no: idx + 1,
-      tanggal: sessionDate,
-      tanggalIndo: sessionDateIndo,
-      jam: String(r['Waktu Analisa'] || '').slice(0, 5).replace(':', '.'),
-      titikUji: r['Titik Uji'],
-      team: r.Team || '-',
-      area: r.Area || 'Packing',
-      zona: r['Jenis Uji'] || 'EMP Zona 1',
-      ecoli: !r['Indikator E-coli (Negatif)'] || r['Indikator E-coli (Negatif)'] === '0' ? 'Negatif' : String(r['Indikator E-coli (Negatif)']),
-      coliform: String(r['Indikator Coliform (<10)'] ?? '0'),
-      entero: !r['Indikator Enterobacteriaceae (100)'] || r['Indikator Enterobacteriaceae (100)'] === '0' || r['Indikator Enterobacteriaceae (Negatif)'] === '0' ? 'Negatif' : String(r['Indikator Enterobacteriaceae (100)'] || r['Indikator Enterobacteriaceae (Negatif)']),
-      tpc: String(r['Indikator TPC (<3000)'] ?? '0'),
-      ym: String(r['Spoilage Yeast & Mold (<100)'] ?? '0'),
-      noted: r.Noted || '-',
-      status: 'OK'
-    }));
+    const items = sessionRows.map((r, idx) => {
+      const isEcoliPos = r['Indikator E-coli (Negatif)'] && !['0', 'negatif', 'negative', '-'].includes(String(r['Indikator E-coli (Negatif)']).trim().toLowerCase());
+      const coliformNum = parseFloat(r['Indikator Coliform (<10)']);
+      const isColiformOver = !isNaN(coliformNum) && coliformNum >= 10;
+      const tpcNum = parseFloat(r['Indikator TPC (<3000)']);
+      const isTpcOver = !isNaN(tpcNum) && tpcNum > 3000;
+      const ymNum = parseFloat(r['Spoilage Yeast & Mold (<100)']);
+      const isYmOver = !isNaN(ymNum) && ymNum > 100;
+      const status = (isEcoliPos || isColiformOver || isTpcOver || isYmOver) ? 'Out of Spec' : 'OK';
+
+      return {
+        no: idx + 1,
+        tanggal: sessionDate,
+        tanggalIndo: sessionDateIndo,
+        jam: String(r['Waktu Analisa'] || '').slice(0, 5).replace(':', '.'),
+        titikUji: r['Titik Uji'],
+        team: r.Team || '-',
+        area: r.Area || 'Packing',
+        zona: r['Jenis Uji'] || 'EMP Zona 1',
+        ecoli: !r['Indikator E-coli (Negatif)'] || r['Indikator E-coli (Negatif)'] === '0' ? 'Negatif' : String(r['Indikator E-coli (Negatif)']),
+        coliform: String(r['Indikator Coliform (<10)'] ?? '0'),
+        entero: !r['Indikator Enterobacteriaceae (100)'] || r['Indikator Enterobacteriaceae (100)'] === '0' || r['Indikator Enterobacteriaceae (Negatif)'] === '0' ? 'Negatif' : String(r['Indikator Enterobacteriaceae (100)'] || r['Indikator Enterobacteriaceae (Negatif)']),
+        tpc: String(r['Indikator TPC (<3000)'] ?? '0'),
+        ym: String(r['Spoilage Yeast & Mold (<100)'] ?? '0'),
+        noted: r.Noted || '-',
+        status,
+      };
+    });
 
     return {
       tower: isT2 ? 'Tower 2' : 'Tower 1',

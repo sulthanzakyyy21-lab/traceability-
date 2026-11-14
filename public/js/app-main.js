@@ -1538,7 +1538,7 @@ createApp({
             {
               label: 'PIC RMW',
               isHeader: false,
-              directValue: del.pic || 'Moch. Solichudin',
+              directValue: del.pic || 'Data tidak ditemukan',
               isLastOfBatch: dIdx < deliveries.length - 1,
             }
           );

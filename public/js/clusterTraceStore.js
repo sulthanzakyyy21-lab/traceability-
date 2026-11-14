@@ -442,7 +442,7 @@ function buildClusterData(traceResult, tower = '1') {
         { no: 2, category: 'Evaporasi', parameter: 'TS Evaporasi (%)', standar: '50 - 58 %', hasil: d.qc?.qc_evap_ts || '-', status: d.qc?.qc_evap_ts ? 'Lolos Mutu' : '-' },
         { no: 3, category: 'Evaporasi', parameter: 'Density Evaporasi (g/L)', standar: '1180 - 1240 g/L', hasil: d.qc?.qc_evap_density || '-', status: d.qc?.qc_evap_density ? 'Lolos Mutu' : '-' },
         { no: 4, category: 'Evaporasi', parameter: 'pH Evaporasi', standar: '5.1 - 5.5', hasil: d.qc?.qc_evap_ph || '-', status: d.qc?.qc_evap_ph ? 'Lolos Mutu' : '-' },
-        { no: 5, category: 'Evaporasi', parameter: 'Vis/FM Evaporasi', standar: 'Bebas Kontaminan', hasil: d.qc?.qc_evap_vis || 'OK', status: 'Lolos Mutu' },
+        { no: 5, category: 'Evaporasi', parameter: 'Vis/FM Evaporasi', standar: 'Bebas Kontaminan', hasil: d.qc?.qc_evap_vis || '-', status: d.qc?.qc_evap_vis ? (String(d.qc.qc_evap_vis).toUpperCase().includes('NOT OK') ? 'Out of Spec' : 'Lolos Mutu') : '-' },
         { no: 6, category: 'Final Tank', parameter: 'Brix Final Tank (°brix)', standar: '52 - 62 °brix', hasil: d.qc?.qc_ft_brix || '-', status: d.qc?.qc_ft_brix ? 'Lolos Mutu' : '-' },
         { no: 7, category: 'Final Tank', parameter: 'TS Final Tank (%)', standar: '48 - 56 %', hasil: d.qc?.qc_ft_ts || '-', status: d.qc?.qc_ft_ts ? 'Lolos Mutu' : '-' },
         { no: 8, category: 'Final Tank', parameter: 'Density Final Tank (g/L)', standar: '1150 - 1220 g/L', hasil: d.qc?.qc_ft_density || '-', status: d.qc?.qc_ft_density ? 'Lolos Mutu' : '-' },

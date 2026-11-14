@@ -88,7 +88,7 @@ router.post('/:tableName/row', verifyToken, requireRole('admin'), async (req, re
   }
 });
 
-router.get('/:tableName/columns', async (req, res) => {
+router.get('/:tableName/columns', verifyToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
@@ -157,7 +157,7 @@ router.delete('/:tableName', verifyToken, requireRole('admin'), async (req, res)
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/:tableName/count', async (req, res) => {
+router.get('/:tableName/count', verifyToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
@@ -166,7 +166,7 @@ router.get('/:tableName/count', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/:tableName/equipments', async (req, res) => {
+router.get('/:tableName/equipments', verifyToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
@@ -174,7 +174,7 @@ router.get('/:tableName/equipments', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/:tableName/rows', async (req, res) => {
+router.get('/:tableName/rows', verifyToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });

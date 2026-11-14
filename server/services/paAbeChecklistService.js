@@ -53,15 +53,7 @@ async function getAbeChecklist(tower, targetDate) {
         );
       }
 
-      if (rows.length === 0) {
-        [rows] = await pool.query(
-          `SELECT * FROM \`${tbl}\` 
-           WHERE (\`Titik Uji\` LIKE ? OR \`Titik Uji\` LIKE ?)
-             AND TPC IS NOT NULL AND TPC != '-'
-           ORDER BY Tanggal DESC, id DESC LIMIT 1`,
-          [`%${pt.code}%`, `%RH ${pt.code.slice(2)}%`]
-        );
-      }
+
 
       const match = rows[0] || null;
       const tpcVal = match ? String(match.TPC ?? '-') : '-';

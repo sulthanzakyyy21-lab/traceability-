@@ -24,8 +24,11 @@ router.get('/active', async (req, res) => {
 router.post('/start', verifyToken, requireRole('admin'), async (req, res) => {
   try {
     const { no_batch, tahun, tower } = req.body;
+    if (!no_batch || !String(no_batch).trim()) {
+      return res.status(400).json({ success: false, error: 'Nomor batch wajib disertakan untuk memulai sesi audit.' });
+    }
     const session = await startSession({
-      no_batch: no_batch || 'A370/26',
+      no_batch: String(no_batch).trim(),
       tahun: tahun || 2026,
       tower: tower || '1',
       user: req.user?.username || 'admin'

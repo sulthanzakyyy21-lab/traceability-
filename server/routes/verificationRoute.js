@@ -1,8 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const { saveVerification, resetVerification, getVerification } = require('../services/verificationService');
+const { verifyToken, requireRole } = require('../middleware/auth');
 
-router.post('/', async (req, res) => {
+router.post('/', verifyToken, async (req, res) => {
   try {
     const {
       no_batch, tahun, tower, konsentrasi_lye, helper_packing,
@@ -32,7 +33,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.post('/reset', async (req, res) => {
+router.post('/reset', verifyToken, requireRole('admin'), async (req, res) => {
   try {
     const { no_batch, tahun, tower } = req.body;
     if (!no_batch) {

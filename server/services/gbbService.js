@@ -160,8 +160,8 @@ async function getGbbFlow(batch, tahun, jenisKopiMentah, extractionStartStr, upb
         verifikasi_truk: ['100%', 'OK', 'PASS'].includes(String(r.status_mutu || '').toUpperCase()) ? 'OK' : (r.status_mutu || 'OK'),
         kadar_air: r.kadar_air || null,
         tgl_serah_terima: resolvedSerah || '-',
-        pic: r.pic || picRmw || 'Moch. Solichudin',
-        pic_rmw: r.pic || picRmw || 'Moch. Solichudin',
+        pic: r.pic || picRmw || 'Data tidak ditemukan',
+        pic_rmw: r.pic || picRmw || 'Data tidak ditemukan',
       };
     });
 

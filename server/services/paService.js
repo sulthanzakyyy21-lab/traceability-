@@ -110,23 +110,25 @@ async function getPaFlow(batch, tahun, tower, extractionDate, packingDate, dryer
     konsentrasi_lye: '-', rinse: (ftCipChecklist?.items?.length > 0 || cipFinalTank) ? 'OK' : '-', swab: cipFinalTank?.swab ? String(cipFinalTank.swab) : (ftCipChecklist?.items?.length ? 'OK' : '-'), pic: '-'
   };
 
+  const copSwabVal = copTable?.rows?.find(r => r.Swab && String(r.Swab).trim() !== '' && String(r.Swab).trim() !== '-') ? String(copTable.rows.find(r => r.Swab).Swab) : null;
   const copSummary = {
     tanggal: (packingCopChecklist?.latestCipDate && packingCopChecklist.latestCipDate !== '-') ? packingCopChecklist.latestCipDate : (copTable?.rows?.[0] ? formatDmy(copTable.rows[0]['Tanggal & Waktu'] || copTable.rows[0].Stamp) : '-'),
-    swab: copTable?.rows?.length > 0 ? 'OK' : 'Data tidak ditemukan di database',
+    swab: copSwabVal || (packingCopChecklist?.recordedItems > 0 ? `${packingCopChecklist.recordedItems} Titik Terverifikasi` : 'Data tidak ditemukan di database'),
     pic: 'Data tidak ditemukan di database'
   };
 
   const empSummary = {
     internal_tanggal: empInternalChecklist?.sessionDate || (empDate || 'Data tidak ditemukan di database'),
-    internal_hasil: empInternalChecklist?.items?.length > 0 ? 'OK' : 'Data tidak ditemukan di database',
+    internal_hasil: empInternalChecklist?.items?.length > 0 ? `${empInternalChecklist.items.length} Titik Sampling Terverifikasi` : 'Data tidak ditemukan di database',
     external_tanggal: empExternalChecklist?.sessionDate || 'Data tidak ditemukan di database',
     external_hasil: empExternalChecklist?.items?.length > 0 ? 'Titik sampling terverifikasi di DB' : 'Data tidak ditemukan di database',
     pic: 'Data tidak ditemukan di database'
   };
 
+  const isAbeAllOk = abeChecklist?.items?.length > 0 && abeChecklist.items.every(it => it.status === 'Sesuai Standar');
   const abeSummary = {
     tanggal: abeChecklist?.sessionDate || (abeDate || 'Data tidak ditemukan di database'),
-    hasil: abeChecklist?.items?.length > 0 ? 'Sesuai Standar (≤1000 CFU/m³)' : 'Data tidak ditemukan di database',
+    hasil: abeChecklist?.items?.length > 0 ? (isAbeAllOk ? 'Sesuai Standar (≤1000 CFU/m³)' : 'Evaluasi Standar Mikrobiologi') : 'Data tidak ditemukan di database',
     pic: 'Data tidak ditemukan di database'
   };
 

@@ -57,7 +57,7 @@ async function getActiveSession(filter = {}) {
     if (!row) {
       return {
         session_key: cleanBatch || 'current',
-        no_batch: cleanBatch || 'A370/26',
+        no_batch: cleanBatch || '',
         tahun: parseInt(filter.tahun, 10) || 2026,
         tower: String(filter.tower || '1').trim(),
         status: 'idle',

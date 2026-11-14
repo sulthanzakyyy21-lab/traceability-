@@ -13,7 +13,9 @@ const loginSchema = z.object({
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Kata sandi saat ini wajib diisi'),
-  newPassword: z.string().min(8, 'Kata sandi baru minimal 8 karakter'),
+  newPassword: z.string().refine((val) => validatePasswordPolicy(val).valid, {
+    message: 'Kata sandi baru minimal 15 karakter dan tidak boleh menggunakan kata sandi umum (NIST SP 800-63B-4).',
+  }),
 });
 
 const createUserSchema = z.object({

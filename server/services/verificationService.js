@@ -95,7 +95,7 @@ async function saveVerification(payload) {
     try {
       const dur = durSec || verified.duration_seconds || 1;
       await pool.query(
-        "UPDATE `audit_session_state` SET `status` = 'completed', `end_time` = NOW(), `duration_seconds` = CASE WHEN `duration_seconds` = 0 THEN ? ELSE `duration_seconds` END WHERE `no_batch` = ? OR `session_key` = ? OR `session_key` = 'current'",
+        "UPDATE `audit_session_state` SET `status` = 'completed', `end_time` = NOW(), `duration_seconds` = CASE WHEN `duration_seconds` = 0 THEN ? ELSE `duration_seconds` END WHERE `no_batch` = ? OR `session_key` = ?",
         [dur, cleanBatch, cleanBatch]
       );
       await pool.query(
@@ -106,7 +106,7 @@ async function saveVerification(payload) {
   } else if (action === 'unverify_pa' || action === 'unverify_produksi') {
     try {
       await pool.query(
-        "UPDATE `audit_session_state` SET `status` = 'running' WHERE `no_batch` = ? OR `session_key` = ? OR `session_key` = 'current'",
+        "UPDATE `audit_session_state` SET `status` = 'running' WHERE `no_batch` = ? OR `session_key` = ?",
         [cleanBatch, cleanBatch]
       );
       await pool.query(
@@ -129,7 +129,7 @@ async function resetVerification(batch, tahun, tower) {
     );
     try {
       await pool.query(
-        "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` = ? OR `session_key` = ? OR `session_key` = 'current'",
+        "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` = ? OR `session_key` = ?",
         [cleanBatch, cleanBatch]
       );
       await pool.query(
