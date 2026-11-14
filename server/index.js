@@ -68,6 +68,7 @@ app.use(express.static(path.join(__dirname, '../public'), {
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/import', require('./routes/import'));
 app.use('/api/trace', require('./routes/trace'));
+app.use('/api/trace/work-orders', require('./routes/workOrderRoute'));
 app.use('/api/trace/session', require('./routes/sessionRoute'));
 app.use('/api/trace/verify', require('./routes/verificationRoute'));
 app.use('/api/gsheet', require('./routes/gsheet'));
@@ -85,10 +86,16 @@ migrateUsersTable().catch(e => console.error('[AuthMigration] Error:', e.message
 migrateAuditLogsTable().catch(e => console.error('[AuditMigration] Error:', e.message));
 require('./services/verificationService').initVerificationTable().catch(e => console.error('[VerificationMigration] Error:', e.message));
 require('./services/auditSessionService').initSessionTable().catch(e => console.error('[AuditSessionMigration] Error:', e.message));
+require('./services/workOrderService').initWorkOrderTable().catch(e => console.error('[WorkOrderMigration] Error:', e.message));
 
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Reject unknown /api/* routes with JSON 404 instead of SPA HTML
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, error: 'Endpoint API tidak ditemukan.' });
 });
 
 // SPA fallback

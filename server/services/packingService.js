@@ -29,7 +29,16 @@ async function getPackingFlow(batch, tahun, tower) {
     const totalBoKg = rows.reduce((sum, r) => sum + parseFloat(r.bo_kg || 0), 0);
 
     const kgPerBox = namaProduk.includes('25') ? 25 : 30;
-    const totalOutputKg = totalOkBox * kgPerBox;
+    const okOutputKg = totalOkBox * kgPerBox;
+    const holdOutputKg = totalHoldBox * kgPerBox;
+    const isHoldOnly = totalOkBox === 0 && totalHoldBox > 0;
+    const totalOutputKg = isHoldOnly ? holdOutputKg : okOutputKg;
+    const outputStatus = isHoldOnly ? 'HOLD' : (totalHoldBox > 0 ? 'OK_PARTIAL_HOLD' : 'OK');
+    const totalOutputText = isHoldOnly
+      ? `${totalHoldBox.toLocaleString()} Box Hold (${holdOutputKg.toLocaleString()} kg) — Status HOLD`
+      : (totalHoldBox > 0
+        ? `${totalOkBox.toLocaleString()} Box (${okOutputKg.toLocaleString()} kg) + ${totalHoldBox.toLocaleString()} Box Hold`
+        : `${totalOkBox.toLocaleString()} Box (${okOutputKg.toLocaleString()} kg)`);
 
     const validTemps = rows.map((r) => parseFloat(r.temp_ruang_packing)).filter((n) => !isNaN(n) && n > 0 && n < 60);
     const validRHs = rows.map((r) => parseFloat(r.rh_ruang_packing)).filter((n) => !isNaN(n) && n > 0 && n < 100);
@@ -61,8 +70,10 @@ async function getPackingFlow(batch, tahun, tower) {
       hold_box: totalHoldBox,
       bo_box: totalBoBox,
       bo_kg: totalBoKg,
+      output_status: outputStatus,
+      hold_output_kg: holdOutputKg,
       berat_box: `${kgPerBox} kg/box`,
-      total_output: `${totalOkBox.toLocaleString()} Box (${totalOutputKg.toLocaleString()} kg)`,
+      total_output: totalOutputText,
       total_output_kg: totalOutputKg,
       suhu_rh_packing: (avgTemp && avgRH) ? `${avgTemp}°C / ${avgRH}%` : '-',
       suhu_rh_transit: (avgTempTransit && avgRHTransit) ? `${avgTempTransit}°C / ${avgRHTransit}%` : '-',

@@ -1,0 +1,41 @@
+=== FLOWCHART 1: ALUR PENGGUNAAN SISTEM APLIKASI TRACEABILITY (USER WORKFLOW) ===
+
+flowchart TD
+    START(["Mulai: Operator Membuka Sistem"]) --> LOGIN["1. Login & Autentikasi Pengguna<br/>(Admin / Produksi / QC / Viewer)"]
+    LOGIN --> SESI["2. Buat / Pilih Sesi Work Order<br/>(Audit Batch SJA)"]
+    SESI --> INPUT["3. Input Parameter Penelusuran:<br/>• No. Batch (e.g. A370/26)<br/>• Tower (Tower 1 / 2)<br/>• Arah (Backward / Forward)"]
+    INPUT --> TIMER["4. Mulai Timer Audit SJA<br/>(Penghitung Waktu Respon Audit)"]
+    TIMER --> ENGINE["5. Sistem Memproses Kueri Otomatis<br/>(Query Database MySQL Tanpa Fallback Mock)"]
+    ENGINE --> VERIF{"6. Apakah Ada Verifikasi<br/>Lapangan Belum Terisi?"}
+    VERIF -->|Ya: Parameter Kosong| MODAL["Input Verifikasi Tambahan:<br/>• Helper Packing (Produksi)<br/>• Konsentrasi Lye (PA)"]
+    MODAL --> DETAIL
+    VERIF -->|Tidak: Lengkap| DETAIL["7. Tampilkan 8 Klaster Detail:<br/>Packing, Dryer, Evap, Ekstrak, Roasting, QC & PA"]
+    DETAIL --> KPI["8. Validasi Rekonsiliasi & KPI:<br/>• Total Output Box & Kg<br/>• Yield Roasting % & Rasio IC<br/>• Status Release QC & Sanitasi PA"]
+    KPI --> STOP_TIMER["9. Hentikan Timer Audit<br/>(Catat Durasi ke Laporan)"]
+    STOP_TIMER --> EXPORT["10. Cetak / Ekspor Laporan Resmi<br/>(PDF / Excel Siap Audit BPOM/FSSC)"]
+    EXPORT --> SELESAI(["Selesai: Audit Siap"])
+
+================================================================================
+
+
+=== FLOWCHART 2: ALUR LOGIKA PENELUSURAN MUNDUR (BACKWARD TRACE ENGINE) ===
+
+flowchart TD
+    INP["Input: No. Batch Kemasan<br/>(Contoh: A370/26)"] --> V_PACK["1. Simpul Packing Tower<br/>• Lacak Tanggal & Jam Kemas<br/>• Ambil Nomor PIN & Shift<br/>• Hitung Box OK, Hold & BO"]
+    
+    V_PACK --> V_DRY["2. Simpul Spray Dryer<br/>• Cocokkan Batch & Final Tank<br/>• Cek Total Solid (TS %)<br/>• Lacak Tekanan Feed & Suhu Air"]
+    
+    V_DRY --> V_EVAP["3. Simpul Evaporasi<br/>• Lacak Separated Tank<br/>• Cek Nilai Sedimen & Vakum<br/>• Verifikasi Dosing Pure Aroma"]
+    
+    V_EVAP --> V_EXT["4. Simpul Ekstraksi<br/>• Lacak Nomor Silo Degassing<br/>• Catat Jam Mulai Ekstraksi<br/>• Cek Percolator & Brix Liquid"]
+    
+    V_EXT --> V_ROAST["5. Simpul Roasting<br/>• Lacak Mesin Probat / Scolari<br/>• Hitung Susut Goreng %<br/>• Filter Jendela 48 Jam Sebelum Ekstrak"]
+    
+    V_ROAST --> V_UPBM["6. Simpul Bahan Baku UPBM<br/>• Lacak SiloCell 1 s/d 8<br/>• Identifikasi Jenis Biji Kopi Mentah"]
+    
+    V_UPBM --> MASS["7. Rekonsiliasi Mass Balance:<br/>Hitung Yield Roasting % & Rasio IC"]
+    
+    MASS --> REPORT["8. Hasil Laporan Traceability Utuh"]
+
+================================================================================
+

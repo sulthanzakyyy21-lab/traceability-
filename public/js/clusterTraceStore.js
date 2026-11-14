@@ -8,9 +8,9 @@
 const CLUSTER_CONFIG = [
   {
     key: 'raw-material',
-    name: 'Gudang Bahan Baku & Silo UPBM',
-    clusterBadge: 'Cluster: Incoming Bahan & Alokasi Silo UPBM',
-    flows: ['Flow 11', 'Flow 9'],
+    name: 'Silo UPBM & Gudang Bahan Baku',
+    clusterBadge: 'Cluster: Alokasi Silo UPBM & Incoming Bahan',
+    flows: ['Flow 9', 'Flow 11'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/></svg>',
   },
   {
@@ -226,11 +226,13 @@ function getTraceItemValue(key, d) {
   if (key === 'mb_kopi_mentah') return d.mass_balance?.total_kopi_mentah || '';
   if (key === 'mb_rasio_ic') return d.mass_balance?.rasio_ic || d.mass_balance?.icRatio || '';
 
-  // 11. INCOMING BAHAN (Flow 11) - TIDAK ADA TABEL DI DATABASE
+  // 11. INCOMING BAHAN (Flow 11)
   if (key.startsWith('rmw_') || key.startsWith('qc_rmw_')) {
     if (d.rmw && d.rmw[key]) {
       return String(d.rmw[key]);
     }
+    if (key === 'qc_rmw_kadar_air' && d.rmw?.qc_kadar_air) return String(d.rmw.qc_kadar_air);
+    if (key === 'qc_rmw_status' && d.rmw?.qc_status) return String(d.rmw.qc_status);
     return '';
   }
 
@@ -496,68 +498,123 @@ function buildClusterData(traceResult, tower = '1') {
 
   return {
     // ══════════════════════════════════════════════════════════════
-    // CLUSTER 1: GUDANG BAHAN BAKU & SILO UPBM (Flow 11 & Flow 9)
+    // CLUSTER 1: SILO UPBM & GUDANG BAHAN BAKU (Flow 9 & Flow 11)
     // ══════════════════════════════════════════════════════════════
     'raw-material': {
       ...CLUSTER_CONFIG[0],
       subflows: [
-        {
-          flowNumber: 'Flow 11',
-          title: 'INCOMING BAHAN',
-          refDoc: 'Form F/SC/01.06, F/SC/01.05 & F/QC/01.030',
-          isAvailable: hasRmw,
-          pendingPicName: hasRmw ? 'RMW & QC' : 'RMW & QC (Data belum ada di database)',
-          noticeText: 'Data Penerimaan Bahan Baku Kopi Mentah (RMW) belum ada di database MySQL.',
-          operationalTitle: 'Data Kedatangan & Logistik Bahan Baku',
-          prodRole: 'RMW',
-          fields: cleanFields([
-            { label: 'Tanggal kedatangan', value: d.rmw?.tgl_kedatangan || '' },
-            { label: 'Jenis bahan', value: d.rmw?.jenis_kopi || '', badge: d.rmw?.jenis_kopi || null },
-            { label: 'Nama supplier', value: d.rmw?.supplier || '' },
-            { label: 'Nomor truk', value: d.rmw?.no_truk || '' },
-            { label: 'Nomor Surat Jalan', value: d.rmw?.no_sj || '' },
-            { label: 'Jumlah (kg)', value: d.rmw?.jumlah_kg || '' },
-            { label: 'Verifikasi kondisi truk', value: d.rmw?.verifikasi_truk || '', badge: d.rmw?.verifikasi_truk || null },
-            { label: 'Tanggal serah terima ke UPBM', value: d.rmw?.tgl_serah_terima_upbm || '' },
-          ]),
-          qcTitle: 'Analisa Kualitas Kedatangan Biji Kopi Mentah',
-          qcRole: 'QC',
-          qcMetrics: cleanMetrics([
-            { label: 'Serangga hidup', value: d.rmw?.serangga_hidup || '', spec: 'Bebas Hama' },
-            { label: 'Biji berbau', value: d.rmw?.biji_berbau || '', spec: 'Normal' },
-            { label: 'Warna', value: d.rmw?.warna || '', spec: 'Normal' },
-            { label: 'Kadar air', value: d.rmw?.kadar_air || '', spec: 'Maks. 12.0%' },
-            { label: 'Biji OK', value: d.rmw?.biji_ok || '', spec: 'Min. 70.0%' },
-            { label: '% Foreign Matter', value: d.rmw?.fm || '', spec: 'Bebas Benda Asing' },
-            { label: 'Status', value: d.rmw?.status || '', spec: 'Lolos Uji Mutu' },
-          ]),
-          prodTable: null,
-          qcTable: null,
-          pic: { operasional: d.rmw?.pic_rmw || '', qc: d.rmw?.pic_qc || '' },
-        },
         {
           flowNumber: 'Flow 9',
           title: 'UPBM',
           refDoc: 'Form F/PRO/01.01 & F/QC/01.030',
           isAvailable: hasUpbm,
           pendingPicName: hasUpbm ? 'UPBM' : 'UPBM (Data belum ada di database)',
-          noticeText: 'Data Inload Silo Cell dan serah terima biji kopi mentah (UPBM) belum ada di database MySQL.',
+          noticeText: hasUpbm ? null : 'Data Inload Silo Cell dan serah terima biji kopi mentah (UPBM) belum ada di database MySQL.',
           operationalTitle: 'Data Serah Terima & Inload Silo Cell',
           prodRole: 'Produksi',
           fields: cleanFields([
             { label: 'Waktu inload', value: d.upbm?.waktu_inload || '' },
-            { label: 'Nomor BSTB inload', value: d.upbm?.nomor_bstb || '' },
-            { label: 'Jenis biji kopi mentah', value: d.upbm?.jenis_biji_kopi_mentah || '', badge: d.upbm?.jenis_biji_kopi_mentah || null },
+            { label: 'Nomor BSTB inload', value: d.upbm?.nomor_bstb || d.upbm?.bstb || 'Data tidak ditemukan' },
+            { label: 'Jenis biji kopi mentah', value: d.upbm?.jenis_biji_kopi_mentah || d.upbm?.jenis_biji || '', badge: d.upbm?.jenis_biji_kopi_mentah || d.upbm?.jenis_biji || null },
             { label: 'Silo cell', value: d.upbm?.silo_cell || '', badge: d.upbm?.silo_cell ? 'Cell UPBM' : null },
             { label: 'Disposisi', value: d.upbm?.disposisi || '' },
-            { label: 'Total jumlah biji kopi mentah yang dipakai', value: d.upbm?.total_kopi_mentah_dipakai || '' },
-            { label: 'Catatan abnormalitas proses', value: d.upbm?.catatan_abnormalitas || '' },
+            { label: 'Total jumlah biji kopi mentah yang dipakai', value: d.upbm?.total_kopi_mentah_dipakai || d.upbm?.total_biji || '' },
+            { label: 'Catatan abnormalitas proses', value: d.upbm?.catatan_abnormalitas || d.upbm?.abnormalitas || '' },
           ]),
           qcTitle: null,
           qcMetrics: [],
-          prodTable: null,
+          prodTable: hasUpbm && d.upbm?.raw_rows?.length ? {
+            title: 'Laporan Pengisian Silo UPBM (F/PRO/01.01)',
+            tableName: 'upbm_pengisian_silo',
+            columns: ['stamp_waktu', 'tanggal_inload', 'shift', 'team', 'jenis_kopi', 'no_palet', 'silo_cell', 'jumlah_karung', 'berat_karung', 'saldo_in'],
+            rows: d.upbm.raw_rows,
+          } : null,
           qcTable: null,
-          pic: { operasional: d.upbm?.operator_produksi || '' },
+          pic: { operasional: d.upbm?.operator_produksi || d.upbm?.operator || '', qc: d.upbm?.pic_qc || 'Data tidak ditemukan' },
+        },
+        {
+          flowNumber: 'Flow 11',
+          title: 'INCOMING BAHAN',
+          refDoc: 'Form F/SC/01.06, F/SC/01.05 & F/QC/01.030',
+          isAvailable: hasRmw,
+          pendingPicName: hasRmw ? 'RMW & QC' : 'RMW & QC (Data belum ada di database)',
+          noticeText: hasRmw ? null : 'Data Penerimaan Bahan Baku Kopi Mentah (RMW) belum ada di database MySQL.',
+          operationalTitle: 'Data Kedatangan & Logistik Bahan Baku',
+          prodRole: 'RMW',
+          deliveries: d.rmw?.deliveries || [],
+          summary: hasRmw ? {
+            truckCount: d.rmw.truck_count,
+            totalTonaseFormatted: d.rmw.total_tonase_formatted,
+            jenisBahan: d.rmw.jenis_bahan || d.rmw.jenis_kopi || '',
+            supplier: d.rmw.supplier || d.rmw.rmw_supplier || '',
+            tglSerahTerimaUpbm: d.rmw.tgl_serah_terima_upbm || '',
+          } : null,
+          fields: cleanFields([
+            { label: 'Tanggal kedatangan', value: d.rmw?.tgl_kedatangan || '' },
+            { label: 'Jenis bahan', value: d.rmw?.jenis_bahan || d.rmw?.jenis_kopi || '', badge: d.rmw?.jenis_bahan || d.rmw?.jenis_kopi || null },
+            { label: 'Nama supplier', value: d.rmw?.supplier || d.rmw?.rmw_supplier || '' },
+            { label: 'Nomor truk', value: d.rmw?.no_truk || '' },
+            { label: 'Nomor Surat Jalan', value: d.rmw?.no_sj || '' },
+            { label: 'Jumlah (kg)', value: d.rmw?.jumlah_kg || '' },
+            { label: 'Verifikasi kondisi truk', value: d.rmw?.verifikasi_truk || '', badge: d.rmw?.verifikasi_truk || null },
+            { label: 'Tanggal serah terima ke UPBM', value: d.rmw?.tgl_serah_terima_upbm || '' },
+            { label: 'PIC RMW', value: d.rmw?.pic_rmw || '' },
+          ]),
+          qcTitle: 'Analisa Kualitas Kedatangan Biji Kopi Mentah',
+          qcRole: 'QC',
+          qcMetrics: [
+            {
+              label: 'Serangga hidup',
+              value: (d.rmw?.serangga_hidup && d.rmw.serangga_hidup !== 'Data tidak ditemukan') ? d.rmw.serangga_hidup : '-',
+              spec: 'Bebas Hama'
+            },
+            {
+              label: 'Biji berbau',
+              value: (d.rmw?.biji_berbau && d.rmw.biji_berbau !== 'Data tidak ditemukan') ? d.rmw.biji_berbau : '-',
+              spec: 'Normal'
+            },
+            {
+              label: 'Warna',
+              value: (d.rmw?.warna && d.rmw.warna !== 'Data tidak ditemukan') ? d.rmw.warna : '-',
+              spec: 'Normal'
+            },
+            {
+              label: 'Kadar air',
+              value: ((d.rmw?.kadar_air && d.rmw.kadar_air !== 'Data tidak ditemukan') || (d.rmw?.qc_kadar_air && d.rmw.qc_kadar_air !== 'Data tidak ditemukan'))
+                ? `${d.rmw.kadar_air || d.rmw.qc_kadar_air}%`
+                : '-',
+              spec: 'Maks. 12.0%'
+            },
+            {
+              label: 'Biji OK',
+              value: (d.rmw?.biji_ok && d.rmw.biji_ok !== 'Data tidak ditemukan') ? d.rmw.biji_ok : '-',
+              spec: 'Min. 70.0%'
+            },
+            {
+              label: '% Foreign Matter',
+              value: (d.rmw?.fm && d.rmw.fm !== 'Data tidak ditemukan') ? d.rmw.fm : '-',
+              spec: '< 0.5%'
+            },
+            {
+              label: 'Status',
+              value: ((d.rmw?.status && d.rmw.status !== 'Data tidak ditemukan') || (d.rmw?.qc_status && d.rmw.qc_status !== 'Data tidak ditemukan'))
+                ? (d.rmw.status || d.rmw.qc_status)
+                : '-',
+              spec: 'Lolos Uji Mutu'
+            },
+            {
+              label: 'PIC QC',
+              value: (d.rmw?.pic_qc && d.rmw.pic_qc !== 'Data tidak ditemukan') ? d.rmw.pic_qc : '-'
+            },
+          ],
+          prodTable: hasRmw ? {
+            title: 'Manifest Kedatangan Armada Kopi Mentah (RMW)',
+            tableName: 'gbb_penerimaan',
+            columns: ['tgl', 'jenis_kopi', 'supplier', 'no_pol', 'surat_jalan', 'total_kg', 'status_mutu', 'kadar_air', 'pic'],
+            rows: d.rmw.raw_rows || [],
+          } : null,
+          qcTable: null,
+          pic: { operasional: d.rmw?.pic_rmw || '', qc: (d.rmw?.pic_qc && d.rmw.pic_qc !== 'Data tidak ditemukan') ? d.rmw.pic_qc : '-' },
         },
       ],
     },
@@ -1305,6 +1362,7 @@ function buildClusterData(traceResult, tower = '1') {
               dotColor: 'bg-emerald-600',
               metrics: cleanMetrics([
                 { label: 'Rilis Status OK (Box)', value: d.qc?.qc_packing_status_ok || '', spec: 'Lolos Mutu' },
+                { label: 'Status Hold (Box)', value: d.packing?.hold_box ? String(d.packing.hold_box) : '', spec: 'Hold QC' },
                 { label: 'Status Blocked (Box)', value: d.qc?.qc_packing_status_bo || '', spec: 'Karantina' },
                 { label: 'Petugas Release QC', value: '', spec: 'QA/QC Lead' },
               ]),

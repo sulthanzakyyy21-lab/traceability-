@@ -12,6 +12,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           colors: {
@@ -70,15 +71,15 @@
       window.addEventListener('resize', normalizeDisplayDpi);
     })();
   </script>
-  <link rel="stylesheet" href="css/industrial-theme.css?v=8.6" />
+  <link rel="stylesheet" href="css/industrial-theme.css?v=8.8" />
   <script src="js/vue.global.js"></script>
-  <script src="js/authStore.js?v=8.6"></script>
-  <script src="flowSections.js?v=8.6"></script>
-  <script src="js/clusterTraceStore.js?v=8.6"></script>
+  <script src="js/authStore.js?v=8.8"></script>
+  <script src="flowSections.js?v=8.8"></script>
+  <script src="js/clusterTraceStore.js?v=8.8"></script>
 
-  <link rel="stylesheet" href="/css/custom-styles.css?v=8.6">
+  <link rel="stylesheet" href="/css/custom-styles.css?v=8.8">
 </head>
-<body class="min-h-screen font-sans antialiased text-stone-900 ambient-pattern">
+<body class="min-h-screen font-sans antialiased text-slate-900 bg-[#EFF2F5]">
 <div id="app" v-cloak class="min-h-screen">
 
   <!-- ── PORTAL AUTH CROSSFADE (SMOOTH & LOW-SPEC PC OPTIMIZED) ── -->
@@ -91,12 +92,12 @@
   <!-- ══════════════════════════════════════════════════════════════ -->
   <!-- DASHBOARD UTAMA (SETELAH PENGGUNA TERAUTENTIKASI)             -->
   <!-- ══════════════════════════════════════════════════════════════ -->
-  <div v-else key="main-app" class="min-h-screen flex flex-row">
+  <div v-else key="main-app" class="min-h-screen flex flex-row bg-[#EFF2F5]">
 
 <!-- include: components/layout/sidebar.html -->
 
   <!-- ── MAIN CONTENT WRAPPER ── -->
-  <div class="main-content-wrap flex-1 flex flex-col min-w-0 min-h-screen bg-[#f8fafc]">
+  <div class="main-content-wrap flex-1 flex flex-col min-w-0 min-h-screen bg-[#EFF2F5]">
 
 <!-- include: components/layout/topbar.html -->
     <!-- Content Body -->
@@ -109,6 +110,8 @@
 <!-- include: components/views/data-explorer.html -->
 <!-- include: components/modals/inspector-modal.html -->
 <!-- include: components/modals/verification-modal.html -->
+<!-- include: components/modals/audit-details-modal.html -->
+<!-- include: components/modals/wo-modal.html -->
 <!-- include: components/modals/preview-drawer.html -->
 <!-- include: components/auth/auth-modal.html -->
 <!-- include: components/modals/toast-feedback.html -->
@@ -118,7 +121,7 @@
 </Transition>
 </div>
 
-<script src="/js/app-main.js?v=8.6"></script>
+<script src="/js/app-main.js?v=8.8"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

@@ -4,7 +4,11 @@ const { saveVerification, resetVerification, getVerification } = require('../ser
 
 router.post('/', async (req, res) => {
   try {
-    const { no_batch, tahun, tower, konsentrasi_lye, helper_packing, pic_pa, pic_produksi, duration_seconds } = req.body;
+    const {
+      no_batch, tahun, tower, konsentrasi_lye, helper_packing,
+      pic_pa, pic_produksi, duration_seconds,
+      status_pa, status_produksi, action
+    } = req.body;
     if (!no_batch) {
       return res.status(400).json({ success: false, error: 'no_batch wajib diisi.' });
     }
@@ -16,7 +20,10 @@ router.post('/', async (req, res) => {
       helper_packing,
       pic_pa,
       pic_produksi,
-      duration_seconds
+      duration_seconds,
+      status_pa,
+      status_produksi,
+      action
     });
     return res.json({ success: true, verification: saved });
   } catch (err) {

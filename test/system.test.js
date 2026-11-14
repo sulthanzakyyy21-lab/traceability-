@@ -400,21 +400,54 @@ describe('Traceability System - Automated Monitoring & Validation', () => {
   test('TC-19: Isolasi Ketat Penelusuran Batch (Zero Cross-Year & Cross-Tower Leak)', async () => {
     const { getPackingFlow } = require('../server/services/packingService');
 
-    // 1. Batch 340 dicari di tahun 2027 (tidak boleh bocor ke data 2025)
     const p2027 = await getPackingFlow(340, 2027, '1');
     assert.ok(p2027.error, 'Batch 340 tahun 2027 wajib menghasilkan error / tidak ada data');
     assert.strictEqual(p2027.raw_rows.length, 0, 'Data tahun 2025 dilarang keras bocor ke tahun 2027');
 
-    // 2. Batch 340 dicari di tahun 2025 (harus murni data 2025)
     const p2025 = await getPackingFlow(340, 2025, '1');
     assert.ok(p2025.nama_produk.includes('SIC 25 BR'), 'Batch 340 tahun 2025 harus mengembalikan data 2025');
     assert.ok(p2025.tanggal.startsWith('2025'), 'Tanggal packing 2025 harus berawal 2025');
 
-    // 3. Tower 1 vs Tower 2 batch 370 tahun 2026 harus terisolasi sempurna
     const pT1 = await getPackingFlow(370, 2026, '1');
     const pT2 = await getPackingFlow(370, 2026, '2');
     assert.strictEqual(pT1.nama_produk, 'SIC 18 T', 'Batch 370 Tower 1 tahun 2026 harus SIC 18 T');
     assert.strictEqual(pT2.nama_produk, 'SIC 18 C1', 'Batch 370 Tower 2 tahun 2026 harus SIC 18 C1');
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // Test Case 20: Validasi Deterministik Batch Normalization & Anti-False-Positive
+  // ══════════════════════════════════════════════════════════════
+  test('TC-20: Validasi Deterministik Batch Normalization & Anti-False-Positive (SCADA Trial & Hold)', async () => {
+    const { getExtractionFlow } = require('../server/services/extractionService');
+    const { getPackingFlow } = require('../server/services/packingService');
+
+    // 1. Ekstraksi Batch 377 Tower 1 (di DB tercatat '377 (trial)') harus terdeteksi presisi
+    const extT1 = await getExtractionFlow(377, 2026, '1');
+    assert.strictEqual(extT1.error, undefined, 'Ekstraksi 377 Tower 1 2026 tidak boleh error');
+    assert.strictEqual(extT1.totalRows, 30, 'Ekstraksi 377 Tower 1 harus menemukan 30 baris SCADA');
+    assert.deepStrictEqual(extT1.siloNumbers, [3, 4], 'Silo Degassing harus terurai [3, 4]');
+    assert.ok(extT1.extractionStartStr.startsWith('2026-09-01'), 'Extraction start date harus valid 2026-09-01');
+
+    // 2. Proteksi Anti-False-Positive: batch 37 dilarang mencocokkan batch 370 atau 377
+    const ext37 = await getExtractionFlow(37, 2026, '1');
+    if (!ext37.error && ext37.raw_rows && ext37.raw_rows.length > 0) {
+      for (const r of ext37.raw_rows) {
+        const cleanB = String(r.Batch).trim();
+        assert.ok(!cleanB.startsWith('370') && !cleanB.startsWith('377'), `Batch '${cleanB}' dilarang tertangkap kueri batch 37`);
+      }
+    }
+
+    // 3. Status Disposisi Mutu Batch 377 Tower 1 (Seluruh Output Karantina / Hold)
+    const packT1 = await getPackingFlow(377, 2026, '1');
+    assert.strictEqual(packT1.ok_box, 0, 'Batch 377 Tower 1 ok_box harus 0');
+    assert.strictEqual(packT1.hold_box, 152, 'Batch 377 Tower 1 hold_box harus 152');
+    assert.strictEqual(packT1.output_status, 'HOLD', 'Output status harus HOLD');
+
+    // 4. Ekstraksi Batch 377 Tower 2 tahun 2026 (Reguler)
+    const extT2 = await getExtractionFlow(377, 2026, '2');
+    assert.strictEqual(extT2.error, undefined, 'Ekstraksi 377 Tower 2 2026 tidak boleh error');
+    assert.strictEqual(extT2.totalRows, 21, 'Ekstraksi 377 Tower 2 harus menemukan 21 baris SCADA');
+    assert.deepStrictEqual(extT2.siloNumbers, [7, 8], 'Silo Degassing Tower 2 harus terurai [7, 8]');
   });
 
 });

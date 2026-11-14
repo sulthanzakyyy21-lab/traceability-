@@ -1,0 +1,79 @@
+      <div v-show="newSessionStep === 1" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">
+              Area Pelaksanaan <span class="text-rose-500">*</span>
+            </label>
+            <input v-model="draftSession.area" type="text" placeholder="Contoh: SJA Sukodono"
+              class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">
+              Tanggal Pelaksanaan <span class="text-rose-500">*</span>
+            </label>
+            <input v-model="draftSession.tanggalPelaksanaan" type="text" placeholder="Contoh: 13 Oktober 2026"
+              class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">
+              PIC Pelaksana <span class="text-rose-500">*</span>
+            </label>
+            <input v-model="draftSession.picPelaksana" type="text" placeholder="Contoh: Frengky Wahyudi"
+              class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">
+              FSTL (Food Safety Team Leader)
+            </label>
+            <input v-model="draftSession.fstl" type="text" placeholder="Contoh: Suhendar Adikusuma"
+              class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">
+              Auditor (Nama &amp; TTD)
+            </label>
+            <textarea v-model="draftSession.auditor" rows="2" placeholder="Contoh: Pak Armando&#10;Ibu Asih"
+              class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 resize-none transition-all"></textarea>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">
+              Auditee (Nama &amp; TTD)
+            </label>
+            <textarea v-model="draftSession.auditee" rows="2" placeholder="Contoh: Meisy, Dini, Udin, Yolanda"
+              class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 resize-none transition-all"></textarea>
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">
+              Scenario / Case Traceability
+            </label>
+            <input v-model="draftSession.scenario" type="text"
+              placeholder="Contoh: Simulasi traceability untuk audit eksternal FSSC"
+              class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200/80">
+          <button type="button" @click="loadPresetIntoDraft"
+            class="text-xs font-bold text-[#0f625c] hover:text-teal-900 hover:underline cursor-pointer">
+            ↺ Muat Preset Default FSSC
+          </button>
+
+          <div class="flex items-center gap-2">
+            <button type="button" @click="showNewSessionModal = false"
+              class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors">
+              Batal
+            </button>
+            <button type="button" @click="newSessionStep = 2"
+              :disabled="!draftSession.area || !draftSession.tanggalPelaksanaan || !draftSession.picPelaksana"
+              class="px-5 py-2 bg-[#0f625c] hover:bg-[#0b4d48] text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs transition-all disabled:opacity-45 disabled:cursor-not-allowed">
+              Lanjut ke Step 2: Konfigurasi Penelusuran &rarr;
+            </button>
+          </div>
+        </div>
+      </div>

@@ -21,10 +21,8 @@ export const UnifiedInspectDialog: React.FC<Props> = ({ data, onClose }) => {
     return () => clearTimeout(timer);
   }, [search]);
 
-  if (!data) return null;
-
   const filteredCipItems = useMemo(() => {
-    if (!data.cipChecklist?.items) return [];
+    if (!data?.cipChecklist?.items) return [];
     return data.cipChecklist.items.filter((item) => {
       const matchSearch = !debouncedSearch ||
         item.area.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
@@ -36,15 +34,17 @@ export const UnifiedInspectDialog: React.FC<Props> = ({ data, onClose }) => {
       if (cipFilter === 'swab') return item.swab_required;
       return true;
     });
-  }, [data.cipChecklist, debouncedSearch, cipFilter]);
+  }, [data?.cipChecklist, debouncedSearch, cipFilter]);
 
   const filteredRows = useMemo(() => {
-    if (!data.rows) return [];
+    if (!data?.rows) return [];
     if (!debouncedSearch) return data.rows;
     return data.rows.filter((r) =>
       Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(debouncedSearch.toLowerCase()))
     );
-  }, [data.rows, debouncedSearch]);
+  }, [data?.rows, debouncedSearch]);
+
+  if (!data) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8 bg-slate-900/45 backdrop-blur-xs overflow-y-auto">

@@ -25,7 +25,26 @@ const TraceQuerySchema = z.object({
   path: ['noBatchFull'],
 });
 
+const BatchLookupQuerySchema = z.object({
+  tower: z.enum(['1', '2'], {
+    errorMap: () => ({ message: 'Parameter tower harus bernilai 1 atau 2.' }),
+  }),
+  tahun: z.coerce.number().int().min(2000).max(2100),
+  batch: z.coerce.number().int().positive('Nomor batch harus angka positif.'),
+});
+
+const BatchSuggestQuerySchema = z.object({
+  tower: z.enum(['1', '2'], {
+    errorMap: () => ({ message: 'Parameter tower harus bernilai 1 atau 2.' }),
+  }),
+  tahun: z.coerce.number().int().min(2000).max(2100),
+  q: z.string().optional().default(''),
+  limit: z.coerce.number().int().min(1).max(20).optional().default(8),
+});
+
 module.exports = {
   TraceQuerySchema,
+  BatchLookupQuerySchema,
+  BatchSuggestQuerySchema,
 };
 

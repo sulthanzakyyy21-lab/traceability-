@@ -2,21 +2,21 @@ const crypto = require('crypto');
 const xlsx = require('xlsx');
 const pool = require('../db');
 const { bulkInsertExcelData } = require('./excelService');
-const { syncTowerTables, syncAllQcTables } = require('./googleSheetQcService');
+const { syncTowerTables } = require('./googleSheetQcService');
 const { getSyncStatus } = require('./googleSheetStatusService');
-const { getSpreadsheetFingerprint } = require('./sheetMetadataService');
+const { syncRoastingTableByName } = require('./roastingSyncService');
+const { syncRmwDivision } = require('./googleSheetRmwService');
 const {
   DEFAULT_PROD_SHEETS, PROD_TABLE_MAP, QC_TABLES_BY_TOWER,
   getSpreadsheetId, getTableSheetUrl, fetchGoogleSheetBuffer,
 } = require('../config/sheetConfig');
+const { hasEmptyTablesInScope } = require('./googleSheetScopeService');
 
 let syncState = { lastSyncTime: null, isSyncing: false, lastSummary: null };
 let activeSyncPromise = null;
 const lastSyncByScope = {}, lastSummaryByScope = {}, sheetBufferHashes = {};
-const SYNC_COOLDOWN_MS = 2 * 60 * 1000; // 2 menit cooldown (dari 10 detik)
-const SYNC_FORCE_AFTER_MS = 30 * 60 * 1000; // Force sync jika data > 30 menit
-
-const { hasEmptyTablesInScope } = require('./googleSheetScopeService');
+const SYNC_COOLDOWN_MS = 2 * 60 * 1000;
+const SYNC_FORCE_AFTER_MS = 30 * 60 * 1000;
 
 async function executeUnifiedSync({ division = 'all', tower = 'all', customSheetId = null, force = false } = {}) {
   const startTime = Date.now(), now = startTime;
@@ -29,7 +29,25 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
         if (activeTower === '1' && config.tower !== 'Tower 1' && config.tower !== 'Non-Tower') continue;
         if (activeTower === '2' && config.tower !== 'Tower 2' && config.tower !== 'Non-Tower') continue;
         if ((activeTower === 'non-tower' || activeTower === 'nontower') && config.tower !== 'Non-Tower') continue;
+
         try {
+          if (['roasting_probat', 'roasting_scolari_1', 'roasting_scolari_2'].includes(tblKey)) {
+            const rRes = await syncRoastingTableByName(tblKey, force);
+            allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: rRes.imported || 0, duplicates: rRes.updated || 0, message: rRes.message, success: true });
+            totalImported += rRes.imported || 0;
+            totalDuplicates += rRes.updated || 0;
+            continue;
+          }
+
+          if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo') {
+            const token = await getProdAccessToken();
+            const uRes = tblKey === 'upbm_data_kopi_mentah' ? await syncDataKopiMentah(token) : await syncPengisianSilo(token);
+            allResults.push({ table: tblKey, label: config.title, pic: 'RMW', tower: config.tower, imported: uRes.inserted || 0, duplicates: uRes.updated || 0, message: `Sinkronisasi ${config.title}: ${uRes.inserted} baru, ${uRes.updated} diperbarui.`, success: true });
+            totalImported += uRes.inserted || 0;
+            totalDuplicates += uRes.updated || 0;
+            continue;
+          }
+
           const [cntRows] = await pool.query(`SELECT 1 FROM \`${tblKey}\` LIMIT 1`);
           const isDbEmpty = cntRows.length === 0;
 
@@ -93,6 +111,12 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
       }
     }
 
+    if (division === 'all' || division === 'rmw') {
+      const rmwRes = await syncRmwDivision(allResults);
+      totalImported += rmwRes.imported;
+      totalDuplicates += rmwRes.duplicates;
+    }
+
     Object.assign(sheetBufferHashes, fingerprintCache);
     const allFailed = allResults.length > 0 && allResults.every(r => !r.success);
     const summary = {
@@ -150,14 +174,9 @@ async function syncSingleTable(tableName, customSheetId, force = false) {
   if (activeSyncPromise) {
     await activeSyncPromise;
     return {
-      table: tableName,
-      label: PROD_TABLE_MAP[tableName]?.title || tableName,
-      pic: PROD_TABLE_MAP[tableName] ? 'Produksi' : 'QC',
-      tower: PROD_TABLE_MAP[tableName]?.tower || 'Tower 1',
-      imported: 0,
-      duplicates: 0,
-      message: 'Tabel telah dimutakhirkan dalam proses sinkronisasi bersama.',
-      success: true,
+      table: tableName, label: PROD_TABLE_MAP[tableName]?.title || tableName,
+      pic: PROD_TABLE_MAP[tableName] ? 'Produksi' : 'QC', tower: PROD_TABLE_MAP[tableName]?.tower || 'Tower 1',
+      imported: 0, duplicates: 0, message: 'Tabel telah dimutakhirkan dalam proses sinkronisasi bersama.', success: true,
     };
   }
   return runSyncSingleTable(tableName, customSheetId, force, sheetBufferHashes);
@@ -166,7 +185,7 @@ async function syncSingleTable(tableName, customSheetId, force = false) {
 module.exports = {
   syncUnifiedTables,
   syncAllQcTables: (towerOption, customSheetId) => syncUnifiedTables({ division: 'qc', tower: towerOption, customSheetId }),
-  syncAllProdTables,
+  syncAllProdTables: (opts) => syncUnifiedTables({ division: 'produksi', tower: 'all', force: Boolean(opts?.force) }),
   syncSingleTable,
   getSyncStatus: () => getSyncStatus(syncState),
   getSpreadsheetId,
@@ -174,4 +193,3 @@ module.exports = {
   PROD_TABLE_MAP,
   DEFAULT_PROD_SHEETS,
 };
-

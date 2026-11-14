@@ -271,16 +271,16 @@
             <table class="param-stacked-table mb-0 w-full text-xs">
               <thead class="sticky top-0 z-10">
                 <tr>
-                  <th class="param-th-no">No</th>
-                  <th v-for="col in picTableColumns" :key="col" class="param-green-th" :title="col">
+                  <th class="param-th-no" :style="picSelectedTable?.startsWith('qc_') ? 'background:#b45309 !important; border-color:#92400e !important;' : ''">No</th>
+                  <th v-for="col in picTableColumns" :key="col" :class="picSelectedTable?.startsWith('qc_') ? 'param-amber-th' : 'param-green-th'" :title="col">
                     {{ formatColHeader(col) }}
                   </th>
-                  <th v-if="authRole === 'admin'" class="param-green-th text-center w-20" title="Aksi Hapus Rekaman (Khusus Super Admin)">Aksi</th>
+                  <th v-if="authRole === 'admin'" :class="picSelectedTable?.startsWith('qc_') ? 'param-amber-th' : 'param-green-th'" class="text-center w-20" title="Aksi Hapus Rekaman (Khusus Super Admin)">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="(row, rIdx) in picTableRows" :key="row.id || rIdx" class="param-tr">
-                  <td class="param-td-no">{{ (picPage - 1) * picLimit + rIdx + 1 }}</td>
+                  <td class="param-td-no">{{ row.id ?? row.Id ?? ((picPage - 1) * picLimit + rIdx + 1) }}</td>
                   <td v-for="col in picTableColumns" :key="col" class="param-td">
                     {{ formatParamCell(row[col], col) }}
                   </td>

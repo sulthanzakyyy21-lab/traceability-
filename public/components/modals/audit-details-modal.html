@@ -1,0 +1,91 @@
+    <!-- ── MODAL: RINCIAN AUDIT & TIM APPROVAL (FORM F/QC/01.030) ── -->
+    <teleport to="body">
+      <div
+        v-if="showAuditDetails"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/55 backdrop-blur-xs no-print overflow-y-auto"
+      >
+        <div
+          class="my-auto bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-full overflow-y-auto animate-step-1"
+        >
+          <div class="px-6 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/90 text-[#0f625c] flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-base font-extrabold text-slate-900">Informasi Audit &amp; Tim Approval</h3>
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50/80 text-[#0f625c] border border-emerald-200">
+                    Form F/QC/01.030
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Konfigurasi metadata pelaksanaan audit resmi PT. Santos Jaya Abadi.</p>
+              </div>
+            </div>
+            <button type="button" @click="showAuditDetails = false" title="Tutup" aria-label="Tutup"
+              class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-all duration-150 hover:scale-105 active:scale-95 shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Area Audit</label>
+                <input v-model="auditSession.area" type="text"
+                  class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Tanggal Pelaksanaan</label>
+                <input v-model="auditSession.tanggalPelaksanaan" type="text"
+                  class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">PIC Pelaksana</label>
+                <input v-model="auditSession.picPelaksana" type="text"
+                  class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">FSTL (Food Safety Team Leader)</label>
+                <input v-model="auditSession.fstl" type="text"
+                  class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Auditor (Nama &amp; TTD)</label>
+                <textarea v-model="auditSession.auditor" rows="2"
+                  class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 resize-none transition-all"></textarea>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Auditee (Nama &amp; TTD)</label>
+                <textarea v-model="auditSession.auditee" rows="2"
+                  class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 resize-none transition-all"></textarea>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block font-bold text-slate-700 mb-1">Scenario / Case Traceability</label>
+                <input v-model="auditSession.scenario" type="text"
+                  class="w-full border border-slate-200 bg-slate-50/50 focus:bg-white px-3.5 py-2 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-[#0f625c] focus:ring-2 focus:ring-teal-500/15 transition-all" />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-3 border-t border-slate-200/80">
+              <button type="button" @click="loadPresetAudit"
+                class="text-xs font-bold text-[#0f625c] hover:text-teal-900 hover:underline cursor-pointer">
+                ↺ Muat Preset Default FSSC (A370/26)
+              </button>
+              <button type="button" @click="showAuditDetails = false"
+                class="px-5 py-2 bg-[#0f625c] hover:bg-[#0b4d48] text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs transition-colors">
+                Simpan &amp; Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </teleport>

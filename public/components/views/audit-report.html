@@ -3,184 +3,157 @@
     ══════════════════════════════════════════════════════════════ -->
     <div v-show="activeTab==='report'" :class="activeTab !== 'report' ? 'no-print' : ''" class="space-y-5 slow-smooth-entrance">
 
-      <!-- ── TOP CONTROL BAR: OPERATION LOG & WORK ORDER SWITCHER (SUSUN PERSIS MOCKUP) ── -->
-      <div class="no-print bg-white rounded-2xl sm:rounded-3xl border border-stone-200/90 shadow-sm border-l-[6px] border-l-cyan-500 overflow-hidden luxury-reveal delay-2">
-        
-        <!-- SECTION 1: HEADER PUTIH (Judul, Badges, Deskripsi & Tombol Aksi) -->
-        <div class="p-5 sm:p-6 sm:px-7 flex flex-col lg:flex-row lg:items-start justify-between gap-4 sm:gap-6 bg-white">
-          <!-- Kiri: Icon + Judul + Badges + Deskripsi -->
-          <div class="flex items-start gap-3.5 sm:gap-4 flex-1 min-w-0">
-            <div class="w-12 h-12 rounded-2xl bg-stone-100/90 border border-stone-200/60 flex items-center justify-center text-stone-700 shrink-0 mt-0.5 shadow-2xs">
-              <svg class="w-6 h-6 text-stone-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      <!-- ── SLEEK INDUSTRIAL DOCUMENT TOOLBAR & WORK ORDER SWITCHER ── -->
+      <div class="no-print bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3 sm:p-4 luxury-reveal delay-1 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- Kiri: Form Badge + Work Order Selector + Status + Info Durasi -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs">
+          <!-- Icon Document -->
+          <div class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-700 shrink-0 shadow-2xs">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+          </div>
+
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 font-bold border border-stone-200">
+            F/QC/01.030
+          </span>
+
+          <span class="text-stone-400 font-bold hidden sm:inline">&bull;</span>
+
+          <!-- Work Order Dropdown Selector -->
+          <div class="relative">
+            <select
+              id="wo-select-header"
+              :value="activeSessionId || ''"
+              @change="openSession($event.target.value)"
+              class="bg-stone-50 hover:bg-stone-100/90 border border-stone-200 rounded-xl text-xs sm:text-sm font-bold text-stone-900 pl-3 pr-8 py-1.5 cursor-pointer shadow-2xs focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 outline-none transition-all appearance-none"
+              title="Pilih sesi Work Order untuk ditinjau dokumen resminya"
+            >
+              <option value="" disabled :selected="!activeSessionId">Pilih Work Order…</option>
+              <option v-for="s in traceabilitySessions" :key="s.id" :value="s.id">
+                {{ s.code || s.id }} &bull; {{ s.jenis === 'Backward' ? s.noBatch : s.forward?.namaBahan }} ({{ s.status === 'completed' ? 'Selesai' : (s.status === 'running' ? 'Berjalan' : 'Draft') }})
+              </option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-stone-500">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
               </svg>
             </div>
-            <div class="flex-1 min-w-0">
-              <h1 class="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight leading-tight">
-                Laporan Audit &amp; Operation Log Traceability
-              </h1>
-              <div class="flex items-center gap-2 mt-2 flex-wrap">
-                <span class="px-3 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">
-                  Form F/QC/01.030
-                </span>
-                <span class="px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                  {{ reportViewMode === 'log' ? 'Mode Log Riwayat' : 'Mode Dokumen Audit' }}
-                </span>
-              </div>
-              <p class="text-xs sm:text-sm text-stone-600 mt-2.5 leading-relaxed max-w-xl">
-                Menyimpan seluruh catatan perjalanan audit batch produksi berdasarkan Work Order yang dieksekusi.
-              </p>
-            </div>
           </div>
 
-          <!-- Kanan: Tombol Aksi (+ Sesi Baru & Cetak / PDF) -->
-          <div class="flex items-center gap-2.5 sm:gap-3 shrink-0 self-start sm:self-center w-full sm:w-auto">
-            <button
-              type="button"
-              @click="openCreateSessionModal"
-              class="flex-1 sm:flex-initial px-4 py-2 bg-white hover:bg-stone-50 text-stone-800 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 transition-all shadow-2xs hover:border-stone-400 active:scale-[0.98] cursor-pointer whitespace-nowrap text-center"
-              title="Buat sesi penelusuran Work Order baru"
-            >
-              + Sesi Baru
-            </button>
-            <button
-              type="button"
-              @click="printForm"
-              class="flex-1 sm:flex-initial px-5 py-2 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700 text-white border border-cyan-600 shadow-xs text-xs sm:text-sm font-bold rounded-xl transition-all shadow-xs hover:shadow-md active:scale-[0.98] cursor-pointer whitespace-nowrap text-center"
-              title="Cetak Formulir Audit F/QC/01.030"
-            >
-              Cetak / PDF
-            </button>
+          <!-- Dynamic Status Badge -->
+          <span
+            v-if="!activeSessionId || !activeSession"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-600 border border-stone-200"
+          >
+            Draft &bull; Belum dimulai
+          </span>
+          <span
+            v-else-if="activeSession?.status === 'running'"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            Sedang berjalan
+          </span>
+          <span
+            v-else-if="activeSession?.status === 'completed'"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FFFBEB] text-[#78350F] border border-[#FDE68A] shadow-2xs"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B]"></span>
+            Selesai Terverifikasi
+          </span>
+          <span
+            v-else
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-600 border border-stone-200"
+          >
+            Draft &bull; Belum dimulai
+          </span>
+
+          <!-- Info Area & Waktu -->
+          <div class="hidden lg:flex items-center gap-2 text-xs text-stone-500">
+            <span class="px-2 py-0.5 rounded-md bg-stone-50 text-stone-700 font-medium text-[11px] border border-stone-200/60">
+              Area: <strong class="font-bold text-stone-900">{{ activeSession?.area || auditSession.area || 'SJA Sukodono' }}</strong>
+            </span>
+            <span class="px-2 py-0.5 rounded-md bg-stone-50 text-stone-700 font-medium text-[11px] border border-stone-200/60">
+              Waktu: <strong class="font-bold text-stone-900">{{ activeSession?.manualTotalWaktu || auditSessionTotalWaktu || '3 detik' }}</strong>
+            </span>
           </div>
         </div>
 
-        <!-- SECTION 2: TINTED WARM STRIP (Work Order Selector, Status, Info & Segmented Control) -->
-        <div class="p-5 sm:p-6 sm:px-7 bg-slate-50 border-t border-stone-200/70">
-          <!-- Row 1: Dropdown Work Order, Status Badge, Area & Waktu -->
-          <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs sm:text-sm">
-            <span class="font-bold text-stone-800 text-sm whitespace-nowrap">Work Order</span>
-            
-            <!-- Dropdown Select -->
-            <div class="relative">
-              <select
-                id="wo-select-header"
-                :value="activeSessionId || ''"
-                @change="openSession($event.target.value)"
-                class="bg-white hover:bg-stone-50/90 border border-stone-200/90 rounded-2xl text-xs sm:text-sm font-semibold text-stone-900 pl-4 pr-9 py-2 cursor-pointer shadow-2xs focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/20 outline-none transition-all appearance-none min-w-[160px]"
-              >
-                <option value="" disabled :selected="!activeSessionId">Pilih Work Order…</option>
-                <option v-for="s in traceabilitySessions" :key="s.id" :value="s.id">
-                  {{ s.code || s.id }} &bull; {{ s.jenis === 'Backward' ? s.noBatch : s.forward?.namaBahan }} ({{ s.status === 'completed' ? 'Selesai' : (s.status === 'running' ? 'Berjalan' : 'Draft') }})
-                </option>
-              </select>
-              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-stone-500">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
-                </svg>
-              </div>
-            </div>
-
-            <!-- Status Badge -->
-            <span
-              v-if="!activeSessionId || !activeSession"
-              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-600 border border-stone-200"
-            >
-              Draft &bull; Belum dimulai
-            </span>
-            <span
-              v-else-if="activeSession?.status === 'running'"
-              class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold bg-[#e6f7ec] text-[#1e7e34] border border-[#c3eed1]"
-            >
-              Sedang berjalan
-            </span>
-            <span
-              v-else-if="activeSession?.status === 'completed'"
-              class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold bg-[#e6f7ec] text-[#1e7e34] border border-[#c3eed1]"
-            >
-              Sedang berjalan
-            </span>
-            <span
-              v-else
-              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-600 border border-stone-200"
-            >
-              Draft &bull; Belum dimulai
-            </span>
-
-            <!-- Info Area & Waktu -->
-            <div class="flex items-center gap-2 text-xs sm:text-sm text-stone-500 ml-0 sm:ml-2">
-              <span>Area <strong class="text-stone-900 font-bold">{{ activeSession?.area || auditSession.area || 'SJA Sukodono' }}</strong></span>
-              <span class="text-stone-400">&bull;</span>
-              <span>Waktu <strong class="text-stone-900 font-bold">{{ activeSession?.manualTotalWaktu || auditSessionTotalWaktu || '3 detik' }}</strong></span>
-            </div>
-          </div>
-
-          <!-- Row 2: Segmented Control Tabs (Log Riwayat & Dokumen Form) -->
-          <div class="mt-4">
-            <div class="relative inline-flex bg-white p-1 rounded-2xl border border-stone-200/90 shadow-2xs select-none">
-              <!-- Sliding Brown Pill Indicator -->
-              <div
-                class="absolute top-1 bottom-1 left-1 rounded-xl bg-cyan-500 shadow-xs pointer-events-none transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                :style="{
-                  width: 'calc(50% - 4px)',
-                  transform: reportViewMode === 'log' ? 'translateX(0)' : 'translateX(100%)'
-                }"
-              ></div>
-
-              <!-- Tab 1: Log Riwayat (Tampilan Utama Default) -->
-              <button
-                type="button"
-                @click="reportViewMode = 'log'"
-                class="relative z-10 px-4 py-2 text-xs sm:text-sm rounded-xl transition-colors duration-200 cursor-pointer font-bold min-w-[125px] text-center"
-                :class="reportViewMode === 'log' ? 'text-white' : 'text-stone-600 hover:text-stone-900 font-medium'"
-              >
-                Log Riwayat ({{ traceabilitySessions.length }})
-              </button>
-
-              <!-- Tab 2: Dokumen Form -->
-              <button
-                type="button"
-                @click="reportViewMode = 'document'"
-                class="relative z-10 px-4 py-2 text-xs sm:text-sm rounded-xl transition-colors duration-200 cursor-pointer font-bold min-w-[125px] text-center"
-                :class="reportViewMode === 'document' ? 'text-white' : 'text-stone-600 hover:text-stone-900 font-medium'"
-              >
-                Dokumen Form
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Text Tampilan di Bawah Card -->
-      <div class="text-xs sm:text-sm text-stone-500 font-medium px-1 no-print">
-        Tampilan: {{ reportViewMode === 'log' ? 'Log Riwayat' : 'Dokumen Form' }}
-      </div>
-
-<!-- include: components/tables/table-audit-logs.html -->
-
-      <!-- ── VIEW MODE 1: DOKUMEN AUDIT RESMI F/QC/01.030 ── -->
-      <div v-show="reportViewMode === 'document'" class="space-y-4">
-        
-        <!-- Notifikasi jika data perjalanan batch belum dimuat -->
-        <div v-if="!traceResult" class="p-3.5 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-between gap-3 text-xs text-cyan-900 no-print">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-            <span>Data perjalanan batch <strong>{{ activeSession?.noBatch || traceForm.noBatch || 'A370/26' }}</strong> belum dimuat ke dokumen ini.</span>
-          </div>
+        <!-- Kanan: Tombol Aksi (+ Sesi Baru, Alur Visual, Cetak / PDF) -->
+        <div class="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          <!-- Tombol Alur Visual -->
           <button
             type="button"
-            @click="doTrace"
-            :disabled="tracing"
-            class="px-3.5 py-1.5 bg-cyan-500 text-white font-bold rounded-lg hover:bg-cyan-700 cursor-pointer shadow-2xs flex items-center gap-1.5"
+            @click="selectBatchPipeline()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs sm:text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs active:scale-95 cursor-pointer shadow-2xs"
+            title="Kembali ke diagram peta alur pelacakan batch 8 simpul produksi visual"
           >
-            <span>{{ tracing ? 'Menarik...' : 'Tarik Data Traceability Sekarang' }}</span>
+            <svg class="w-4 h-4 text-stone-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="6" cy="6" r="3"></circle>
+              <circle cx="18" cy="12" r="3"></circle>
+              <path d="M6 9v6"></path>
+              <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
+            </svg>
+            <span>Alur Visual</span>
+          </button>
+
+          <!-- Tombol + Sesi Baru (Super Admin) -->
+          <button
+            v-if="isAdmin"
+            type="button"
+            @click="openCreateSessionModal"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-stone-50 text-stone-800 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 transition-all duration-200 shadow-2xs hover:border-stone-400 hover:-translate-y-0.5 active:scale-95 cursor-pointer whitespace-nowrap"
+            title="Buat sesi penelusuran Work Order baru"
+          >
+            <svg class="w-3.5 h-3.5 text-stone-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Sesi Baru</span>
+          </button>
+
+          <!-- Tombol Cetak / PDF -->
+          <button
+            type="button"
+            @click="printForm"
+            class="inline-flex items-center gap-1.5 px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white border border-amber-700 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-95 cursor-pointer whitespace-nowrap"
+            title="Cetak atau unduh Dokumen Formulir Audit F/QC/01.030 sebagai PDF resmi"
+          >
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <polyline points="6 9 6 2 18 2 18 9"></polyline>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+              <rect x="6" y="14" width="12" height="8"></rect>
+            </svg>
+            <span>Cetak / PDF</span>
           </button>
         </div>
+      </div>
 
-        <div v-if="traceError" class="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-bold no-print">
-          {{ traceError }}
+      <!-- Notifikasi jika data perjalanan batch belum dimuat -->
+      <div v-if="!traceResult" class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-3 text-xs text-amber-900 no-print shadow-2xs">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span>Data perjalanan batch <strong>{{ activeSession?.noBatch || traceForm.noBatch || 'A370/26' }}</strong> belum dimuat ke dokumen ini.</span>
         </div>
+        <button
+          type="button"
+          @click="doTrace"
+          :disabled="tracing"
+          class="px-3.5 py-1.5 bg-amber-600 text-white font-bold rounded-lg hover:bg-amber-700 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 cursor-pointer shadow-2xs flex items-center gap-1.5 shrink-0"
+        >
+          <span>{{ tracing ? 'Menarik...' : 'Tarik Data Traceability Sekarang' }}</span>
+        </button>
+      </div>
 
-        <!-- ── FORM DOKUMEN F/QC/01.030 RESMI ── -->
+      <div v-if="traceError" class="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-bold no-print shadow-2xs">
+        {{ traceError }}
+      </div>
+
+      <!-- ── CARD CONTAINER UNTUK DOKUMEN RESMI ── -->
+      <div class="bg-white rounded-2xl sm:rounded-3xl border border-stone-200/90 shadow-sm p-4 sm:p-8 max-w-[1100px] mx-auto overflow-hidden">
+        <!-- ── FORM DOKUMEN F/QC/01.030 RESMI (UNTOUCHED) ── -->
         <div id="form-document" class="p-6">
 
           <!-- 1. HEADER RESMI PT. SANTOS JAYA ABADI -->
@@ -280,6 +253,8 @@
             <td>
               <template v-if="auditSession.jenis === 'Backward'">
                 <strong class="border border-green-700 bg-green-50 px-1.5 py-0.5 text-green-900 rounded font-mono">{{ traceResult?.input?.noBatchFull || traceForm.noBatch || 'A370/26' }}</strong>
+                <span v-if="headerIsHoldOutput" class="ml-1.5 px-1.5 py-0.5 text-[9.5px] font-black uppercase bg-amber-100 text-amber-900 border border-amber-400 rounded">HOLD</span>
+                <span v-if="headerIsTrialBatch" class="ml-1 px-1.5 py-0.5 text-[9.5px] font-black uppercase bg-purple-100 text-purple-900 border border-purple-400 rounded">TRIAL</span>
               </template>
               <template v-else>-</template>
             </td>
@@ -336,7 +311,7 @@
           <tbody>
             <template v-for="sec in flowSections" :key="sec.name">
               <template v-for="(block, bIdx) in sec.blocks" :key="bIdx">
-                <tr v-for="(item, iIdx) in block.items" :key="iIdx" class="flow-item-tr">
+                <tr v-for="(item, iIdx) in block.items" :key="iIdx" class="flow-item-tr" :class="item.isLastOfBatch ? 'batch-divider-tr' : ''">
                   <!-- Kolom Flow Process (Hanya dirender pada baris pertama di setiap section) -->
                   <td
                     v-if="bIdx === 0 && iIdx === 0"
@@ -356,7 +331,12 @@
                     </div>
                     <div v-else>
                       <div class="proc-row-line">
-                        <span class="proc-label">{{ item.label }}</span>
+                        <span class="proc-label">
+                          {{ item.label }}
+                          <span v-if="item.batchBadge" class="batch-badge-pill" :title="'Kedatangan ' + item.batchBadge">
+                            {{ item.batchBadge }}
+                          </span>
+                        </span>
                         <span class="proc-colon">:</span>
                         <div class="flex-1 flex flex-wrap items-center justify-between gap-2">
                           <div class="flex items-center gap-2">
@@ -364,9 +344,9 @@
                             <span
                               v-if="!isParamKritis(item.key) && item.key !== 'pa_ext_cip_checklist' && item.key !== 'pa_dryer_cip_waktu' && item.key !== 'pa_packing_cop_waktu' && item.key !== 'pa_evap_cip_waktu' && item.key !== 'pa_finaltank_cip_waktu'"
                               class="proc-value"
-                              :class="getItemValue(item.key) !== '-' ? 'proc-value-active' : ''"
+                              :class="getItemValue(item.key, item) !== '-' ? 'proc-value-active' : ''"
                             >
-                              {{ getItemValue(item.key) }}
+                              {{ getItemValue(item.key, item) }}
                             </span>
 
                             <!-- Khusus Checklist Sanitasi CIP Evaporator di Quality Audit Report -->
@@ -515,7 +495,7 @@
                     :rowspan="block.items.length"
                     class="pic-cell text-center"
                   >
-                    <span v-if="block.pic" class="pic-tag">
+                    <span v-if="block.pic" class="pic-tag text-black font-bold">
                       {{ block.pic }}
                     </span>
                     <span v-else class="text-slate-400">-</span>
@@ -579,5 +559,5 @@
           PT. Santos Jaya Abadi &bull; Form F/QC/01.030 Rev.01 &bull; Dokumen digital otomatis tersinkronisasi dari SCADA &bull; {{ today }}
         </div>
       </div>
-      </div> <!-- /v-show="reportViewMode === 'document'" -->
+      </div> <!-- /document container wrapper -->
     </div> <!-- /TAB 2: activeTab === 'report' -->

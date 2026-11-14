@@ -1,15 +1,15 @@
-// Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v8.6)
-const CACHE_NAME = 'sja-traceability-v8.6';
+// Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v8.8)
+const CACHE_NAME = 'sja-traceability-v8.8';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/css/industrial-theme.css?v=8.6',
-  '/css/custom-styles.css?v=8.6',
+  '/css/industrial-theme.css?v=8.8',
+  '/css/custom-styles.css?v=8.8',
   '/images/coffee-beans-bg.jpg',
-  '/flowSections.js?v=8.6',
-  '/js/authStore.js?v=8.6',
-  '/js/clusterTraceStore.js?v=8.6',
-  '/js/app-main.js?v=8.6'
+  '/flowSections.js?v=8.8',
+  '/js/authStore.js?v=8.8',
+  '/js/clusterTraceStore.js?v=8.8',
+  '/js/app-main.js?v=8.8'
 ];
 
 self.addEventListener('install', (event) => {
@@ -35,12 +35,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. NEVER intercept cross-origin requests (Tailwind CDN, Fonts, UNPKG)
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // 2. Mandatory Single Source of Truth: API queries are ALWAYS network-first (NEVER serve stale/mock DB data)
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(event.request).catch(() => {
@@ -53,20 +51,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Static application shell: Stale-While-Revalidate for instant load
+  // Network-First with Cache Fallback so UI updates appear immediately on refresh
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-        }
-        return networkResponse;
-      }).catch(() => cachedResponse);
-
-      return cachedResponse || fetchPromise;
-    })
+    fetch(event.request).then((networkResponse) => {
+      if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+        const responseToCache = networkResponse.clone();
+        caches.open(CACHE_NAME).then((cache) => {
+          cache.put(event.request, responseToCache);
+        });
+      }
+      return networkResponse;
+    }).catch(() => caches.match(event.request))
   );
 });

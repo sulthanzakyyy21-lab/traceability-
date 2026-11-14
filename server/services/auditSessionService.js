@@ -5,7 +5,7 @@ async function initSessionTable() {
   const sql = `
   CREATE TABLE IF NOT EXISTS \`audit_session_state\` (
     \`id\` INT AUTO_INCREMENT PRIMARY KEY,
-    \`session_key\` VARCHAR(32) NOT NULL DEFAULT 'current',
+    \`session_key\` VARCHAR(64) NOT NULL DEFAULT 'current',
     \`no_batch\` VARCHAR(64) NOT NULL,
     \`tahun\` INT NOT NULL DEFAULT 2026,
     \`tower\` VARCHAR(10) NOT NULL DEFAULT '1',
@@ -25,18 +25,41 @@ async function initSessionTable() {
   }
 }
 
-async function getActiveSession() {
+async function getActiveSession(filter = {}) {
   try {
-    const [rows] = await pool.query(
-      'SELECT * FROM `audit_session_state` WHERE `session_key` = ? LIMIT 1',
-      ['current']
-    );
-    if (rows.length === 0) {
+    const cleanBatch = filter.no_batch ? String(filter.no_batch).trim() : null;
+    let row = null;
+
+    if (cleanBatch) {
+      const [rows] = await pool.query(
+        'SELECT * FROM `audit_session_state` WHERE `no_batch` = ? OR `session_key` = ? ORDER BY `updated_at` DESC LIMIT 1',
+        [cleanBatch, cleanBatch]
+      );
+      if (rows.length > 0) row = rows[0];
+    }
+
+    if (!row) {
+      const [rows] = await pool.query(
+        'SELECT * FROM `audit_session_state` WHERE `status` = ? ORDER BY `updated_at` DESC LIMIT 1',
+        ['running']
+      );
+      if (rows.length > 0) {
+        row = rows[0];
+      } else {
+        const [currRows] = await pool.query(
+          'SELECT * FROM `audit_session_state` WHERE `session_key` = ? LIMIT 1',
+          ['current']
+        );
+        if (currRows.length > 0) row = currRows[0];
+      }
+    }
+
+    if (!row) {
       return {
-        session_key: 'current',
-        no_batch: 'A370/26',
-        tahun: 2026,
-        tower: '1',
+        session_key: cleanBatch || 'current',
+        no_batch: cleanBatch || 'A370/26',
+        tahun: parseInt(filter.tahun, 10) || 2026,
+        tower: String(filter.tower || '1').trim(),
         status: 'idle',
         start_time: null,
         end_time: null,
@@ -47,16 +70,20 @@ async function getActiveSession() {
       };
     }
 
-    const row = rows[0];
     const verification = await getVerification(row.no_batch, row.tahun, row.tower);
+    const isVerifDone = Boolean(
+      verification?.konsentrasi_lye &&
+      verification?.helper_packing &&
+      verification?.status_pa === 'verified' &&
+      verification?.status_produksi === 'verified'
+    );
 
-    // Auto-stop jika kedua parameter verifikasi (PA & Produksi) telah lengkap di DB
-    if (row.status === 'running' && verification?.konsentrasi_lye && verification?.helper_packing) {
+    if (row.status === 'running' && isVerifDone) {
       const startMs = row.start_time ? new Date(row.start_time).getTime() : Date.now();
       const finalSec = Math.max(1, Math.floor((Date.now() - startMs) / 1000));
       await pool.query(
-        'UPDATE `audit_session_state` SET `status` = ?, `end_time` = NOW(), `duration_seconds` = ? WHERE `session_key` = ?',
-        ['completed', finalSec, 'current']
+        'UPDATE `audit_session_state` SET `status` = ?, `end_time` = NOW(), `duration_seconds` = ? WHERE `id` = ?',
+        ['completed', finalSec, row.id]
       );
       row.status = 'completed';
       row.duration_seconds = finalSec;
@@ -69,10 +96,7 @@ async function getActiveSession() {
       row.elapsed_seconds = row.duration_seconds || 0;
     }
 
-    return {
-      ...row,
-      verification
-    };
+    return { ...row, verification };
   } catch (err) {
     console.error('[AuditSessionService] getActiveSession error:', err.message);
     return null;
@@ -88,7 +112,7 @@ async function startSession({ no_batch, tahun, tower, user }) {
   const sql = `
     INSERT INTO \`audit_session_state\`
       (\`session_key\`, \`no_batch\`, \`tahun\`, \`tower\`, \`status\`, \`start_time\`, \`end_time\`, \`duration_seconds\`, \`started_by\`)
-    VALUES ('current', ?, ?, ?, 'running', NOW(), NULL, 0, ?)
+    VALUES (?, ?, ?, ?, 'running', NOW(), NULL, 0, ?)
     ON DUPLICATE KEY UPDATE
       \`no_batch\` = VALUES(\`no_batch\`),
       \`tahun\` = VALUES(\`tahun\`),
@@ -99,31 +123,58 @@ async function startSession({ no_batch, tahun, tower, user }) {
       \`duration_seconds\` = 0,
       \`started_by\` = VALUES(\`started_by\`);
   `;
-
-  await pool.query(sql, [cleanBatch, cleanYear, cleanTower, username]);
-  return getActiveSession();
+  await pool.query(sql, [cleanBatch, cleanBatch, cleanYear, cleanTower, username]);
+  return getActiveSession({ no_batch: cleanBatch, tahun: cleanYear, tower: cleanTower });
 }
 
-async function stopSession() {
-  const session = await getActiveSession();
+async function stopSession(filter = {}) {
+  const cleanBatch = filter.no_batch ? String(filter.no_batch).trim() : null;
+  const session = await getActiveSession(filter);
   if (!session || session.status !== 'running') return session;
 
   const startMs = session.start_time ? new Date(session.start_time).getTime() : Date.now();
   const finalSec = Math.max(1, Math.floor((Date.now() - startMs) / 1000));
 
-  await pool.query(
-    'UPDATE `audit_session_state` SET `status` = ?, `end_time` = NOW(), `duration_seconds` = ? WHERE `session_key` = ?',
-    ['completed', finalSec, 'current']
-  );
-  return getActiveSession();
+  if (cleanBatch) {
+    await pool.query(
+      'UPDATE `audit_session_state` SET `status` = ?, `end_time` = NOW(), `duration_seconds` = ? WHERE `no_batch` = ? OR `session_key` = ?',
+      ['completed', finalSec, cleanBatch, cleanBatch]
+    );
+  } else {
+    await pool.query(
+      'UPDATE `audit_session_state` SET `status` = ?, `end_time` = NOW(), `duration_seconds` = ? WHERE `id` = ?',
+      ['completed', finalSec, session.id]
+    );
+  }
+  return getActiveSession(filter);
 }
 
-async function resetSession() {
-  await pool.query(
-    'UPDATE `audit_session_state` SET `status` = ?, `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `session_key` = ?',
-    ['idle', 'current']
-  );
-  return getActiveSession();
+async function resetSession(filter = {}) {
+  const cleanBatch = filter.no_batch ? String(filter.no_batch).trim() : null;
+  const cleanYear = parseInt(filter.tahun, 10) || 2026;
+  const cleanTower = String(filter.tower || '1').trim();
+  if (cleanBatch) {
+    await pool.query(
+      'UPDATE `audit_session_state` SET `status` = ?, `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` = ? OR `session_key` = ? OR `session_key` = "current"',
+      ['idle', cleanBatch, cleanBatch]
+    );
+    await pool.query(
+      'DELETE FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = ? AND `tower` = ?',
+      [cleanBatch, cleanYear, cleanTower]
+    );
+    try {
+      await pool.query(
+        "UPDATE `traceability_work_orders` SET `status` = 'draft', `duration` = '', `manual_total_waktu` = '' WHERE `no_batch` = ?",
+        [cleanBatch]
+      );
+    } catch (_) {}
+  } else {
+    await pool.query(
+      'UPDATE `audit_session_state` SET `status` = ?, `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `session_key` = ?',
+      ['idle', 'current']
+    );
+  }
+  return getActiveSession(filter);
 }
 
 module.exports = {
@@ -133,4 +184,3 @@ module.exports = {
   stopSession,
   resetSession
 };
-

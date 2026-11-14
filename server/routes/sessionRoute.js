@@ -8,10 +8,11 @@ const {
   resetSession
 } = require('../services/auditSessionService');
 
-// GET /api/trace/session/active - Sinkronisasi status audit real-time untuk seluruh pengguna
+// GET /api/trace/session/active - Sinkronisasi status audit real-time per batch
 router.get('/active', async (req, res) => {
   try {
-    const session = await getActiveSession();
+    const { no_batch, tahun, tower } = req.query;
+    const session = await getActiveSession({ no_batch, tahun, tower });
     return res.json({ success: true, session });
   } catch (err) {
     console.error('GET /api/trace/session/active error:', err);
@@ -39,7 +40,8 @@ router.post('/start', verifyToken, requireRole('admin'), async (req, res) => {
 // POST /api/trace/session/stop - Wewenang mutlak Super Admin
 router.post('/stop', verifyToken, requireRole('admin'), async (req, res) => {
   try {
-    const session = await stopSession();
+    const { no_batch, tahun, tower } = req.body;
+    const session = await stopSession({ no_batch, tahun, tower });
     return res.json({ success: true, session });
   } catch (err) {
     console.error('POST /api/trace/session/stop error:', err);
@@ -50,7 +52,8 @@ router.post('/stop', verifyToken, requireRole('admin'), async (req, res) => {
 // POST /api/trace/session/reset - Wewenang mutlak Super Admin
 router.post('/reset', verifyToken, requireRole('admin'), async (req, res) => {
   try {
-    const session = await resetSession();
+    const { no_batch, tahun, tower } = req.body;
+    const session = await resetSession({ no_batch, tahun, tower });
     return res.json({ success: true, session });
   } catch (err) {
     console.error('POST /api/trace/session/reset error:', err);
@@ -59,4 +62,3 @@ router.post('/reset', verifyToken, requireRole('admin'), async (req, res) => {
 });
 
 module.exports = router;
-

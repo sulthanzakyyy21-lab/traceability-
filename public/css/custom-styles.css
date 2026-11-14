@@ -9,7 +9,7 @@
 
     html.logged-in {
       min-height: 100%;
-      background-color: #f8fafc !important;
+      background-color: #EFF2F5 !important;
     }
 
     /* ── PREVENT FLASH OF UNCOMPILED TEMPLATE / MODALS BEFORE VUE MOUNTS ── */
@@ -37,7 +37,7 @@
     body.logged-in {
       min-height: 100%;
       margin: 0;
-      background-color: #f8fafc !important;
+      background-color: #EFF2F5 !important;
       color: #0f172a;
       font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       line-height: 1.4;
@@ -227,11 +227,31 @@
       color: #000000 !important;
       background: transparent !important;
       border: none !important;
+      padding: 0 !important;
     }
-    .pic-produksi, .pic-qc, .pic-pa, .pic-fgw, .pic-rmw {
+    .pic-qc, .pic-produksi, .pic-pa, .pic-fgw, .pic-rmw {
       background: transparent !important;
       color: #000000 !important;
       border: none !important;
+      padding: 0 !important;
+    }
+
+    .batch-badge-pill {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 0.5px 5px;
+      font-size: 9.5px;
+      font-weight: 700;
+      font-family: monospace;
+      color: #000000;
+      background: #f1f5f9;
+      border: 1px solid #94a3b8;
+      border-radius: 3px;
+      line-height: 1.2;
+      vertical-align: middle;
+    }
+    .batch-divider-tr td.proc-cell {
+      border-bottom: 2px solid #000000 !important;
     }
 
     .temuan-cell, .saran-cell {
@@ -305,6 +325,18 @@
       white-space: nowrap !important;
       letter-spacing: 0.02em;
     }
+    .param-amber-th {
+      background: linear-gradient(135deg, #d97706 0%, #b45309 100%) !important;
+      color: #ffffff !important;
+      padding: 6px 8px;
+      font-weight: bold;
+      font-size: 11px;
+      border: 1px solid #b45309;
+      text-align: center;
+      vertical-align: middle;
+      white-space: nowrap !important;
+      letter-spacing: 0.02em;
+    }
     .param-th-no {
       width: 28px;
       min-width: 28px;
@@ -342,22 +374,26 @@
 
     /* ── 120 FPS ULTRA-SMOOTH HARDWARE-ACCELERATED SIDEBAR & INSTANT TOOLTIP ── */
     .app-sidebar {
-      width: 232px;
+      width: 256px;
       will-change: width;
       transform: translateZ(0);
       backface-visibility: hidden;
       perspective: 1000px;
-      background: #0e7490;
-      border-right: 1px solid rgba(255, 255, 255, 0.15);
+      background: #0f625c;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
       box-shadow: 2px 0 16px rgba(0, 0, 0, 0.1);
       transition: width 0.32s cubic-bezier(0.16, 1, 0.3, 1);
       overflow: hidden;
       flex-shrink: 0;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased !important;
+      -moz-osx-font-smoothing: grayscale !important;
+      text-rendering: optimizeLegibility !important;
     }
     .app-sidebar.is-collapsed {
-      width: 56px !important;
-      background: #0e7490 !important;
-      border-right: 1px solid rgba(255, 255, 255, 0.15) !important;
+      width: 72px !important;
+      background: #0f625c !important;
+      border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
       box-shadow: 2px 0 16px rgba(0, 0, 0, 0.1) !important;
       overflow: visible !important;
       position: sticky !important;
@@ -371,25 +407,25 @@
     }
     /* ── Sidebar Brand Header: Transisi Super Mulus & Adaptif Scroll ── */
     .sidebar-brand-header {
-      background: #0e7490 !important;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
-      height: 56px !important;
+      background: #0f625c !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+      height: 64px !important;
     }
     .app-sidebar.is-collapsed .sidebar-brand-header {
-      background: #0e7490 !important;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+      background: #0f625c !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
       padding: 0 !important;
       margin: 0 !important;
-      width: 56px !important;
-      height: 56px !important;
+      width: 72px !important;
+      height: 64px !important;
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
       box-shadow: none !important;
     }
     .app-sidebar.is-collapsed .sidebar-brand-header.is-floating {
-      background-color: #0e7490 !important;
-      border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+      background-color: #0f625c !important;
+      border-bottom-color: rgba(255, 255, 255, 0.10) !important;
     }
 
     .app-sidebar.is-collapsed .sidebar-floating-logo {
@@ -452,22 +488,36 @@
       filter: drop-shadow(0 4px 12px rgba(211, 172, 131, 0.45));
     }
 
-    /* ── SOLID OPAQUE STICKY HEADER: Zero Transparency ── */
+    /* ── FLOATING ISLAND TOPBAR (OPTION 1: HOVER & SCROLL LEVITATION) ── */
     #app-topbar {
       position: sticky !important;
-      top: 0 !important;
+      top: 14px !important;
       z-index: 40 !important;
-      background: #ffffff !important;
-      border-bottom: 1px solid #e2e8f0 !important;
-      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
-      height: 56px !important;
-      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+      margin: 12px 16px 6px 16px !important;
+      height: 58px !important;
+      background: rgba(255, 255, 255, 0.96) !important;
+      backdrop-filter: blur(12px) !important;
+      -webkit-backdrop-filter: blur(12px) !important;
+      border: 1px solid rgba(226, 232, 240, 0.95) !important;
+      border-radius: 20px !important;
+      box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03) !important;
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, background-color 0.2s ease !important;
+      will-change: transform, box-shadow;
     }
+
+    /* Subtle Levitation saat di-hover */
+    #app-topbar:hover {
+      transform: translateY(-2px) !important;
+      box-shadow: 0 10px 24px -4px rgba(15, 23, 42, 0.09), 0 4px 10px -2px rgba(15, 23, 42, 0.04) !important;
+      border-color: rgba(203, 213, 225, 1) !important;
+    }
+
+    /* Elevated Island saat halaman di-scroll ke bawah */
     #app-topbar.is-scrolled {
-      height: 56px !important;
-      background: #ffffff !important;
-      box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.08) !important;
-      border-bottom-color: #cbd5e1 !important;
+      transform: translateY(-2px) !important;
+      background: rgba(255, 255, 255, 0.98) !important;
+      box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.06) !important;
+      border-color: rgba(203, 213, 225, 1) !important;
     }
 
         @media (prefers-reduced-motion: reduce) {
@@ -480,6 +530,7 @@
     .sidebar-label-text {
       display: inline-flex;
       flex-direction: column;
+      justify-content: center;
       overflow: hidden;
       max-width: 160px;
       opacity: 1;
@@ -619,14 +670,14 @@
       top: 0;
       left: 0;
       margin: 0;
-      border-radius: 9px;
+      border-radius: 14px;
       background: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.9);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+      border: none;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
       transition: 
-        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-        width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-        height 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+        width 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+        height 0.22s cubic-bezier(0.16, 1, 0.3, 1),
         opacity 0.2s ease;
       pointer-events: none;
       z-index: 1;
@@ -634,33 +685,25 @@
       box-sizing: border-box;
     }
     .app-sidebar:not(.is-collapsed) #sidebar-active-pill::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 20%;
-      bottom: 20%;
-      width: 4px;
-      background: #0891b2;
-      border-radius: 0 4px 4px 0;
-      box-shadow: 0 0 8px rgba(8, 145, 178, 0.5);
+      display: none !important;
     }
     .app-sidebar.is-collapsed #sidebar-active-pill::before {
-      display: none;
+      display: none !important;
     }
 
-    /* ── SIDEBAR MENU ITEMS (LIGHT INDUSTRIAL WARM BROWN #CEC4B4 PALETTE) ── */
+    /* ── SIDEBAR MENU ITEMS (DEEP PINE TEAL #0f625c & HIGH DEFINITION SOLID CONTRAST) ── */
     .sidebar-item {
       display: flex;
       align-items: center;
-      gap: 9px;
-      padding: 0 10px;
-      min-height: 38px;
-      height: 38px;
-      border-radius: 9px;
-      font-size: 12px;
-      font-weight: 600;
+      gap: 12px;
+      padding: 0 14px;
+      min-height: 44px;
+      height: 44px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 700;
       cursor: pointer;
-      color: rgba(255, 255, 255, 0.88);
+      color: #ffffff;
       text-align: left;
       width: 100%;
       border: 1px solid transparent;
@@ -668,48 +711,50 @@
       z-index: 2;
       background: transparent;
       box-sizing: border-box;
+      -webkit-font-smoothing: antialiased !important;
+      -moz-osx-font-smoothing: grayscale !important;
+      text-rendering: optimizeLegibility !important;
       transition: color 0.18s ease, background-color 0.18s ease;
     }
     .sidebar-item svg {
-      width: 17px;
-      height: 17px;
+      width: 19px;
+      height: 19px;
       flex-shrink: 0;
       color: #ffffff;
       stroke: #ffffff;
+      stroke-width: 2.2;
       transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s ease, filter 0.22s ease, stroke 0.22s ease;
     }
     .sidebar-item .sidebar-item-text {
       transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .sidebar-item .sidebar-subtext {
-      color: rgba(255, 255, 255, 0.7);
-      font-weight: 500;
+      color: rgba(255, 255, 255, 0.85);
+      font-weight: 600;
       transition: color 0.22s ease;
     }
 
-    /* Hover State untuk Menu TIDAK Aktif (:not(.active)): Light Crema Overlay + Geser Kanan 4px */
+    /* Hover State untuk Menu TIDAK Aktif (:not(.active)): Lembut 12% Opasitas + Geser Kanan 3px */
     .app-sidebar:not(.is-collapsed) .sidebar-item:not(.active):hover {
       color: #ffffff !important;
-      background: rgba(255, 255, 255, 0.15);
-      border-color: rgba(255, 255, 255, 0.25);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.12) !important;
+      border-color: rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
     }
     .app-sidebar:not(.is-collapsed) .sidebar-item:not(.active):hover svg,
     .app-sidebar:not(.is-collapsed) .sidebar-item:not(.active):hover .sidebar-item-text {
-      transform: translateX(4px);
+      transform: translateX(3px);
     }
     .app-sidebar:not(.is-collapsed) .sidebar-item:not(.active):hover .sidebar-subtext {
-      color: rgba(255, 255, 255, 0.95) !important;
-      font-weight: 600;
+      color: #ffffff !important;
+      font-weight: 700;
     }
     .app-sidebar:not(.is-collapsed) .sidebar-item:not(.active):hover svg {
       color: #ffffff !important;
       stroke: #ffffff !important;
-      filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.5));
     }
 
-    /* Active State (Di atas White Pill: Teks Cyan-800 Gelap, Subtext Cyan-600, Icon Cyan-800) */
+    /* Active State (Di atas White Pill: Teks & Icon #134e4a - Ultra Sharp & Crystal Clear) */
     .sidebar-item.active,
     .sidebar-item.active:hover {
       background: transparent !important;
@@ -717,38 +762,40 @@
     }
     .app-sidebar:not(.is-collapsed) .sidebar-item.active,
     .app-sidebar:not(.is-collapsed) .sidebar-item.active:hover {
-      color: #0e7490 !important;
+      color: #134e4a !important;
       font-weight: 800 !important;
       text-shadow: none !important;
     }
     .app-sidebar:not(.is-collapsed) .sidebar-item.active .sidebar-item-text > div:first-child {
-      color: #0e7490 !important;
+      color: #134e4a !important;
       font-weight: 800 !important;
     }
     .app-sidebar:not(.is-collapsed) .sidebar-item.active .sidebar-subtext,
     .app-sidebar:not(.is-collapsed) .sidebar-item.active:hover .sidebar-subtext {
-      color: #0891b2 !important;
+      color: #134e4a !important;
+      opacity: 0.9;
       font-weight: 700 !important;
     }
     .app-sidebar:not(.is-collapsed) .sidebar-item.active svg,
     .app-sidebar:not(.is-collapsed) .sidebar-item.active:hover svg {
-      color: #0e7490 !important;
-      stroke: #0e7490 !important;
+      color: #134e4a !important;
+      stroke: #134e4a !important;
+      stroke-width: 2.3;
       filter: none !important;
     }
 
     /* ── COLLAPSED ITEMS (KETIKA SIDEBAR DITUTUP: TETAP TRANSPARAN & INTERAKTIF) ── */
     .sidebar-item-collapsed {
-      width: 38px !important;
-      height: 38px !important;
-      min-height: 38px !important;
+      width: 44px !important;
+      height: 44px !important;
+      min-height: 44px !important;
       padding: 0 !important;
       margin: 0 auto !important;
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
       gap: 0 !important;
-      border-radius: 9px !important;
+      border-radius: 14px !important;
       border: none !important;
       background: transparent !important;
       color: #ffffff !important;
@@ -764,43 +811,45 @@
       margin: 0 !important;
     }
     .sidebar-item-collapsed svg {
-      width: 18px !important;
-      height: 18px !important;
+      width: 20px !important;
+      height: 20px !important;
       margin: 0 auto !important;
       display: block !important;
       flex-shrink: 0 !important;
       color: #ffffff !important;
       stroke: #ffffff !important;
+      stroke-width: 2.2;
       transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .app-sidebar.is-collapsed .sidebar-item-collapsed:not(.active):hover {
-      background: rgba(255, 255, 255, 0.15) !important;
+      background: rgba(255, 255, 255, 0.12) !important;
       color: #ffffff !important;
+      border-radius: 14px !important;
     }
     .app-sidebar.is-collapsed .sidebar-item-collapsed:not(.active):hover svg {
-      transform: scale(1.15) !important;
-      color: #0891b2 !important;
-      stroke: #0891b2 !important;
-      filter: drop-shadow(0 0 6px rgba(8, 145, 178, 0.4)) !important;
+      transform: scale(1.1) !important;
+      color: #ffffff !important;
+      stroke: #ffffff !important;
     }
     .app-sidebar.is-collapsed .sidebar-item-collapsed.active {
       background: #ffffff !important;
-      color: #0e7490 !important;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
-      border-radius: 9px !important;
+      color: #134e4a !important;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12) !important;
+      border-radius: 14px !important;
     }
     .app-sidebar.is-collapsed .sidebar-item-collapsed.active svg {
-      color: #0e7490 !important;
-      stroke: #0e7490 !important;
+      color: #134e4a !important;
+      stroke: #134e4a !important;
+      stroke-width: 2.3;
       filter: none !important;
     }
     .app-sidebar.is-collapsed .sidebar-item-collapsed.active:hover {
-      background: #0891b2 !important;
+      background: #ffffff !important;
     }
     .app-sidebar.is-collapsed .sidebar-item-collapsed.active:hover svg {
       transform: scale(1.05) !important;
-      color: #ffffff !important;
-      stroke: #ffffff !important;
+      color: #134e4a !important;
+      stroke: #134e4a !important;
       filter: none !important;
     }
 
@@ -826,11 +875,11 @@
     }
     .app-sidebar.is-collapsed .sidebar-gemini-tooltip {
       display: block;
-      background: #0e7490;
-      border: 1px solid rgba(14, 116, 144, 0.3);
+      background: #0f625c;
+      border: 1px solid rgba(255, 255, 255, 0.15);
     }
     .app-sidebar.is-collapsed .sidebar-gemini-tooltip::before {
-      border-right-color: #0e7490;
+      border-right-color: #0f625c;
     }
     .sidebar-gemini-tooltip::before {
       content: '';
@@ -915,28 +964,31 @@
     }
 
     /* ── SUB-MENU SLIDING PILL (SAAT SIDEBAR TERBUKA) ── */
-    #sidebar-submenu-container {
+    #sidebar-submenu-container,
+    #batch-submenu-container {
       position: relative;
     }
-    #submenu-active-pill {
+    #submenu-active-pill,
+    #batch-submenu-active-pill {
       position: absolute;
       top: 0;
-      left: 6px;
-      right: 6px;
-      height: 32px;
+      left: 4px;
+      right: 4px;
+      height: 28px;
       border-radius: 8px;
       background: rgba(255, 255, 255, 0.22);
       border: 1px solid rgba(255, 255, 255, 0.35);
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
       transition: 
-        transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-        height 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+        height 0.2s cubic-bezier(0.16, 1, 0.3, 1),
         opacity 0.2s ease;
       pointer-events: none;
       z-index: 1;
       will-change: transform;
     }
-    #submenu-active-pill::before {
+    #submenu-active-pill::before,
+    #batch-submenu-active-pill::before {
       content: '';
       position: absolute;
       left: 0;
@@ -974,15 +1026,15 @@
       border-radius: 16px;
       pointer-events: none;
       z-index: 10;
-      border: 2.5px solid #0891b2;
-      background: rgba(6, 182, 212, 0.05);
+      border: 2px solid #0d9488;
+      background: linear-gradient(135deg, rgba(204, 251, 241, 0.35) 0%, rgba(240, 253, 250, 0.2) 100%);
       box-shadow: 
-        0 0 0 1px rgba(8, 145, 178, 0.2),
-        0 8px 24px -4px rgba(8, 145, 178, 0.35);
+        0 0 0 1px rgba(13, 148, 136, 0.2),
+        0 8px 24px -4px rgba(13, 148, 136, 0.35);
       transition: 
-        transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
-        width 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-        height 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
         opacity 0.2s ease;
       will-change: transform, width, height;
       box-sizing: border-box;
@@ -994,25 +1046,138 @@
       position: relative;
       z-index: 2;
       transition: 
-        transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-        box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1),
         border-color 0.2s ease,
         background-color 0.2s ease;
-    }
-    .flow-stage-card:not(.is-active) {
       background: #ffffff;
       border: 1px solid #e2e8f0;
     }
+    /* Kartu luar tetap diam di rel (tanpa translateY), mencegah jeglukan 'polisi tidur' pada sliding rail */
     .flow-stage-card:not(.is-active):hover {
-      transform: translateY(-2px);
-      border-color: #06b6d4;
-      background: #f8fafc;
-      box-shadow: 0 4px 12px -2px rgba(6, 182, 212, 0.12);
+      border-color: #5eead4;
+      background: #f0fdfa;
+      box-shadow: 0 4px 16px -2px rgba(13, 148, 136, 0.16);
     }
     .flow-stage-card.is-active {
       background: #ffffff;
       border-color: transparent !important;
       box-shadow: none !important;
+    }
+
+    /* ── ROTATING BORDER BEAM (GPU ACCELERATED CONIC-GRADIENT) ── */
+    @keyframes spinBorderBeam {
+      0% {
+        transform: translate3d(-50%, -50%, 0) rotate(0deg);
+      }
+      100% {
+        transform: translate3d(-50%, -50%, 0) rotate(360deg);
+      }
+    }
+
+    @keyframes gentleFloat {
+      0%, 100% {
+        transform: translate3d(0, 0, 0);
+      }
+      50% {
+        transform: translate3d(0, -3.5px, 0);
+      }
+    }
+
+    .flow-icon-beam-wrapper {
+      position: relative;
+      width: 2.75rem; /* 44px */
+      height: 2.75rem; /* 44px */
+      border-radius: 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #cbd5e1;
+      transform: translate3d(0, 0, 0);
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
+      will-change: transform;
+      flex-shrink: 0;
+    }
+
+    /* Micro-interactions: Ikon mengembang dan terangkat melayang saat disentuh kursor */
+    .flow-stage-card:not(.is-active):hover .flow-icon-beam-wrapper {
+      transform: translate3d(0, -4.5px, 0) scale(1.06);
+      box-shadow: 0 6px 14px -2px rgba(13, 148, 136, 0.3);
+    }
+    .flow-stage-card:not(.is-active):active .flow-icon-beam-wrapper {
+      transform: translate3d(0, 0, 0) scale(0.96);
+    }
+
+    /* Berkas Sinar Lembut Mint-Putih Memutari Bingkai Kontinu */
+    .flow-icon-beam-wrapper::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 150%;
+      height: 150%;
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        transparent 270deg,
+        rgba(45, 212, 191, 0.5) 310deg,
+        rgba(255, 255, 255, 0.95) 350deg,
+        #ffffff 360deg
+      );
+      transform: translate3d(-50%, -50%, 0) rotate(0deg);
+      animation: spinBorderBeam 4s linear infinite;
+      will-change: transform;
+      pointer-events: none;
+    }
+
+    /* Lapisan Dalam Menutupi Tengah (Sinar Hanya di Garis Tepi) */
+    .flow-icon-inner-box {
+      position: relative;
+      z-index: 1;
+      width: calc(100% - 3px);
+      height: calc(100% - 3px);
+      border-radius: 10.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      transition: background 0.25s ease, color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+      will-change: transform;
+    }
+
+    /* Inactive: Soft Industrial Pastel Gradient */
+    .flow-stage-card:not(.is-active) .flow-icon-inner-box {
+      background: linear-gradient(180deg, rgba(204, 251, 241, 0.85) 0%, #f8fafc 50%, rgba(204, 251, 241, 0.65) 100%);
+      color: #115e59; /* text-teal-800 */
+    }
+
+    .flow-stage-card:not(.is-active):hover .flow-icon-inner-box {
+      background: linear-gradient(180deg, #ccfbf1 0%, #f0fdfa 100%);
+      color: #0f766e;
+    }
+
+    /* ── ACTIVE STATE HIGHLIGHTS (Pendaran Ganda, Putaran Cepat, Floating & Glass Reflection) ── */
+    .flow-stage-card.is-active .flow-icon-beam-wrapper {
+      box-shadow: 0 4px 16px -2px rgba(13, 148, 136, 0.45);
+    }
+
+    .flow-stage-card.is-active .flow-icon-beam-wrapper::before {
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        transparent 250deg,
+        rgba(20, 184, 166, 0.8) 300deg,
+        rgba(255, 255, 255, 1) 350deg,
+        #ffffff 360deg
+      );
+      animation-duration: 2.8s;
+    }
+
+    .flow-stage-card.is-active .flow-icon-inner-box {
+      background: #0f766e !important; /* Solid Teal Pekat */
+      color: #ffffff !important;
+      animation: gentleFloat 3.2s ease-in-out infinite;
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4);
     }
 
     /* ── INDUSTRIAL PRECISION PARAMETER & METRIC CARDS ── */
@@ -1294,6 +1459,12 @@
       .flow-table th.th-pic { width: 6% !important; }
       .flow-table th.th-temuan { width: 6% !important; }
       .flow-table th.th-saran { width: 6% !important; }
+      .pic-tag, .pic-qc, .pic-produksi, .pic-pa, .pic-fgw, .pic-rmw {
+        background: transparent !important;
+        color: #000000 !important;
+        border: none !important;
+        padding: 0 !important;
+      }
       .proc-label {
         width: 155px !important;
         max-width: 48% !important;
@@ -1529,4 +1700,63 @@
     @media (prefers-reduced-motion: reduce) {
       .card-shadow { animation: none; }
       .veil, .shine { display: none; }
+      .gold-flow-badge.shimmer-loop::after { animation: none; }
+      .gold-flow-badge { transition: none; }
+    }
+
+    /* ── GOLDEN AMBER FLOW BADGE & SHIMMER LUSTER (SJA COFFEE STANDARD) ── */
+    .gold-flow-badge {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #b45309 0%, #d97706 45%, #f59e0b 80%, #d97706 100%);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      box-shadow: 0 1px 3px rgba(180, 83, 9, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      cursor: pointer;
+      user-select: none;
+    }
+    .gold-flow-badge::after {
+      content: '';
+      position: absolute;
+      top: -60%;
+      left: -130%;
+      width: 50%;
+      height: 220%;
+      background: linear-gradient(
+        105deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.08) 25%,
+        rgba(255, 255, 255, 0.7) 50%,
+        rgba(255, 255, 255, 0.08) 75%,
+        transparent 100%
+      );
+      transform: rotate(25deg);
+      pointer-events: none;
+      transition: left 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: left;
+    }
+    .gold-flow-badge:hover {
+      transform: translateY(-1.5px);
+      filter: brightness(1.1);
+      box-shadow: 0 4px 14px rgba(217, 119, 6, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      border-color: rgba(251, 191, 36, 0.85);
+    }
+    .gold-flow-badge:hover::after {
+      left: 170%;
+    }
+    .gold-flow-badge:active {
+      transform: scale(0.95);
+      filter: brightness(0.95);
+    }
+    @keyframes goldShimmerSweep {
+      0%, 75% { left: -130%; }
+      92%, 100% { left: 170%; }
+    }
+    .gold-flow-badge.shimmer-loop::after {
+      animation: goldShimmerSweep 6.5s ease-in-out infinite;
+    }
+    .gold-flow-badge.shimmer-loop:hover::after {
+      animation: none;
+      left: 170%;
+      transition: left 0.65s cubic-bezier(0.16, 1, 0.3, 1);
     }

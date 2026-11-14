@@ -1,0 +1,125 @@
+=== KODE 1: FLOWCHART ALUR LENGKAP 8 KLASTER (COPY DARI SINI SAMPAI GARIS BAWAH) ===
+
+flowchart LR
+    subgraph C1 ["Klaster 1: Gudang Bahan Baku & UPBM"]
+        A1["Penerimaan Biji Mentah (RMW)<br/>Form F/SC/01.06 & 05"] --> A2["Pembersihan & Destoner"]
+        A2 --> A3["Alokasi SiloCell 1 - 8"]
+    end
+
+    subgraph C2 ["Klaster 2: Roasting & Mass Balance"]
+        B1["Roaster Probat & Scolari<br/>Form F/PRD/01.011"] --> B2["Quenching Air & Susut Goreng"]
+        B2 --> B3["Silo Degassing Kopi Matang"]
+    end
+
+    subgraph C3 ["Klaster 3: Ekstraksi & Water Process"]
+        C_W["Air Bersih WTP (PA FWT)<br/>Baku Mutu Permenkes"] --> C_EXT
+        C_EXT["Percolator Ekstraksi Tower 1/2<br/>Recovery Pure Aroma"] --> C_TNK["Tangki Ekstrak Liquid"]
+    end
+
+    subgraph C4 ["Klaster 4: Evaporasi & Final Tank"]
+        D1["Separated Tank & Vakum"] --> D2["Evaporator Multi-Stage"]
+        D2 --> D3["Destination Final Tank (TS %)"]
+    end
+
+    subgraph C5 ["Klaster 5: Spray Drying Tower"]
+        E1["Pompa Tekanan Tinggi HPP"] --> E2["Nozzle Atomisasi & Udara Panas"]
+        E2 --> E3["SFB Fluid Bed & Cyclone"]
+    end
+
+    subgraph C6 ["Klaster 6: Rework & Blending"]
+        RW1["Tangki QC Rework<br/>Form QF/PROD/IC/054"] --> RW2["Blending Terkontrol"]
+    end
+
+    subgraph C7 ["Klaster 7: Packing Tower 1 & 2"]
+        F1["Ruang Dehumidifier"] --> F2["Pengemasan Box & Karton<br/>Pemberian Nomor PIN & Batch"]
+        F2 --> F3["Metal Detector & Checkweigher"]
+    end
+
+    subgraph C8 ["Klaster 8: Distribusi & Gudang FGW"]
+        G1["Gudang Finished Goods (FGW)"] --> G2["Verifikasi CoA & Surat Jalan"]
+        G2 --> G3["Distribusi Pasar / Ekspor"]
+    end
+
+    %% Hubungan Antar Klaster
+    A3 --> B1
+    B3 --> C_EXT
+    C_TNK --> D1
+    D3 --> E1
+    E3 --> F1
+    E3 -. Jika Hold / BO .-> RW1
+    RW2 -. Masuk Kembali .-> E1
+    F3 --> G1
+
+================================================================================
+
+
+
+=== KODE 2: FLOWCHART SEDERHANA (COMPACT & CEPAT UNTUK CANVA) ===
+
+flowchart LR
+    A["1. UPBM & Bahan Baku<br/>SiloCell 1-8"] --> B["2. Roasting<br/>Probat & Scolari"]
+    B --> C["3. Ekstraksi<br/>Percolator & Water Process"]
+    C --> D["4. Evaporasi<br/>Pemekatan Konsentrat"]
+    D --> E["5. Spray Dryer<br/>Pengeringan Bubuk"]
+    E --> F["6. Packing<br/>Kemas Box & PIN"]
+    F --> G["7. Distribusi<br/>Gudang FGW & CoA"]
+    E -. Hold / BO .-> H["Rework & Blending"]
+    H -. Blending .-> E
+
+================================================================================
+
+
+
+=== KODE 3: ERD LENGKAP (STRUKTUR TABEL & RELASI DATABASE) ===
+
+erDiagram
+    roasting_probat ||--o{ extraction_tower_1 : "Silo Degassing"
+    extraction_tower_1 ||--|| evaporation_tower_1 : "Separated Tank"
+    evaporation_tower_1 ||--|| dryer_tower_1 : "Final Tank"
+    dryer_tower_1 ||--|| packing_tower_1 : "Batch & PIN"
+    packing_tower_1 ||--o{ qc_dryer_t1 : "Quality Testing"
+    dryer_tower_1 ||--o{ pa_cip_t1 : "Sanitasi CIP"
+
+    roasting_probat {
+        int id PK
+        date Tanggal
+        int Batch
+        string Silo_Degassing
+        decimal berat_kopi_matang
+        decimal Susut_Goreng
+    }
+
+    extraction_tower_1 {
+        int id PK
+        date Tanggal
+        int Batch
+        string Degassing
+        decimal TS_Aroma_Extract
+    }
+
+    evaporation_tower_1 {
+        int id PK
+        date Tanggal
+        int Batch
+        string Separated_Tank
+        decimal TS_Final_Tank
+    }
+
+    dryer_tower_1 {
+        int id PK
+        date Tanggal
+        string Batch
+        string Final_Tank
+        decimal TS_Final_Tank
+    }
+
+    packing_tower_1 {
+        int id PK
+        date tanggal
+        int batch
+        int pin
+        decimal ok_box
+        decimal hold_box
+    }
+
+================================================================================

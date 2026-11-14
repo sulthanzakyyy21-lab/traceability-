@@ -13,8 +13,8 @@ const { verifyToken, requireRole } = require('../middleware/auth');
 
 const SyncBodySchema = z.object({
   sheetId: z.string().optional().nullable(),
-  tower: z.enum(['1', '2', 'all', 'both']).optional().default('all'),
-  division: z.enum(['qc', 'produksi', 'pa', 'all']).optional().default('all'),
+  tower: z.enum(['1', '2', 'all', 'both', 'non-tower', 'nontower']).optional().default('all'),
+  division: z.enum(['qc', 'produksi', 'pa', 'rmw', 'all']).optional().default('all'),
   force: z.boolean().optional().default(false),
 });
 
@@ -75,6 +75,18 @@ router.post('/sync-gbb', verifyToken, requireRole('admin'), async (req, res) => 
     res.json(summary);
   } catch (err) {
     console.error('Google Sheet GBB Sync Error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/gsheet/sync-upbm — Sync UPBM tables (Khusus Super Admin)
+router.post('/sync-upbm', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { syncAllUpbm } = require('../services/upbmSyncService');
+    const summary = await syncAllUpbm(req.body?.sheetId);
+    res.json(summary);
+  } catch (err) {
+    console.error('Google Sheet UPBM Sync Error:', err);
     res.status(500).json({ error: err.message });
   }
 });

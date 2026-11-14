@@ -10,6 +10,8 @@ const { getRoastingFlow } = require('../services/roastingService');
 const { getQcFlow } = require('../services/qcService');
 const { formatQcTrace } = require('../services/qcFormatter');
 
+router.use('/', require('./traceBatchLookup'));
+
 /**
  * GET /api/trace/years
  * Returns distinct production years genuinely available in database tables.
@@ -159,7 +161,9 @@ router.get('/', async (req, res) => {
       batch,
       tahun,
       result.roasting?.jenis_biji_mentah,
-      extractionResult?.extractionStartStr
+      extractionResult?.extractionStartStr,
+      result.upbm?.palets,
+      result.upbm?.paletShiftMap
     );
 
     // 7. Manual Verifications from DB (Human-in-the-Loop)
