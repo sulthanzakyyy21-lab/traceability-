@@ -3168,10 +3168,10 @@
             <!-- Read-Only Notice for Non-Admin Roles -->
             <div
               v-if="authRole !== 'admin'"
-              class="mb-4 p-3.5 bg-cyan-50/80 border border-cyan-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-cyan-950"
+              class="mb-4 p-3.5 bg-teal-50/80 border border-teal-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-teal-950"
             >
               <div class="flex items-center gap-2.5">
-                <span class="font-extrabold uppercase text-[10px] px-2 py-0.5 rounded bg-cyan-100 border border-cyan-200 tracking-wider text-cyan-900 shrink-0">
+                <span class="font-extrabold uppercase text-[10px] px-2 py-0.5 rounded bg-teal-100 border border-teal-200 tracking-wider text-teal-900 shrink-0">
                   Akses Dibatasi
                 </span>
                 <span>Anda masuk sebagai <b>{{ authUser.full_name }} ({{ authRole.toUpperCase() }})</b>. Aksi kritis seperti impor file, sinkronisasi Google Sheets, dan penambahan data hanya dapat dieksekusi oleh <b>Super Admin</b>.</span>
@@ -3179,7 +3179,7 @@
               <button
                 type="button"
                 @click="openLoginModal"
-                class="px-3 py-1.5 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700 text-white border border-cyan-600 shadow-xs font-bold text-xs rounded-lg transition-colors cursor-pointer shrink-0"
+                class="px-3 py-1.5 bg-[#0f625c] hover:bg-[#0d524d] text-white border border-[#0f625c] shadow-xs font-bold text-xs rounded-lg transition-colors cursor-pointer shrink-0"
               >
                 Ganti Akun Admin
               </button>
@@ -3245,109 +3245,107 @@
               </div>
             </div>
 
-            <!-- TAB 2: LIVE SYNC (GOOGLE SHEETS) -->
-            <div v-if="ingestionTab === 'sheet'">
-              <p class="clean-lbl">Pilihan Mode Penarikan Data Cloud</p>
-              <div class="clean-chips">
-                <button
-                  class="clean-chip"
-                  :class="{ 'on': sheetSyncMode === 'all' }"
-                  @click="sheetSyncMode = 'all'"
-                >
-                  Tarik Sekaligus (Semua Tabel)
-                </button>
-                <button
-                  class="clean-chip"
-                  :class="{ 'on': sheetSyncMode === 'single' }"
-                  @click="sheetSyncMode = 'single'"
-                >
-                  Pilih Tabel Tertentu (Satu-Satu)
-                </button>
+            <!-- TAB 2: LIVE SYNC (GOOGLE SHEETS) — CASCADING HIERARCHICAL DROPDOWNS -->
+            <div v-if="ingestionTab === 'sheet'" class="space-y-5">
+              <!-- 1. PILIH CAKUPAN AREA PABRIK -->
+              <div>
+                <label class="clean-lbl block mb-1.5 font-bold text-slate-800 text-xs tracking-wider uppercase">
+                  1 · Cakupan Area Pabrik
+                </label>
+                <div class="max-w-md">
+                  <select
+                    v-model="liveSyncScope"
+                    @change="onLiveSyncScopeChange"
+                    class="clean-select w-full"
+                  >
+                    <option value="all">Semua Area (Seluruh 45 Tabel Pabrik)</option>
+                    <option value="1">Tower 1 (Ekstraksi, Evaporasi, Dryer, Packing, QC, PA)</option>
+                    <option value="2">Tower 2 (Ekstraksi, Evaporasi, Dryer, Packing, QC, PA)</option>
+                    <option value="non-tower">Non-Tower (Roasting Probat/Scolari &amp; Gudang Bahan Baku RMW/UPBM)</option>
+                  </select>
+                </div>
+                <p class="clean-hint mt-1.5 text-xs text-slate-500">
+                  {{ liveSyncScopeHint }}
+                </p>
               </div>
 
-              <!-- Sub-pilihan Mode: Tarik Sekaligus -->
-              <div v-if="sheetSyncMode === 'all'" class="space-y-4">
-                <div>
-                  <p class="clean-lbl">Cakupan Tower</p>
-                  <div class="clean-chips">
-                    <button
-                      v-for="tow in ['Semua Tower', 'Tower 1', 'Tower 2', 'Non-Tower']"
-                      :key="tow"
-                      class="clean-chip"
-                      :class="{ 'on': sheetTower === tow }"
-                      @click="sheetTower = tow"
-                    >
-                      {{ tow }}
-                    </button>
-                  </div>
+              <!-- 2. PILIH TARGET PENARIKAN DATA -->
+              <div>
+                <label class="clean-lbl block mb-1.5 font-bold text-slate-800 text-xs tracking-wider uppercase">
+                  2 · Target Sinkronisasi Data
+                </label>
+                <div class="max-w-md">
+                  <select
+                    v-model="liveSyncTarget"
+                    class="clean-select w-full"
+                  >
+                    <!-- JIKA SCOPE = ALL -->
+                    <template v-if="liveSyncScope === 'all'">
+                      <option value="all">» Tarik Seluruh Data Pabrik (45 Tabel Sekaligus)</option>
+                    </template>
+
+                    <!-- JIKA SCOPE = TOWER 1 -->
+                    <template v-else-if="liveSyncScope === '1'">
+                      <option value="all_t1">» Tarik Semua Data Tower 1 (19 Tabel Sekaligus)</option>
+                      <optgroup label="── Produksi Tower 1 ──">
+                        <option v-for="tbl in tablesByScope('1', 'Produksi')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (Produksi)
+                        </option>
+                      </optgroup>
+                      <optgroup label="── Quality Control (QC) Tower 1 ──">
+                        <option v-for="tbl in tablesByScope('1', 'QC')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (QC)
+                        </option>
+                      </optgroup>
+                      <optgroup label="── Process Assurance (PA) Tower 1 ──">
+                        <option v-for="tbl in tablesByScope('1', 'PA')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (PA)
+                        </option>
+                      </optgroup>
+                    </template>
+
+                    <!-- JIKA SCOPE = TOWER 2 -->
+                    <template v-else-if="liveSyncScope === '2'">
+                      <option value="all_t2">» Tarik Semua Data Tower 2 (19 Tabel Sekaligus)</option>
+                      <optgroup label="── Produksi Tower 2 ──">
+                        <option v-for="tbl in tablesByScope('2', 'Produksi')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (Produksi)
+                        </option>
+                      </optgroup>
+                      <optgroup label="── Quality Control (QC) Tower 2 ──">
+                        <option v-for="tbl in tablesByScope('2', 'QC')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (QC)
+                        </option>
+                      </optgroup>
+                      <optgroup label="── Process Assurance (PA) Tower 2 ──">
+                        <option v-for="tbl in tablesByScope('2', 'PA')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (PA)
+                        </option>
+                      </optgroup>
+                    </template>
+
+                    <!-- JIKA SCOPE = NON-TOWER -->
+                    <template v-else-if="liveSyncScope === 'non-tower'">
+                      <option value="all_nontower">» Tarik Semua Data Non-Tower (7 Tabel Sekaligus)</option>
+                      <optgroup label="── Produksi Roasting ──">
+                        <option v-for="tbl in tablesByScope('non-tower', 'Produksi')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (Roasting)
+                        </option>
+                      </optgroup>
+                      <optgroup label="── Gudang Bahan Baku &amp; UPBM (RMW) ──">
+                        <option v-for="tbl in tablesByScope('non-tower', 'RMW')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (GBB / UPBM)
+                        </option>
+                      </optgroup>
+                    </template>
+                  </select>
                 </div>
-                <div>
-                  <p class="clean-lbl">Divisi Operasional</p>
-                  <div class="clean-chips">
-                    <button
-                      v-for="div in ['Semua Divisi', 'Produksi', 'QC', 'PA', 'RMW']"
-                      :key="div"
-                      class="clean-chip"
-                      :class="{ 'on': sheetDivision === div }"
-                      @click="sheetDivision = div"
-                    >
-                      {{ div }}
-                    </button>
-                  </div>
-                </div>
-                <p class="clean-hint">Data yang diisi operator di Google Sheets ditarik ke seluruh tabel MySQL sesuai struktur kolomnya.</p>
+                <p class="clean-hint mt-1.5 text-xs text-slate-500">
+                  Pilih opsi tarik seluruh area sekaligus atau pilih satu tabel tertentu untuk disinkronkan langsung dari Google Spreadsheet live.
+                </p>
               </div>
 
-              <!-- Sub-pilihan Mode: Tarik Satu-Satu (Hierarkis: Tower ➔ PIC ➔ Tabel) -->
-              <div v-if="sheetSyncMode === 'single'" class="space-y-4">
-                <div>
-                  <p class="clean-lbl">1 · Tower</p>
-                  <div class="clean-chips">
-                    <button
-                      v-for="tow in ['Tower 1', 'Tower 2', 'Non-Tower']"
-                      :key="tow"
-                      class="clean-chip"
-                      :class="{ 'on': sheetSingleTower === tow }"
-                      @click="onSheetSingleTowerChange(tow)"
-                    >
-                      {{ tow }}
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <p class="clean-lbl">2 · PIC Divisi</p>
-                  <div class="clean-chips">
-                    <button
-                      v-for="p in sheetSingleAvailablePics"
-                      :key="p"
-                      class="clean-chip"
-                      :class="{ 'on': sheetSinglePic === p }"
-                      @click="onSheetSinglePicChange(p)"
-                    >
-                      {{ p }}
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <p class="clean-lbl">3 · Tabel Target ({{ sheetSingleTower }} &bull; PIC {{ sheetSinglePic }})</p>
-                  <div v-if="sheetSingleAvailableTables.length > 0" class="max-w-md">
-                    <select
-                      v-model="sheetSingleTable"
-                      class="clean-select"
-                    >
-                      <option v-for="tbl in sheetSingleAvailableTables" :key="tbl.key" :value="tbl.key">
-                        {{ tbl.label }}
-                      </option>
-                    </select>
-                  </div>
-                  <div v-else class="text-xs text-[var(--mu)] py-2">
-                    Tidak ada tabel untuk kombinasi {{ sheetSingleTower }} dan PIC {{ sheetSinglePic }}.
-                  </div>
-                </div>
-                <p class="clean-hint">Menarik data spesifik satu tabel langsung dari Google Spreadsheet live sesuai Tower dan PIC yang dipilih.</p>
-              </div>
-
-              <div class="clean-bar">
+              <div class="clean-bar pt-2">
                 <button class="clean-btn" @click="goToSheetPreview">
                   Tarik data &amp; periksa
                 </button>

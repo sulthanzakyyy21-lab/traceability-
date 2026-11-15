@@ -248,30 +248,43 @@ createApp({
     const ingestionConfirmed = ref(false);
     const ingestionSubmitting = ref(false);
 
-    // Live Sync (Google Sheets) Controls
-    const sheetSyncMode = ref('all'); // 'all' (Tarik Sekaligus) | 'single' (Pilih Satu-Satu)
-    const sheetTower = ref('Semua Tower'); // 'Semua Tower' | 'Tower 1' | 'Tower 2' | 'Non-Tower'
-    const sheetDivision = ref('Semua Divisi'); // 'Semua Divisi' | 'Produksi' | 'QC' | 'PA' | 'RMW'
+    // Live Sync (Google Sheets) Controls — Cascading Hierarchy
+    const liveSyncScope = ref('all'); // 'all' | '1' | '2' | 'non-tower'
+    const liveSyncTarget = ref('all'); // 'all' | 'all_t1' | 'all_t2' | 'all_nontower' | specific table key
+
+    const liveSyncScopeHint = computed(() => {
+      if (liveSyncScope.value === '1') return 'Mencakup seluruh unit ekstraksi, evaporasi, dryer, packing, 11 tabel QC, dan 4 tabel PA di Tower 1.';
+      if (liveSyncScope.value === '2') return 'Mencakup seluruh unit ekstraksi, evaporasi, dryer, packing, 11 tabel QC, dan 4 tabel PA di Tower 2.';
+      if (liveSyncScope.value === 'non-tower') return 'Mencakup proses Roasting (Probat & Scolari) dan Gudang Bahan Baku (GBB & UPBM). Bebas dari QC dan PA.';
+      return 'Mencakup sinkronisasi menyeluruh ke seluruh 45 tabel operasional di pabrik PT. Santos Jaya Abadi.';
+    });
+
+    function tablesByScope(scope, pic) {
+      return tables.filter(t => {
+        if (pic && t.pic !== pic) return false;
+        if (scope === '1') return t.tower === 'Tower 1';
+        if (scope === '2') return t.tower === 'Tower 2';
+        if (scope === 'non-tower') return t.tower === 'Non-Tower';
+        return true;
+      });
+    }
+
+    function onLiveSyncScopeChange() {
+      if (liveSyncScope.value === 'all') liveSyncTarget.value = 'all';
+      else if (liveSyncScope.value === '1') liveSyncTarget.value = 'all_t1';
+      else if (liveSyncScope.value === '2') liveSyncTarget.value = 'all_t2';
+      else if (liveSyncScope.value === 'non-tower') liveSyncTarget.value = 'all_nontower';
+    }
+
+    // Legacy compatibility references
+    const sheetSyncMode = ref('all');
+    const sheetTower = ref('Semua Tower');
+    const sheetDivision = ref('Semua Divisi');
     const sheetSinglePic = ref('Produksi');
     const sheetSingleTower = ref('Tower 1');
     const sheetSingleTable = ref('dryer_tower_1');
-
-    const sheetSingleAvailablePics = computed(() => {
-      if (sheetSingleTower.value === 'Non-Tower') {
-        return ['Produksi', 'RMW'];
-      }
-      return ['Produksi', 'QC', 'PA'];
-    });
-
-    const sheetSingleAvailableTables = computed(() => {
-      return tables.filter(t => {
-        if (t.pic !== sheetSinglePic.value) return false;
-        if (sheetSingleTower.value === 'Non-Tower') {
-          return t.tower === 'Non-Tower';
-        }
-        return t.tower === sheetSingleTower.value;
-      });
-    });
+    const sheetSingleAvailablePics = computed(() => ['Produksi', 'QC', 'PA']);
+    const sheetSingleAvailableTables = computed(() => tables);
 
     // Manual Entry Controls — Hierarchical: Tower ➔ PIC ➔ Filtered Table
     const manualTower = ref('Tower 1');
@@ -431,17 +444,23 @@ createApp({
     }
 
     function goToSheetPreview() {
-      if (sheetSyncMode.value === 'all') {
-        const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : sheetTower.value === 'Non-Tower' ? 'non-tower' : 'all';
-        const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : sheetDivision.value === 'PA' ? 'pa' : sheetDivision.value === 'RMW' ? 'rmw' : 'all';
-        const targetList = tables.filter(t => {
-          if (divCode !== 'all' && t.pic.toLowerCase() !== divCode) return false;
-          if (towCode === '1' && t.tower !== 'Tower 1') return false;
-          if (towCode === '2' && t.tower !== 'Tower 2') return false;
-          if (towCode === 'non-tower' && t.tower !== 'Non-Tower') return false;
-          return true;
-        });
-        previewTargetInfo.value = `${targetList.length} Tabel MySQL (${sheetTower.value} • ${sheetDivision.value})`;
+      if (liveSyncTarget.value.startsWith('all')) {
+        let targetList = [];
+        let targetLabel = '';
+        if (liveSyncTarget.value === 'all') {
+          targetList = tables;
+          targetLabel = 'Seluruh 45 Tabel Pabrik (Semua Area)';
+        } else if (liveSyncTarget.value === 'all_t1') {
+          targetList = tables.filter(t => t.tower === 'Tower 1');
+          targetLabel = '19 Tabel Tower 1 (Produksi, QC, PA)';
+        } else if (liveSyncTarget.value === 'all_t2') {
+          targetList = tables.filter(t => t.tower === 'Tower 2');
+          targetLabel = '19 Tabel Tower 2 (Produksi, QC, PA)';
+        } else if (liveSyncTarget.value === 'all_nontower') {
+          targetList = tables.filter(t => t.tower === 'Non-Tower');
+          targetLabel = '7 Tabel Non-Tower (Roasting & RMW GBB/UPBM)';
+        }
+        previewTargetInfo.value = `${targetList.length} Tabel MySQL (${targetLabel})`;
         previewColumns.value = ['Nama Tabel', 'PIC / Divisi', 'Tower', 'Status'];
         previewRows.value = targetList.slice(0, 12).map(t => ({
           'Nama Tabel': t.label,
@@ -454,14 +473,14 @@ createApp({
         previewSummary.dupCount = 0;
         previewSummary.errCount = 0;
       } else {
-        const tObj = tables.find(t => t.key === sheetSingleTable.value);
-        previewTargetInfo.value = `${sheetSingleTable.value} (${tObj?.label || ''})`;
+        const tObj = tables.find(t => t.key === liveSyncTarget.value);
+        previewTargetInfo.value = `${liveSyncTarget.value} (${tObj?.label || ''})`;
         previewColumns.value = ['Nama Tabel', 'PIC', 'Tower', 'Status'];
         previewRows.value = [
           {
-            'Nama Tabel': tObj?.label || sheetSingleTable.value,
-            'PIC': sheetSinglePic.value,
-            'Tower': sheetSingleTower.value,
+            'Nama Tabel': tObj?.label || liveSyncTarget.value,
+            'PIC': tObj?.pic || 'Produksi',
+            'Tower': tObj?.tower || 'Non-Tower',
             'Status': 'Siap Tarik',
             _status: 'new',
           }
@@ -517,13 +536,12 @@ createApp({
           }];
           ingestionStep.value = 3;
         } else if (ingestionTab.value === 'sheet') {
-          if (sheetSyncMode.value === 'all') {
-            const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : sheetTower.value === 'Non-Tower' ? 'non-tower' : 'all';
-            const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : sheetDivision.value === 'PA' ? 'pa' : sheetDivision.value === 'RMW' ? 'rmw' : 'all';
+          if (liveSyncTarget.value.startsWith('all')) {
+            const towCode = liveSyncScope.value === '1' ? '1' : liveSyncScope.value === '2' ? '2' : liveSyncScope.value === 'non-tower' ? 'non-tower' : 'all';
             const res = await fetch('/api/gsheet/sync-unified', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tower: towCode, division: divCode, force: true }),
+              body: JSON.stringify({ tower: towCode, division: 'all', force: true }),
             });
             const d = await res.json();
             if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi');
@@ -532,7 +550,7 @@ createApp({
             lastIngestionSuccess.target = `${d.totalTables || 0} Tabel MySQL`;
             lastIngestionSuccess.results = Array.isArray(d.results) ? d.results : [];
           } else {
-            const res = await fetch(`/api/gsheet/sync/${sheetSingleTable.value}`, {
+            const res = await fetch(`/api/gsheet/sync/${liveSyncTarget.value}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ force: true }),
@@ -541,10 +559,10 @@ createApp({
             if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi tabel');
             lastIngestionSuccess.newCount = d.imported || 0;
             lastIngestionSuccess.dupCount = d.duplicates || 0;
-            lastIngestionSuccess.target = sheetSingleTable.value;
+            lastIngestionSuccess.target = liveSyncTarget.value;
             lastIngestionSuccess.results = [{
-              table: sheetSingleTable.value,
-              label: d.label || sheetSingleTable.value,
+              table: liveSyncTarget.value,
+              label: d.label || liveSyncTarget.value,
               imported: d.imported || 0,
               duplicates: d.duplicates || 0,
               success: d.success !== false,
@@ -5200,6 +5218,11 @@ createApp({
       ingestionStep,
       ingestionConfirmed,
       ingestionSubmitting,
+      liveSyncScope,
+      liveSyncTarget,
+      liveSyncScopeHint,
+      tablesByScope,
+      onLiveSyncScopeChange,
       sheetSyncMode,
       sheetTower,
       sheetDivision,
