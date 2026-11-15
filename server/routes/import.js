@@ -1,8 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
+const xlsx = require('xlsx');
 const pool = require('../db');
-const { ALLOWED_TABLES } = require('../tableConfig');
+const { ALLOWED_TABLES, TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { TableNameParamSchema, PicRowsQuerySchema, InspectBodySchema } = require('../schemas/importSchema');
 const { inspectExcelWorkbook, bulkInsertExcelData } = require('../services/excelService');
 const { verifyToken, requireRole } = require('../middleware/auth');
@@ -97,6 +98,28 @@ router.get('/:tableName/columns', verifyToken, async (req, res) => {
   } catch (err) {
     console.error('[Import Columns Error]:', err);
     res.status(500).json({ error: 'Terjadi kesalahan internal saat membaca kolom tabel.' });
+  }
+});
+
+router.get('/:tableName/template', verifyToken, async (req, res) => {
+  try {
+    const v = TableNameParamSchema.safeParse(req.params);
+    if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
+    const { tableName } = v.data;
+    const columns = TABLE_COLUMNS_MAP[tableName];
+    if (!columns || columns.length === 0) {
+      return res.status(404).json({ error: `Definisi kolom untuk tabel ${tableName} tidak ditemukan.` });
+    }
+    const wb = xlsx.utils.book_new();
+    const ws = xlsx.utils.aoa_to_sheet([columns]);
+    xlsx.utils.book_append_sheet(wb, ws, 'Template');
+    const buf = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Disposition', `attachment; filename="template_${tableName}.xlsx"`);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buf);
+  } catch (err) {
+    console.error('[Import Template Error]:', err);
+    res.status(500).json({ error: 'Terjadi kesalahan internal saat membuat file template Excel.' });
   }
 });
 

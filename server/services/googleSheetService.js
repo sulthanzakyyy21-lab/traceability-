@@ -26,8 +26,8 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
     if (division === 'all' || division === 'produksi') {
       const activeTower = String(tower).toLowerCase();
       for (const [tblKey, config] of Object.entries(PROD_TABLE_MAP)) {
-        if (activeTower === '1' && config.tower !== 'Tower 1' && config.tower !== 'Non-Tower') continue;
-        if (activeTower === '2' && config.tower !== 'Tower 2' && config.tower !== 'Non-Tower') continue;
+        if (activeTower === '1' && config.tower !== 'Tower 1') continue;
+        if (activeTower === '2' && config.tower !== 'Tower 2') continue;
         if ((activeTower === 'non-tower' || activeTower === 'nontower') && config.tower !== 'Non-Tower') continue;
 
         try {
@@ -112,9 +112,12 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
     }
 
     if (division === 'all' || division === 'rmw') {
-      const rmwRes = await syncRmwDivision(allResults);
-      totalImported += rmwRes.imported;
-      totalDuplicates += rmwRes.duplicates;
+      const activeTower = String(tower).toLowerCase();
+      if (activeTower === 'all' || activeTower === 'both' || activeTower === 'non-tower' || activeTower === 'nontower' || division === 'rmw') {
+        const rmwRes = await syncRmwDivision(allResults);
+        totalImported += rmwRes.imported;
+        totalDuplicates += rmwRes.duplicates;
+      }
     }
 
     Object.assign(sheetBufferHashes, fingerprintCache);

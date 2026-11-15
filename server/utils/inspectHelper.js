@@ -172,6 +172,30 @@ function inspectExcelWorkbook(buffer, pic, tower) {
     warning = `Peringatan: ${missingCols.length} kolom tidak ditemukan: ${sample}${more}`;
   }
 
+  // Extract up to 5 genuine sample rows from the detected sheet
+  const sampleRows = [];
+  const targetSheet = workbook.Sheets[best.sheetName];
+  if (targetSheet && targetSheet['!ref']) {
+    const range = xlsx.utils.decode_range(targetSheet['!ref']);
+    const startR = best.headerRow + 1;
+    const maxR = Math.min(range.e.r, startR + 4);
+    for (let R = startR; R <= maxR; R++) {
+      const rowObj = { _status: 'new' };
+      let hasData = false;
+      for (let C = range.s.c; C <= range.e.c; C++) {
+        const headerName = best.rawHeaders[C - range.s.c];
+        if (!headerName) continue;
+        const cell = targetSheet[xlsx.utils.encode_cell({ r: R, c: C })];
+        const val = cell ? excelValueToString(cell.v) : '';
+        if (val) hasData = true;
+        rowObj[headerName] = val;
+      }
+      if (hasData) {
+        sampleRows.push(rowObj);
+      }
+    }
+  }
+
   return {
     detected: true, valid: isValid, table: best.table.key, label: best.table.label,
     flow: best.table.flow, pic: best.table.pic, tower: best.table.tower,
@@ -179,6 +203,8 @@ function inspectExcelWorkbook(buffer, pic, tower) {
     colCount: best.rawHeaders.length, expectedColCount: expectedCols.length,
     matchPercentage, matchedCount: matchedCols.length, missingCount: missingCols.length,
     missingColumns: missingCols.slice(0, 8), warning, score: best.score,
+    columns: best.rawHeaders.filter(Boolean),
+    sampleRows,
     message: isValid
       ? `Terdeteksi ${best.table.pic} (${best.table.tower}) - ${best.table.label} [${matchPercentage}% cocok]`
       : `Format kolom tidak sesuai dengan ${best.table.label} (${matchPercentage}% cocok)`,

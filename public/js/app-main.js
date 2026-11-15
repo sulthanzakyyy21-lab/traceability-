@@ -250,15 +250,25 @@ createApp({
 
     // Live Sync (Google Sheets) Controls
     const sheetSyncMode = ref('all'); // 'all' (Tarik Sekaligus) | 'single' (Pilih Satu-Satu)
-    const sheetTower = ref('Semua Tower'); // 'Semua Tower' | 'Tower 1' | 'Tower 2'
-    const sheetDivision = ref('Semua Divisi'); // 'Semua Divisi' | 'Produksi' | 'QC'
+    const sheetTower = ref('Semua Tower'); // 'Semua Tower' | 'Tower 1' | 'Tower 2' | 'Non-Tower'
+    const sheetDivision = ref('Semua Divisi'); // 'Semua Divisi' | 'Produksi' | 'QC' | 'PA' | 'RMW'
     const sheetSinglePic = ref('Produksi');
     const sheetSingleTower = ref('Tower 1');
     const sheetSingleTable = ref('dryer_tower_1');
 
+    const sheetSingleAvailablePics = computed(() => {
+      if (sheetSingleTower.value === 'Non-Tower') {
+        return ['Produksi', 'RMW'];
+      }
+      return ['Produksi', 'QC', 'PA'];
+    });
+
     const sheetSingleAvailableTables = computed(() => {
       return tables.filter(t => {
         if (t.pic !== sheetSinglePic.value) return false;
+        if (sheetSingleTower.value === 'Non-Tower') {
+          return t.tower === 'Non-Tower';
+        }
         return t.tower === sheetSingleTower.value;
       });
     });
@@ -273,9 +283,9 @@ createApp({
 
     const manualAvailablePics = computed(() => {
       if (manualTower.value === 'Non-Tower') {
-        return ['Produksi', 'PA', 'RMW', 'FGW'];
+        return ['Produksi', 'RMW'];
       }
-      return ['Produksi', 'QC'];
+      return ['Produksi', 'QC', 'PA'];
     });
 
     const manualFilteredTables = computed(() => {
@@ -359,6 +369,10 @@ createApp({
 
     function onSheetSingleTowerChange(tow) {
       sheetSingleTower.value = tow;
+      const pics = sheetSingleAvailablePics.value;
+      if (!pics.includes(sheetSinglePic.value)) {
+        sheetSinglePic.value = pics[0] || 'Produksi';
+      }
       const avail = sheetSingleAvailableTables.value;
       if (avail.length > 0 && !avail.some(t => t.key === sheetSingleTable.value)) {
         sheetSingleTable.value = avail[0].key;
@@ -373,12 +387,17 @@ createApp({
       }
     }
 
+    function downloadTemplate(tableName) {
+      if (!tableName) return;
+      window.open(`/api/import/${tableName}/template`, '_blank');
+    }
+
     // Preview and Summary Data for Step 2
     const previewSummary = reactive({ newCount: 0, dupCount: 0, errCount: 0 });
     const previewColumns = ref([]);
     const previewRows = ref([]);
     const previewTargetInfo = ref('');
-    const lastIngestionSuccess = reactive({ newCount: 0, dupCount: 0, target: '' });
+    const lastIngestionSuccess = reactive({ newCount: 0, dupCount: 0, target: '', results: [] });
 
     function setIngestionTab(tab) {
       ingestionTab.value = tab;
@@ -392,32 +411,39 @@ createApp({
     function goToInspectPreview() {
       if (!inspectState.data) return;
       const t = inspectState.data.table;
-      previewTargetInfo.value = t;
-      previewColumns.value = inspectState.data.columns || ['No Batch', 'Tanggal', 'Parameter'];
+      previewTargetInfo.value = `${t} (${inspectState.data.label || ''})`;
+      previewColumns.value = (inspectState.data.columns && inspectState.data.columns.length > 0)
+        ? inspectState.data.columns.slice(0, 8)
+        : ['No Batch', 'Tanggal', 'Parameter'];
       const total = Number(inspectState.data.totalRows) || 1;
       previewSummary.newCount = total;
       previewSummary.dupCount = 0;
       previewSummary.errCount = 0;
-      previewRows.value = [
-        { 'No Batch': 'Contoh Baris 1', 'Tanggal': today.value, _status: 'new' },
-        { 'No Batch': 'Contoh Baris 2', 'Tanggal': today.value, _status: 'new' },
-      ];
+      if (Array.isArray(inspectState.data.sampleRows) && inspectState.data.sampleRows.length > 0) {
+        previewRows.value = inspectState.data.sampleRows;
+      } else {
+        previewRows.value = [
+          { 'Nama Tabel': inspectState.data.label || t, 'Baris Dideteksi': `${total} baris`, 'Kesesuaian': `${inspectState.data.matchPercentage || 100}%`, _status: 'new' }
+        ];
+      }
       ingestionConfirmed.value = false;
       ingestionStep.value = 2;
     }
 
     function goToSheetPreview() {
       if (sheetSyncMode.value === 'all') {
-        const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : 'all';
-        const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : 'all';
+        const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : sheetTower.value === 'Non-Tower' ? 'non-tower' : 'all';
+        const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : sheetDivision.value === 'PA' ? 'pa' : sheetDivision.value === 'RMW' ? 'rmw' : 'all';
         const targetList = tables.filter(t => {
           if (divCode !== 'all' && t.pic.toLowerCase() !== divCode) return false;
-          if (towCode !== 'all' && t.tower !== `Tower ${towCode}` && t.tower !== 'Non-Tower') return false;
+          if (towCode === '1' && t.tower !== 'Tower 1') return false;
+          if (towCode === '2' && t.tower !== 'Tower 2') return false;
+          if (towCode === 'non-tower' && t.tower !== 'Non-Tower') return false;
           return true;
         });
         previewTargetInfo.value = `${targetList.length} Tabel MySQL (${sheetTower.value} • ${sheetDivision.value})`;
         previewColumns.value = ['Nama Tabel', 'PIC / Divisi', 'Tower', 'Status'];
-        previewRows.value = targetList.slice(0, 8).map(t => ({
+        previewRows.value = targetList.slice(0, 12).map(t => ({
           'Nama Tabel': t.label,
           'PIC / Divisi': t.pic,
           'Tower': t.tower,
@@ -428,7 +454,7 @@ createApp({
         previewSummary.dupCount = 0;
         previewSummary.errCount = 0;
       } else {
-        const tObj = getTable(sheetSingleTable.value);
+        const tObj = tables.find(t => t.key === sheetSingleTable.value);
         previewTargetInfo.value = `${sheetSingleTable.value} (${tObj?.label || ''})`;
         previewColumns.value = ['Nama Tabel', 'PIC', 'Tower', 'Status'];
         previewRows.value = [
@@ -481,11 +507,19 @@ createApp({
           lastIngestionSuccess.newCount = previewSummary.newCount;
           lastIngestionSuccess.dupCount = previewSummary.dupCount;
           lastIngestionSuccess.target = previewTargetInfo.value;
+          lastIngestionSuccess.results = [{
+            table: inspectState.data?.table || previewTargetInfo.value,
+            label: inspectState.data?.label || previewTargetInfo.value,
+            imported: previewSummary.newCount,
+            duplicates: previewSummary.dupCount,
+            success: true,
+            message: 'Impor file Excel berhasil'
+          }];
           ingestionStep.value = 3;
         } else if (ingestionTab.value === 'sheet') {
           if (sheetSyncMode.value === 'all') {
-            const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : 'all';
-            const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : 'all';
+            const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : sheetTower.value === 'Non-Tower' ? 'non-tower' : 'all';
+            const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : sheetDivision.value === 'PA' ? 'pa' : sheetDivision.value === 'RMW' ? 'rmw' : 'all';
             const res = await fetch('/api/gsheet/sync-unified', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -496,6 +530,7 @@ createApp({
             lastIngestionSuccess.newCount = d.totalImported || 0;
             lastIngestionSuccess.dupCount = d.totalDuplicates || 0;
             lastIngestionSuccess.target = `${d.totalTables || 0} Tabel MySQL`;
+            lastIngestionSuccess.results = Array.isArray(d.results) ? d.results : [];
           } else {
             const res = await fetch(`/api/gsheet/sync/${sheetSingleTable.value}`, {
               method: 'POST',
@@ -507,6 +542,14 @@ createApp({
             lastIngestionSuccess.newCount = d.imported || 0;
             lastIngestionSuccess.dupCount = d.duplicates || 0;
             lastIngestionSuccess.target = sheetSingleTable.value;
+            lastIngestionSuccess.results = [{
+              table: sheetSingleTable.value,
+              label: d.label || sheetSingleTable.value,
+              imported: d.imported || 0,
+              duplicates: d.duplicates || 0,
+              success: d.success !== false,
+              message: d.message || 'Sinkronisasi berhasil'
+            }];
           }
           await refreshAllCounts();
           ingestionStep.value = 3;
@@ -521,6 +564,14 @@ createApp({
           lastIngestionSuccess.newCount = 1;
           lastIngestionSuccess.dupCount = 0;
           lastIngestionSuccess.target = manualTableKey.value;
+          lastIngestionSuccess.results = [{
+            table: manualTableKey.value,
+            label: manualTableKey.value,
+            imported: 1,
+            duplicates: 0,
+            success: true,
+            message: '1 baris manual berhasil ditambahkan'
+          }];
           await fetchCount(manualTableKey.value);
           ingestionStep.value = 3;
         }
@@ -4419,8 +4470,12 @@ createApp({
       try {
         const fd = new FormData();
         fd.append('file', file);
-        fd.append('pic', selectedPic.value);
-        fd.append('tower', selectedTower.value === 'Non-Tower / Semua' ? 'Semua' : selectedTower.value);
+        // Do not bind selectedPic and selectedTower during direct file upload in Data Ingestion
+        // so inspection can detect any of the 45 tables across all PICs globally
+        if (ingestionTab.value !== 'file') {
+          fd.append('pic', selectedPic.value);
+          fd.append('tower', selectedTower.value === 'Non-Tower / Semua' ? 'Semua' : selectedTower.value);
+        }
 
         const res = await fetch('/api/import/inspect', {
           method: 'POST',
@@ -5151,6 +5206,7 @@ createApp({
       sheetSinglePic,
       sheetSingleTower,
       sheetSingleTable,
+      sheetSingleAvailablePics,
       sheetSingleAvailableTables,
       manualPic,
       manualTableKey,
@@ -5168,6 +5224,7 @@ createApp({
       previewTargetInfo,
       lastIngestionSuccess,
       setIngestionTab,
+      downloadTemplate,
       goToInspectPreview,
       goToSheetPreview,
       goToManualPreview,
