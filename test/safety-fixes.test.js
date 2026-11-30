@@ -1,4 +1,4 @@
-const { test, describe } = require('node:test');
+const { test, describe, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,6 +22,12 @@ function getRouteHandler(router, routePath, method = 'get') {
 }
 
 describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
+
+  after(async () => {
+    try {
+      await pool.end();
+    } catch {}
+  });
 
   test('FIX-1A: createBackup menolak menulis file jika SELECT tabel wajib gagal', async () => {
     const origQuery = pool.query;

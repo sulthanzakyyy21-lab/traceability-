@@ -52,8 +52,8 @@ jobs:
           DB_PASSWORD: ''
           DB_NAME: db_traceability_sja_test
         run: |
-          mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja_test < schema.sql
-          mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja_test < pa_schema.sql
+          sed -e '/^CREATE DATABASE /Id' -e '/^USE `db_traceability_sja`/Id' schema.sql | mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja_test
+          sed -e '/^USE `db_traceability_sja`/Id' pa_schema.sql | mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja_test
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
           node server/db/migrations/createGbbTables.js
@@ -98,17 +98,14 @@ jobs:
       - name: 1. Checkout Repository
         uses: actions/checkout@v4
 
-      - name: 2. Setup Node.js v20
+      - name: 2. Setup Node.js v22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
-          cache-dependency-path: |
-            package-lock.json
-            client/package-lock.json
 
       - name: 3. Install Client Dependencies
-        run: npm --prefix client ci
+        run: npm --prefix client install
 
       - name: 4. Lint & Build React Frontend (/app)
         run: |
