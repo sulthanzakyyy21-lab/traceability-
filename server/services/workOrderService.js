@@ -1,55 +1,5 @@
 const pool = require('../db');
-const defaultWorkOrders = require('./workOrderDefaults');
-
-async function initWorkOrderTable() {
-  const sql = `
-  CREATE TABLE IF NOT EXISTS \`traceability_work_orders\` (
-    \`id\` VARCHAR(64) PRIMARY KEY,
-    \`code\` VARCHAR(32) NOT NULL,
-    \`no_batch\` VARCHAR(64) NOT NULL,
-    \`tower\` VARCHAR(10) NOT NULL DEFAULT '1',
-    \`tahun\` INT NOT NULL DEFAULT 2026,
-    \`jenis\` VARCHAR(20) NOT NULL DEFAULT 'Backward',
-    \`area\` VARCHAR(100) NOT NULL DEFAULT 'SJA Sukodono',
-    \`tanggal_pelaksanaan\` VARCHAR(100) NULL,
-    \`pic_pelaksana\` VARCHAR(100) NULL,
-    \`fstl\` VARCHAR(100) NULL,
-    \`auditor\` TEXT NULL,
-    \`auditee\` TEXT NULL,
-    \`scenario\` TEXT NULL,
-    \`gambar_produk\` TEXT NULL,
-    \`catatan\` TEXT NULL,
-    \`status\` VARCHAR(20) NOT NULL DEFAULT 'completed',
-    \`manual_waktu_start\` VARCHAR(20) NULL,
-    \`manual_waktu_end\` VARCHAR(20) NULL,
-    \`manual_total_waktu\` VARCHAR(50) NULL,
-    \`duration\` VARCHAR(50) NULL,
-    \`timer_data\` JSON NULL,
-    \`forward_data\` JSON NULL,
-    \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    \`updated_at\` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-  `;
-  try {
-    await pool.query(sql);
-    await seedDefaultWorkOrders();
-  } catch (err) {
-    console.error('[WorkOrderService] initWorkOrderTable error:', err.message);
-  }
-}
-
-async function seedDefaultWorkOrders() {
-  try {
-    const [rows] = await pool.query('SELECT COUNT(*) as cnt FROM `traceability_work_orders`');
-    if (rows[0].cnt > 0) return;
-
-    for (const d of defaultWorkOrders) {
-      await upsertWorkOrder(d);
-    }
-  } catch (err) {
-    console.error('[WorkOrderService] seedDefaultWorkOrders error:', err.message);
-  }
-}
+const { initWorkOrderTable, seedDefaultWorkOrders, upsertWorkOrder } = require('./workOrderInit');
 
 function mapRowToWorkOrder(r) {
   let timerData = null;
@@ -86,72 +36,66 @@ function mapRowToWorkOrder(r) {
   };
 }
 
-async function getAllWorkOrders() {
-  const [rows] = await pool.query('SELECT * FROM `traceability_work_orders` ORDER BY `code` DESC, `created_at` DESC');
-  return rows.map(mapRowToWorkOrder);
+function normalizeBatchKey(b) {
+  if (!b) return '';
+  return String(b).trim().toLowerCase().replace(/^[a-z]/, '');
 }
 
-async function upsertWorkOrder(wo) {
-  if (!wo || !wo.id) return null;
-  const sql = `
-    INSERT INTO \`traceability_work_orders\` (
-      \`id\`, \`code\`, \`no_batch\`, \`tower\`, \`tahun\`, \`jenis\`, \`area\`,
-      \`tanggal_pelaksanaan\`, \`pic_pelaksana\`, \`fstl\`, \`auditor\`, \`auditee\`,
-      \`scenario\`, \`gambar_produk\`, \`catatan\`, \`status\`, \`manual_waktu_start\`,
-      \`manual_waktu_end\`, \`manual_total_waktu\`, \`duration\`, \`timer_data\`, \`forward_data\`
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON DUPLICATE KEY UPDATE
-      \`code\` = VALUES(\`code\`),
-      \`no_batch\` = VALUES(\`no_batch\`),
-      \`tower\` = VALUES(\`tower\`),
-      \`tahun\` = VALUES(\`tahun\`),
-      \`jenis\` = VALUES(\`jenis\`),
-      \`area\` = VALUES(\`area\`),
-      \`tanggal_pelaksanaan\` = VALUES(\`tanggal_pelaksanaan\`),
-      \`pic_pelaksana\` = VALUES(\`pic_pelaksana\`),
-      \`fstl\` = VALUES(\`fstl\`),
-      \`auditor\` = VALUES(\`auditor\`),
-      \`auditee\` = VALUES(\`auditee\`),
-      \`scenario\` = VALUES(\`scenario\`),
-      \`gambar_produk\` = VALUES(\`gambar_produk\`),
-      \`catatan\` = VALUES(\`catatan\`),
-      \`status\` = VALUES(\`status\`),
-      \`manual_waktu_start\` = VALUES(\`manual_waktu_start\`),
-      \`manual_waktu_end\` = VALUES(\`manual_waktu_end\`),
-      \`manual_total_waktu\` = VALUES(\`manual_total_waktu\`),
-      \`duration\` = VALUES(\`duration\`),
-      \`timer_data\` = VALUES(\`timer_data\`),
-      \`forward_data\` = VALUES(\`forward_data\`);
-  `;
+async function getAllWorkOrders() {
+  const [rows] = await pool.query('SELECT * FROM `traceability_work_orders` ORDER BY `code` DESC, `created_at` DESC');
+  let sessions = [];
+  try {
+    const [sessRows] = await pool.query('SELECT * FROM `audit_session_state`');
+    sessions = sessRows;
+  } catch (_) {}
 
-  const params = [
-    wo.id,
-    wo.code || wo.id,
-    wo.noBatch || wo.targetBatch || '-',
-    String(wo.tower || '1'),
-    Number(wo.tahun || 2026),
-    wo.jenis || 'Backward',
-    wo.area || 'SJA Sukodono',
-    wo.tanggalPelaksanaan || '',
-    wo.picPelaksana || '',
-    wo.fstl || '',
-    wo.auditor || '',
-    wo.auditee || '',
-    wo.scenario || '',
-    wo.gambarProduk || '',
-    wo.catatan || '',
-    wo.status || 'draft',
-    wo.manualWaktuStart || '',
-    wo.manualWaktuEnd || '',
-    wo.manualTotalWaktu || wo.duration || '',
-    wo.duration || wo.manualTotalWaktu || '',
-    wo.timer ? JSON.stringify(wo.timer) : null,
-    wo.forward ? JSON.stringify(wo.forward) : null
-  ];
+  const sessionMap = new Map();
+  sessions.forEach(sess => {
+    if (sess.no_batch) {
+      sessionMap.set(sess.no_batch.trim(), sess);
+      sessionMap.set(normalizeBatchKey(sess.no_batch), sess);
+    }
+    if (sess.session_key) {
+      sessionMap.set(sess.session_key.trim(), sess);
+    }
+  });
 
-  await pool.query(sql, params);
-  const [rows] = await pool.query('SELECT * FROM `traceability_work_orders` WHERE `id` = ?', [wo.id]);
-  return rows.length > 0 ? mapRowToWorkOrder(rows[0]) : null;
+  return rows.map(r => {
+    const wo = mapRowToWorkOrder(r);
+    const liveSess = sessionMap.get(wo.noBatch) || sessionMap.get(normalizeBatchKey(wo.noBatch));
+    if (liveSess) {
+      if (liveSess.status === 'running') {
+        wo.status = 'running';
+        if (!wo.timer) wo.timer = {};
+        wo.timer.status = 'running';
+        wo.timer.startTime = liveSess.start_time;
+        wo.timer.endTime = null;
+        if (liveSess.start_time) {
+          const t0 = new Date(liveSess.start_time).getTime();
+          wo.timer.elapsedSeconds = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+        }
+      } else if (liveSess.status === 'completed') {
+        wo.status = 'completed';
+        if (!wo.timer) wo.timer = {};
+        wo.timer.status = 'completed';
+        wo.timer.endTime = liveSess.end_time;
+        wo.timer.elapsedSeconds = liveSess.duration_seconds || wo.timer.elapsedSeconds || 0;
+      } else if (liveSess.status === 'idle') {
+        wo.status = 'draft';
+        if (!wo.timer) wo.timer = {};
+        wo.timer.status = 'idle';
+        wo.timer.startTime = null;
+        wo.timer.endTime = null;
+        wo.timer.elapsedSeconds = 0;
+      }
+    }
+    return wo;
+  });
+}
+
+async function handleUpsert(wo) {
+  const row = await upsertWorkOrder(wo);
+  return row ? mapRowToWorkOrder(row) : null;
 }
 
 async function deleteWorkOrder(id) {
@@ -162,8 +106,8 @@ async function deleteWorkOrder(id) {
 
 module.exports = {
   initWorkOrderTable,
+  seedDefaultWorkOrders,
   getAllWorkOrders,
-  upsertWorkOrder,
+  upsertWorkOrder: handleUpsert,
   deleteWorkOrder
 };
-

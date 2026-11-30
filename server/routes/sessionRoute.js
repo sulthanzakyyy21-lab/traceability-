@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { verifyToken, requireRole } = require('../middleware/auth');
+const { verifyToken, optionalToken, requireRole } = require('../middleware/auth');
+const { recordAuditLog } = require('../services/auditLogService');
 const {
   getActiveSession,
   startSession,
@@ -33,6 +34,17 @@ router.post('/start', verifyToken, requireRole('admin'), async (req, res) => {
       tower: tower || '1',
       user: req.user?.username || 'admin'
     });
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'START_AUDIT',
+      tableName: 'audit_session_state',
+      recordId: String(no_batch).trim(),
+      reason: `Mulai simulasi audit batch ${no_batch} (Tower ${tower || '1'})`,
+      afterData: session,
+      ipAddress: req.ip || req.connection?.remoteAddress
+    });
     return res.json({ success: true, session });
   } catch (err) {
     console.error('POST /api/trace/session/start error:', err);
@@ -40,11 +52,22 @@ router.post('/start', verifyToken, requireRole('admin'), async (req, res) => {
   }
 });
 
-// POST /api/trace/session/stop - Wewenang mutlak Super Admin
-router.post('/stop', verifyToken, requireRole('admin'), async (req, res) => {
+// POST /api/trace/session/stop - Wewenang Admin atau Tim Verifikasi (Produksi/PA)
+router.post('/stop', verifyToken, requireRole('admin', 'produksi', 'pa'), async (req, res) => {
   try {
     const { no_batch, tahun, tower } = req.body;
     const session = await stopSession({ no_batch, tahun, tower });
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'STOP_AUDIT',
+      tableName: 'audit_session_state',
+      recordId: String(no_batch || '').trim(),
+      reason: `Selesai/Hentikan simulasi audit batch ${no_batch || '-'} (Tower ${tower || '1'})`,
+      afterData: session,
+      ipAddress: req.ip || req.connection?.remoteAddress
+    });
     return res.json({ success: true, session });
   } catch (err) {
     console.error('POST /api/trace/session/stop error:', err);
@@ -57,6 +80,17 @@ router.post('/reset', verifyToken, requireRole('admin'), async (req, res) => {
   try {
     const { no_batch, tahun, tower } = req.body;
     const session = await resetSession({ no_batch, tahun, tower });
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'RESET_AUDIT',
+      tableName: 'audit_session_state',
+      recordId: String(no_batch || '').trim(),
+      reason: `Reset simulasi audit batch ${no_batch || '-'} (Tower ${tower || '1'}) ke status awal`,
+      afterData: session,
+      ipAddress: req.ip || req.connection?.remoteAddress
+    });
     return res.json({ success: true, session });
   } catch (err) {
     console.error('POST /api/trace/session/reset error:', err);

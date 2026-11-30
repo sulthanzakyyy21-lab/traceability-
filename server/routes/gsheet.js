@@ -10,6 +10,7 @@ const {
   getSyncStatus,
 } = require('../services/googleSheetService');
 const { verifyToken, requireRole } = require('../middleware/auth');
+const { recordAuditLog } = require('../services/auditLogService');
 
 const SyncBodySchema = z.object({
   sheetId: z.string().optional().nullable(),
@@ -20,6 +21,11 @@ const SyncBodySchema = z.object({
 
 router.get('/status', (req, res) => {
   res.json(getSyncStatus());
+});
+
+router.get('/progress', (req, res) => {
+  const { getLiveSyncProgress } = require('../services/googleSheetStatusService');
+  res.json({ success: true, progress: getLiveSyncProgress() });
 });
 
 async function handleUnifiedSync(req, res) {
@@ -43,6 +49,27 @@ async function handleUnifiedSync(req, res) {
 // POST /api/gsheet/sync-all & /api/gsheet/sync-unified (Khusus Super Admin)
 router.post('/sync-all', verifyToken, requireRole('admin'), handleUnifiedSync);
 router.post('/sync-unified', verifyToken, requireRole('admin'), handleUnifiedSync);
+
+// POST /api/gsheet/cancel — Batalkan proses tarik data Google Sheets yang sedang berjalan (Khusus Super Admin)
+router.post('/cancel', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { requestCancelSync } = require('../services/googleSheetStatusService');
+    const result = requestCancelSync();
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'CANCEL_GSHEET_SYNC',
+      tableName: 'ALL',
+      reason: `Pembatalan tarik data Google Sheets (${result.completedCount ?? 0}/${result.totalCount ?? 0} selesai)`,
+      ipAddress: req.ip,
+    }).catch((e) => console.warn('[AuditLog] GSheet cancel log error:', e.message));
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Google Sheet Cancel Error:', err);
+    res.status(500).json({ error: err.message || 'Gagal membatalkan penarikan data.' });
+  }
+});
 
 // POST /api/gsheet/sync-prod — Sync Production tables (Khusus Super Admin)
 router.post('/sync-prod', verifyToken, requireRole('admin'), async (req, res) => {

@@ -27,7 +27,14 @@ function calculateAverages(rows, numericColumns) {
       const avg = sum / count;
       const isPh = col.toLowerCase().includes('ph');
       const isTds = col.toLowerCase().includes('tds');
-      avgs[col] = isTds ? String(Math.round(avg)) : (isPh ? avg.toFixed(3) : (avg % 1 === 0 ? String(avg) : avg.toFixed(avg < 1 ? 3 : 2)));
+      if (isTds) {
+        const raw = Math.round(avg * 100) / 100;
+        avgs[col] = raw % 1 === 0 ? String(raw) : raw.toFixed(2).replace('.', ',');
+      } else if (isPh) {
+        avgs[col] = (Math.round(avg * 1000) / 1000).toFixed(3).replace('.', ',');
+      } else {
+        avgs[col] = avg % 1 === 0 ? String(avg) : avg.toFixed(avg < 1 ? 3 : 2);
+      }
     }
   });
   return avgs;
@@ -94,7 +101,7 @@ async function getWaterProcessTable(tower, cutoff, extractionDate) {
     if (!dailyRows || dailyRows.length === 0) {
       [dailyRows] = await pool.query(`SELECT * FROM \`${tbl}\` WHERE \`Tanggal & Waktu\` <= ? ORDER BY \`Tanggal & Waktu\` DESC LIMIT 12`, [cutoff]);
     }
-    const validDaily = (dailyRows && dailyRows.length > 8) ? dailyRows.filter(r => String(r['Tanggal & Waktu'] || '').slice(11, 16) >= '02:00') : (dailyRows || []);
+    const validDaily = dailyRows || [];
     const combinedRows = [];
     if (weeklyRows && weeklyRows.length > 0) combinedRows.push({ ...weeklyRows[0], Kategori: 'Uji Mingguan Lab', _isWeekly: true });
     validDaily.forEach(r => combinedRows.push({ ...r, Kategori: 'Harian Ekstraksi', _isWeekly: false }));
@@ -110,8 +117,8 @@ async function getWaterProcessTable(tower, cutoff, extractionDate) {
       Besi: w.Besi !== undefined && w.Besi !== null ? String(w.Besi) : '-',
       Warna: w.Warna !== undefined && w.Warna !== null ? String(w.Warna) : '-',
       Aluminium: w.Aluminium !== undefined && w.Aluminium !== null ? String(w.Aluminium) : '-',
-      'E. Coli': (!w['E. Coli'] || w['E. Coli'] === '0') ? 'Negatif' : String(w['E. Coli']),
-      'Total Coliform': (!w['Total Coliform'] || w['Total Coliform'] === '0') ? 'Negatif' : String(w['Total Coliform']),
+      'E. Coli': (!w['E. Coli'] || w['E. Coli'] === '0') ? '0 (Negatif)' : String(w['E. Coli']),
+      'Total Coliform': (!w['Total Coliform'] || w['Total Coliform'] === '0') ? '0 (Negatif)' : String(w['Total Coliform']),
     };
     return { tableName: tbl, columns, rows: combinedRows, averages };
   } catch (err) {

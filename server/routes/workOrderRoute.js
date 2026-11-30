@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { optionalToken } = require('../middleware/auth');
+const { verifyToken, requireRole } = require('../middleware/auth');
+const { recordAuditLog } = require('../services/auditLogService');
 const {
   getAllWorkOrders,
   upsertWorkOrder,
@@ -17,15 +18,20 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', optionalToken, async (req, res) => {
-  if (req.user && req.user.role !== 'admin') {
-    return res.status(403).json({
-      success: false,
-      error: 'Akses Ditolak: Hanya Super Admin yang berwenang membuat atau mengubah Work Order.'
-    });
-  }
+router.post('/', verifyToken, requireRole('admin', 'produksi'), async (req, res) => {
   try {
     const saved = await upsertWorkOrder(req.body);
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'SAVE_WORK_ORDER',
+      tableName: 'traceability_work_orders',
+      recordId: String(req.body?.noBatch || req.body?.code || saved?.code || 'WO').trim(),
+      reason: `Simpan/update Work Order ${req.body?.code || ''} (Batch: ${req.body?.noBatch || '-'}, Status: ${req.body?.status || 'draft'})`,
+      afterData: { code: saved?.code, noBatch: saved?.noBatch, status: saved?.status, duration: saved?.duration },
+      ipAddress: req.ip || req.connection?.remoteAddress
+    });
     return res.json({ success: true, workOrder: saved });
   } catch (err) {
     console.error('POST /api/trace/work-orders error:', err);
@@ -33,15 +39,19 @@ router.post('/', optionalToken, async (req, res) => {
   }
 });
 
-router.delete('/:id', optionalToken, async (req, res) => {
-  if (req.user && req.user.role !== 'admin') {
-    return res.status(403).json({
-      success: false,
-      error: 'Akses Ditolak: Hanya Super Admin yang berwenang menghapus Work Order.'
-    });
-  }
+router.delete('/:id', verifyToken, requireRole('admin'), async (req, res) => {
   try {
     const ok = await deleteWorkOrder(req.params.id);
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'DELETE_WORK_ORDER',
+      tableName: 'traceability_work_orders',
+      recordId: String(req.params.id).trim(),
+      reason: `Hapus Work Order ID: ${req.params.id}`,
+      ipAddress: req.ip || req.connection?.remoteAddress
+    });
     return res.json({ success: ok });
   } catch (err) {
     console.error('DELETE /api/trace/work-orders/:id error:', err);

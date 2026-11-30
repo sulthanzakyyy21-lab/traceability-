@@ -41,7 +41,33 @@ const PORT = process.env.PORT || 3001;
 // Security & Standard Middleware
 app.use(securityHeaders);
 app.use(compression({ level: 6, threshold: 1024 }));
-app.use(cors());
+// Strict CORS configuration compliant with SJA-PRAS v1.0 & OWASP ASVS 5.0.0
+const defaultAllowedOrigins = [
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
+const customOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
+  : [];
+const allowedOrigins = [...defaultAllowedOrigins, ...customOrigins];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (
+        allowedOrigins.includes(origin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error('Akses CORS ditolak oleh kebijakan keamanan SJA-PRAS v1.0.'));
+    },
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
@@ -72,6 +98,8 @@ app.use('/api/trace/work-orders', require('./routes/workOrderRoute'));
 app.use('/api/trace/session', require('./routes/sessionRoute'));
 app.use('/api/trace/verify', require('./routes/verificationRoute'));
 app.use('/api/gsheet', require('./routes/gsheet'));
+app.use('/api/scanner', require('./routes/scanner'));
+app.use('/api/backup', require('./routes/backupRoute'));
 
 // Audit Logs Endpoint (Admin only)
 app.get('/api/audit-logs', verifyToken, requireRole('admin'), async (req, res) => {
@@ -87,6 +115,7 @@ migrateAuditLogsTable().catch(e => console.error('[AuditMigration] Error:', e.me
 require('./services/verificationService').initVerificationTable().catch(e => console.error('[VerificationMigration] Error:', e.message));
 require('./services/auditSessionService').initSessionTable().catch(e => console.error('[AuditSessionMigration] Error:', e.message));
 require('./services/workOrderService').initWorkOrderTable().catch(e => console.error('[WorkOrderMigration] Error:', e.message));
+require('./services/scannerStorageService').initScannerTables().catch(e => console.error('[ScannerMigration] Error:', e.message));
 
 // Health check
 app.get('/api/health', (req, res) => {

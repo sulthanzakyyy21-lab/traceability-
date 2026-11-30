@@ -10,6 +10,84 @@ const {
 const { getQcConnectorStatus } = require('./qcGoogleAuthService');
 const { getProdConnectorStatus } = require('./prodGoogleAuthService');
 
+const liveSyncState = {
+  isSyncing: false,
+  cancelling: false,
+  currentTable: null,
+  currentLabel: null,
+  currentDivision: null,
+  completedCount: 0,
+  totalCount: 0,
+  percent: 0,
+  totalImported: 0,
+  totalDuplicates: 0,
+  startedAt: null,
+};
+let syncAbortController = null;
+let syncCancelRequested = false;
+
+function beginSyncSession() {
+  syncCancelRequested = false;
+  syncAbortController = new AbortController();
+  liveSyncState.cancelling = false;
+  return syncAbortController.signal;
+}
+
+function requestCancelSync() {
+  if (!liveSyncState.isSyncing) {
+    return { cancelled: false, message: 'Tidak ada proses penarikan data yang sedang berjalan.' };
+  }
+  syncCancelRequested = true;
+  liveSyncState.cancelling = true;
+  liveSyncState.currentLabel = 'Membatalkan penarikan data...';
+  if (syncAbortController) {
+    try { syncAbortController.abort(); } catch {}
+  }
+  return {
+    cancelled: true,
+    completedCount: liveSyncState.completedCount,
+    totalCount: liveSyncState.totalCount,
+    message: 'Permintaan pembatalan tarik data diterima.',
+  };
+}
+
+function isSyncCancelled() {
+  return Boolean(syncCancelRequested || syncAbortController?.signal?.aborted);
+}
+
+function getSyncSignal() {
+  return syncAbortController ? syncAbortController.signal : undefined;
+}
+
+function updateLiveSyncProgress(patch = {}) {
+  Object.assign(liveSyncState, patch);
+  if (liveSyncState.totalCount > 0) {
+    liveSyncState.percent = Math.min(100, Math.round((liveSyncState.completedCount / liveSyncState.totalCount) * 100));
+  }
+}
+
+function resetLiveSyncProgress() {
+  syncCancelRequested = false;
+  syncAbortController = null;
+  Object.assign(liveSyncState, {
+    isSyncing: false,
+    cancelling: false,
+    currentTable: null,
+    currentLabel: null,
+    currentDivision: null,
+    completedCount: 0,
+    totalCount: 0,
+    percent: 0,
+    totalImported: 0,
+    totalDuplicates: 0,
+    startedAt: null,
+  });
+}
+
+function getLiveSyncProgress() {
+  return { ...liveSyncState };
+}
+
 function getSyncStatus(syncState = {}) {
   const t1Id = getSpreadsheetId('1');
   const t2Id = getSpreadsheetId('2');
@@ -56,6 +134,8 @@ function getSyncStatus(syncState = {}) {
     },
   ];
 
+  const isSyncingActive = Boolean(syncState.isSyncing || liveSyncState.isSyncing);
+
   return {
     folderUrl: `https://drive.google.com/drive/folders/${GDRIVE_FOLDER_ID}`,
     sheetId: t1Id,
@@ -81,10 +161,20 @@ function getSyncStatus(syncState = {}) {
     tableUrls,
     qcConnector: getQcConnectorStatus(),
     prodConnector: getProdConnectorStatus(),
-    isSyncing: syncState.isSyncing || false,
+    isSyncing: isSyncingActive,
+    syncProgress: getLiveSyncProgress(),
     lastSyncTime: syncState.lastSyncTime || null,
     lastSummary: syncState.lastSummary || null,
   };
 }
 
-module.exports = { getSyncStatus };
+module.exports = {
+  getSyncStatus,
+  updateLiveSyncProgress,
+  resetLiveSyncProgress,
+  getLiveSyncProgress,
+  beginSyncSession,
+  requestCancelSync,
+  isSyncCancelled,
+  getSyncSignal,
+};

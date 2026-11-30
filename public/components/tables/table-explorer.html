@@ -1,31 +1,53 @@
-      <!-- Live Data Viewer Panel -->
-      <div v-if="picFilteredTables.length > 0" id="live-data-viewer" class="modern-card border border-stone-200/90 rounded-2xl shadow-sm overflow-hidden slow-smooth-entrance stagger-3 scroll-mt-6">
-        <!-- Panel Header -->
-        <div class="bg-stone-50/80 border-b border-stone-200 text-stone-900 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <span class="w-3 h-3 bg-emerald-500 rounded-full inline-block shadow-xs"></span>
-            <div>
-              <div class="font-bold text-xs uppercase tracking-wide flex items-center gap-2 flex-wrap">
-                <transition name="table-title-crossfade" mode="out-in">
-                  <span :key="picSelectedTable" class="text-stone-900 font-extrabold inline-block">
-                    {{ getTableLabelByKey(picSelectedTable) }}
-                  </span>
-                </transition>
-                <span class="bg-white text-stone-700 font-mono text-[10px] px-2.5 py-0.5 rounded-full border border-stone-200/90 shadow-2xs">
-                  {{ picTableColumns.length }} kolom &bull; {{ Number(picTotalRows).toLocaleString() }} total baris
+      <!-- ══════════════════════════════════════════════════════════════
+           UNIFIED SPREADSHEET WORKBOOK: DATA EXPLORER & SHEET TABS
+           PT. Santos Jaya Abadi - Clean Industrial High-Contrast Design
+           ══════════════════════════════════════════════════════════════ -->
+      <div v-if="picFilteredTables.length > 0" id="live-data-viewer" class="modern-card border border-stone-200/90 rounded-2xl shadow-sm relative slow-smooth-entrance stagger-1 flex flex-col bg-white flex-1 min-h-0 overflow-hidden">
+        
+        <!-- ── 1. SPREADSHEET RIBBON TOOLBAR: FILTER, PENCARIAN & TOOL TAKTIL ── -->
+        <div class="bg-stone-50/90 border-b border-stone-200 text-stone-900 px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0 rounded-t-2xl">
+          
+          <!-- Kiri: Info Judul Tabel, Metadata & Filter Tower -->
+          <div class="flex items-center gap-3 min-w-0 flex-wrap">
+            <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full inline-block shadow-xs shrink-0"></span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <transition name="table-title-crossfade" mode="out-in">
+                <span :key="picSelectedTable" class="text-stone-900 font-extrabold text-xs sm:text-sm uppercase tracking-wide inline-block">
+                  {{ getTableLabelByKey(picSelectedTable) }}
                 </span>
-              </div>
+              </transition>
+              <span class="bg-white text-stone-700 font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full border border-stone-200/90 shadow-2xs">
+                {{ picTableColumns.length }} kolom &bull; {{ Number(picTotalRows).toLocaleString('id-ID') }} total baris
+              </span>
+            </div>
+
+            <!-- Tower Filter Quick Select -->
+            <div class="flex items-center gap-1.5 bg-white border border-stone-200/90 rounded-xl px-2.5 py-1 shadow-2xs text-xs font-semibold text-stone-700">
+              <svg class="w-3.5 h-3.5 text-stone-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
+              </svg>
+              <span class="text-stone-400 font-normal text-[11px]">Tower:</span>
+              <select
+                v-model="selectedTower"
+                @change="changeTower(selectedTower); autoSelectFirstPicTable(); nextTick(updateExplorerSheetSlider);"
+                class="bg-transparent font-bold text-stone-800 outline-none cursor-pointer text-xs"
+                title="Filter berdasarkan Tower"
+              >
+                <option v-for="tw in towerOptions" :key="tw" :value="tw">{{ tw }}</option>
+              </select>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <!-- 1. Date Range Picker Terpadu (Single Date & Rentang Tanggal) - Diterapkan di SEMUA Tabel Database Explorer -->
+          <!-- Kanan: Search Combobox, Date Range, Year, Sheet Link & Actions (1 Baris Sejajar Rapi) -->
+          <div class="flex items-center gap-1.5 flex-nowrap shrink-0">
+            
+            <!-- 1. Date Range Picker Terpadu (Single Date & Rentang Tanggal) -->
             <div class="relative flex items-center" id="pic-date-range-container">
               <button
                 type="button"
                 @click="dateRangeDropdownOpen = !dateRangeDropdownOpen"
-                class="bg-white hover:bg-stone-50 border border-stone-200 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/20 rounded-xl px-3 py-1.5 text-xs font-semibold text-stone-800 transition-all cursor-pointer shadow-2xs outline-none flex items-center gap-2"
-                :class="{ 'border-cyan-500 ring-1 ring-cyan-500/30 bg-cyan-50/40': picFilterStartDate || picFilterEndDate }"
+                class="bg-white hover:bg-stone-50 border border-stone-200 focus:border-[#15803d] focus:ring-1 focus:ring-[#15803d]/20 rounded-xl px-3 py-1.5 text-xs font-semibold text-stone-800 transition-all cursor-pointer shadow-2xs outline-none flex items-center gap-2"
+                :class="{ 'border-[#15803d] ring-1 ring-[#15803d]/30 bg-emerald-50/50 text-[#14532d]': picFilterStartDate || picFilterEndDate }"
                 title="Pilih Rentang Tanggal (Date Range Picker)"
               >
                 <svg class="w-3.5 h-3.5 text-stone-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
@@ -49,12 +71,11 @@
                 </span>
               </button>
 
-              <!-- Calendar Dropdown Popover (Reference Image Design) -->
+              <!-- Calendar Dropdown Popover -->
               <div
                 v-if="dateRangeDropdownOpen"
                 class="absolute top-full left-0 mt-2 z-50 bg-white rounded-2xl shadow-xl border border-stone-200 p-4 w-72 sm:w-80 select-none"
               >
-                <!-- Header: Month/Year & Navigation Controls -->
                 <div class="flex items-center justify-between mb-3 px-1">
                   <span class="font-bold text-stone-900 text-sm">{{ rangeMonthYearLabel }}</span>
                   <div class="flex items-center border border-stone-200 rounded-full px-1 py-0.5 bg-stone-50/70">
@@ -64,9 +85,7 @@
                       class="w-6 h-6 rounded-full hover:bg-stone-200 flex items-center justify-center text-stone-600 transition-colors cursor-pointer"
                       title="Bulan Sebelumnya"
                     >
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                        <polyline points="15 18 9 12 15 6"></polyline>
-                      </svg>
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
                     </button>
                     <span class="w-px h-3.5 bg-stone-200 mx-0.5"></span>
                     <button
@@ -75,19 +94,15 @@
                       class="w-6 h-6 rounded-full hover:bg-stone-200 flex items-center justify-center text-stone-600 transition-colors cursor-pointer"
                       title="Bulan Berikutnya"
                     >
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                        <polyline points="9 18 15 12 9 6"></polyline>
-                      </svg>
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
                     </button>
                   </div>
                 </div>
 
-                <!-- Weekday Headers -->
                 <div class="grid grid-cols-7 gap-1 text-center mb-1 text-[11px] font-semibold text-stone-400">
                   <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
                 </div>
 
-                <!-- Days Grid -->
                 <div class="grid grid-cols-7 text-center text-xs">
                   <template v-for="(dayObj, dIdx) in rangeCalendarDays" :key="dIdx">
                     <div v-if="!dayObj.day" class="h-8"></div>
@@ -96,18 +111,16 @@
                       class="h-8 flex items-center justify-center relative cursor-pointer group"
                       @click.stop="selectRangeDay(dayObj)"
                     >
-                      <!-- Connecting Range Band -->
-                      <div v-if="dayObj.inRange" class="absolute inset-0 bg-cyan-100/70"></div>
-                      <div v-if="dayObj.isStart && picFilterEndDate" class="absolute top-0 bottom-0 right-0 w-1/2 bg-cyan-100/70"></div>
-                      <div v-if="dayObj.isEnd && picFilterStartDate" class="absolute top-0 bottom-0 left-0 w-1/2 bg-cyan-100/70"></div>
+                      <div v-if="dayObj.inRange" class="absolute inset-0 bg-emerald-100/70"></div>
+                      <div v-if="dayObj.isStart && picFilterEndDate" class="absolute top-0 bottom-0 right-0 w-1/2 bg-emerald-100/70"></div>
+                      <div v-if="dayObj.isEnd && picFilterStartDate" class="absolute top-0 bottom-0 left-0 w-1/2 bg-emerald-100/70"></div>
 
-                      <!-- Circular Day Indicator -->
                       <span
                         class="w-7 h-7 rounded-full flex items-center justify-center transition-all relative z-10"
                         :class="{
-                          'bg-cyan-500 text-white font-bold shadow-xs': dayObj.isStart || dayObj.isEnd,
+                          'bg-gradient-to-r from-[#14532d] to-[#16a34a] text-white font-bold shadow-xs': dayObj.isStart || dayObj.isEnd,
                           'text-stone-800 font-medium group-hover:bg-stone-100': !dayObj.isStart && !dayObj.isEnd && !dayObj.inRange,
-                          'text-cyan-900 font-semibold': dayObj.inRange,
+                          'text-[#14532d] font-semibold': dayObj.inRange,
                           'ring-1 ring-stone-300': dayObj.isToday && !dayObj.isStart && !dayObj.isEnd
                         }"
                       >
@@ -117,7 +130,6 @@
                   </template>
                 </div>
 
-                <!-- Footer Quick Presets -->
                 <div class="mt-3 pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-1 text-[11px]">
                   <div class="flex items-center gap-1 text-stone-500">
                     <button type="button" @click.stop="applyRangePreset('7days')" class="px-2 py-0.5 rounded-md hover:bg-stone-100 font-medium cursor-pointer">7 Hari</button>
@@ -129,28 +141,40 @@
               </div>
             </div>
 
-            <!-- 2. Filter Tahun (Aktif jika Date Range kosong) -->
-            <div v-if="!picFilterDate && !picFilterStartDate && !picFilterEndDate" class="relative">
+            <!-- 2b. Zoom / Pengecil Tampilan Grid ala Google Sheets (100%, 90%, 75%, 50%) -->
+            <div class="relative flex items-center">
               <select
-                v-model="picFilterYear"
-                @change="searchPicTable"
-                class="appearance-none bg-white hover:bg-stone-50 border border-stone-200 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/20 rounded-xl pl-3 pr-7 py-1.5 text-xs font-bold text-stone-800 transition-all cursor-pointer shadow-2xs"
-                title="Pilih Tahun Rekaman"
+                v-model.number="tableZoomLevel"
+                @change="setTableZoom(tableZoomLevel)"
+                class="appearance-none bg-white hover:bg-stone-50 border border-stone-200 focus:border-[#15803d] focus:ring-1 focus:ring-[#15803d]/20 rounded-xl pl-2.5 pr-6 py-1.5 text-xs font-bold text-stone-800 transition-all cursor-pointer shadow-2xs"
+                title="Skala Zoom Tampilan Tabel (100%, 90%, 75%, 50%)"
               >
-                <option value="2026">Thn 2026</option>
-                <option value="2025">Thn 2025</option>
-                <option value="2024">Thn 2024</option>
-                <option value="">Semua Thn</option>
+                <option :value="100">100%</option>
+                <option :value="90">90%</option>
+                <option :value="75">75%</option>
+                <option :value="50">50%</option>
+                <option :value="125">125%</option>
               </select>
-              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-stone-400">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1 text-stone-400">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                 </svg>
               </div>
             </div>
 
-            <!-- 3. Search Input Terpadu dengan Interactive Autocomplete Combobox (100% Clickable & Auto-Filter) -->
-            <div class="relative w-48 sm:w-64" id="pic-search-combobox">
+            <!-- 3. Filter Spesifik Roasting (Jika Tabel Roasting Aktif) -->
+            <div v-if="isRoastingTable" class="flex items-center gap-1.5">
+              <input
+                v-model="picFilterBean"
+                @keyup.enter="searchPicTable"
+                type="text"
+                placeholder="Jenis Biji Kopi..."
+                class="w-32 bg-white border border-stone-200 text-stone-900 placeholder-stone-400 text-xs rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-[#15803d] shadow-2xs font-medium"
+              />
+            </div>
+
+            <!-- 4. Search Input Terpadu dengan Interactive Autocomplete Combobox -->
+            <div class="relative w-36 sm:w-44" id="pic-search-combobox">
               <div class="relative flex items-center">
                 <input
                   v-model="picSearchQuery"
@@ -161,11 +185,10 @@
                   @keydown.down.prevent="searchDropdownOpen = true"
                   type="text"
                   :placeholder="picSearchPlaceholder"
-                  class="w-full bg-white border border-stone-200 text-stone-900 placeholder-stone-400 text-xs rounded-xl pl-3 pr-8 py-1.5 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/20 shadow-2xs transition-colors font-medium"
+                  class="w-full bg-white border border-stone-200 text-stone-900 placeholder-stone-400 text-xs rounded-xl pl-3 pr-8 py-1.5 focus:outline-none focus:border-[#15803d] focus:ring-1 focus:ring-[#15803d]/20 shadow-2xs transition-colors font-medium"
                   :title="picSearchPlaceholder"
                   autocomplete="off"
                 />
-                <!-- Dropdown indicator toggle button -->
                 <button
                   v-if="tableEquipments && tableEquipments.length > 0"
                   type="button"
@@ -180,7 +203,7 @@
                 </button>
               </div>
 
-              <!-- Interactive Custom Dropdown Menu (100% Clickable & Auto-Searches) -->
+              <!-- Interactive Custom Dropdown Menu -->
               <div
                 v-show="searchDropdownOpen && filteredTableEquipments.length > 0"
                 @mousedown.prevent
@@ -197,26 +220,27 @@
                   type="button"
                   @mousedown.prevent="selectSearchSuggestion(eq)"
                   @click="selectSearchSuggestion(eq)"
-                  class="w-full text-left px-3 py-1.5 text-xs text-stone-800 hover:bg-cyan-50 hover:text-cyan-700 font-medium hover:font-bold transition-colors flex items-center justify-between group cursor-pointer"
+                  class="w-full text-left px-3 py-1.5 text-xs text-stone-800 hover:bg-emerald-50 hover:text-[#15803d] font-medium hover:font-bold transition-colors flex items-center justify-between group cursor-pointer"
                 >
                   <span class="truncate">{{ eq }}</span>
-                  <svg class="w-3 h-3 text-cyan-600 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                  <svg class="w-3 h-3 text-[#15803d] opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                     <polyline points="20 6 9 17 4 12"></polyline>
                   </svg>
                 </button>
               </div>
             </div>
 
+            <!-- Tombol Cari & Reset -->
             <button
               @click="searchPicTable"
-              class="px-3 py-1.5 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700 text-white border border-cyan-600 shadow-xs text-xs font-bold rounded-xl transition-all cursor-pointer btn-action shadow-2xs flex items-center gap-1.5"
+              class="px-3 py-1.5 bg-gradient-to-r from-[#14532d] via-[#15803d] to-[#16a34a] hover:from-[#0f3d20] hover:to-[#14532d] text-white border border-[#14532d] shadow-xs text-xs font-bold rounded-xl transition-all cursor-pointer btn-action shadow-2xs flex items-center gap-1.5"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
               <span>Cari</span>
             </button>
 
             <button
-              v-if="picSearchQuery || picFilterDate || picFilterStartDate || picFilterEndDate || picFilterBean || picFilterYear !== '2026' || (isRoastingTable && picFilterMonth)"
+              v-if="picSearchQuery || picFilterDate || picFilterStartDate || picFilterEndDate || picFilterBean || (isRoastingTable && picFilterMonth)"
               @click="resetPicFilters"
               class="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
               title="Reset filter &amp; pencarian"
@@ -224,37 +248,60 @@
               ✕
             </button>
 
-            <button
-              v-if="authRole === 'admin'"
-              @click="clearTable(picSelectedTable)"
-              :disabled="picTotalRows === 0"
-              class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/90 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs btn-action shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-              :title="'Hapus seluruh data pada tabel ' + getTableLabelByKey(picSelectedTable) + ' (Khusus Super Admin)'"
+            <!-- Buka Spreadsheet Asli Button -->
+            <a
+              v-if="picTableSheetUrl"
+              :href="picTableSheetUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 hover:border-emerald-400 text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer no-underline shrink-0"
+              title="Buka Spreadsheet Asli Google Sheets pada tab sheet ini (Buka di tab baru)"
             >
-              <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/>
               </svg>
-              <span>Hapus Semua Data Tabel</span>
-            </button>
+              <span>Sheet</span>
+              <svg class="w-3 h-3 text-emerald-600 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+            </a>
           </div>
         </div>
 
-        <!-- Table Container -->
-        <div class="relative p-4 bg-slate-50 overflow-hidden">
+        <!-- ── 2. FORMULA / CELL COORDINATES BAR (SPREADSHEET FX) ── -->
+        <div class="px-4 py-1.5 bg-stone-100/80 border-b border-stone-200 flex items-center gap-3 text-xs font-mono shrink-0 select-none">
+          <div class="flex items-center gap-1.5 bg-white border border-stone-300 rounded px-2 py-0.5 shadow-2xs">
+            <span class="text-stone-400 text-[10px] font-bold">SEL</span>
+            <span class="font-bold text-[#15803d]">{{ activeCellCoord || 'A1' }}</span>
+          </div>
+          <div class="text-stone-400 font-sans font-bold">fx</div>
+          <div class="flex-1 truncate bg-white border border-stone-200 rounded px-2.5 py-0.5 text-stone-800 text-[11px] font-sans font-semibold">
+            {{ activeCellValue || (picTableRows.length > 0 ? getTableLabelByKey(picSelectedTable) + ' • ' + Number(picTotalRows).toLocaleString('id-ID') + ' rekaman aktif' : 'Siap') }}
+          </div>
+          <div class="hidden md:flex items-center gap-2 text-[10.5px] font-sans text-stone-500">
+            <span class="text-stone-400">Navigasi:</span>
+            <kbd class="px-1.5 py-0.2 bg-white border border-stone-300 rounded font-mono text-[9.5px]">↑</kbd>
+            <kbd class="px-1.5 py-0.2 bg-white border border-stone-300 rounded font-mono text-[9.5px]">↓</kbd>
+            <span class="text-stone-400 ml-1">Detail:</span>
+            <kbd class="px-1.5 py-0.2 bg-white border border-stone-300 rounded font-mono text-[9.5px]">Klik Sel</kbd>
+          </div>
+        </div>
+
+        <!-- ── 3. TABLE CONTAINER (WITH SILKY DIP & FADE .is-switching TRANSITION) ── -->
+        <div id="tableScrollArea" class="relative bg-stone-50 overflow-auto flex-1 min-h-0">
           <!-- Sleek Top Progress Bar during loading -->
-          <div v-show="picTableLoading" class="absolute top-0 left-0 right-0 h-1 bg-cyan-100 overflow-hidden z-20">
-            <div class="h-full bg-gradient-to-r from-cyan-400 via-cyan-500 to-cyan-400 animate-table-progress"></div>
+          <div v-show="picTableLoading" class="absolute top-0 left-0 right-0 h-1 bg-emerald-100 overflow-hidden z-20">
+            <div class="h-full bg-gradient-to-r from-[#14532d] via-[#16a34a] to-[#14532d] animate-table-progress"></div>
           </div>
 
           <!-- Error Alert -->
-          <div v-if="picTableError" class="p-6 text-center bg-red-50 text-red-900 rounded-xl border border-red-200 text-xs">
+          <div v-if="picTableError" class="p-6 text-center bg-red-50 text-red-900 rounded-xl border border-red-200 text-xs m-4">
             <div class="font-bold text-sm mb-1">Terjadi Kesalahan</div>
             <div>{{ picTableError }}</div>
           </div>
 
-          <!-- Initial Loading (Hanya jika belum ada rekaman sama sekali) -->
-          <div v-else-if="picTableLoading && picTableRows.length === 0" class="p-12 text-center bg-white rounded-xl border border-stone-200 shadow-2xs">
+          <!-- Initial Loading State -->
+          <div v-else-if="picTableLoading && picTableRows.length === 0" class="p-12 text-center bg-white rounded-xl border border-stone-200 shadow-2xs m-4">
             <svg class="spin h-7 w-7 text-coffee-800 mx-auto mb-2" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
@@ -262,34 +309,115 @@
             <div class="text-xs font-bold text-stone-800">Memuat data dari database MySQL...</div>
           </div>
 
-          <!-- Table Content (Tetap render saat loading dengan smooth cubic-bezier opacity transition) -->
+          <!-- Animated Container wrapping the table with dip & fade transition and dynamic zoom scaling -->
           <div
             v-else-if="picTableRows.length > 0"
-            :class="picTableLoading ? 'opacity-40 pointer-events-none scale-[0.998]' : 'opacity-100 scale-100'"
-            class="rounded-xl border border-stone-200/90 bg-white shadow-2xs overflow-x-auto max-h-[560px] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            id="tableAnimationWrapper"
+            :class="{ 'is-switching': picTableSwitching || picTableLoading }"
+            :style="{ zoom: (tableZoomLevel / 100) }"
+            class="min-w-full origin-top-left"
           >
-            <table class="param-stacked-table mb-0 w-full text-xs">
-              <thead class="sticky top-0 z-10">
+            <table class="w-full text-left text-xs border-collapse bg-white">
+              <!-- Header Kolom Bersih Warna Abu-abu (Sesuai Preview & Permintaan User) -->
+              <thead class="sticky top-0 z-10 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[10px] sm:text-[10.5px] tracking-wider shadow-2xs select-none">
                 <tr>
-                  <th class="param-th-no" :style="picSelectedTable?.startsWith('qc_') ? 'background:#b45309 !important; border-color:#92400e !important;' : ''">No</th>
-                  <th v-for="col in picTableColumns" :key="col" :class="picSelectedTable?.startsWith('qc_') ? 'param-amber-th' : 'param-green-th'" :title="col">
-                    {{ formatColHeader(col) }}
+                  <!-- Kolom A: No -->
+                  <th class="py-2.5 px-3 whitespace-nowrap text-left border-r border-slate-200 select-none w-14">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-slate-400 text-[9px] font-mono">A</span>
+                      <span class="font-extrabold">NO</span>
+                    </div>
                   </th>
-                  <th v-if="authRole === 'admin'" :class="picSelectedTable?.startsWith('qc_') ? 'param-amber-th' : 'param-green-th'" class="text-center w-20" title="Aksi Hapus Rekaman (Khusus Super Admin)">Aksi</th>
+                  <!-- Kolom B, C, D... Parameter Data Dinamis -->
+                  <th
+                    v-for="(col, cIdx) in picTableColumns"
+                    :key="col"
+                    :style="{
+                      width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                      minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                      maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                    }"
+                    class="py-2 px-2.5 text-left border-r border-slate-200 last:border-r-0 hover:bg-slate-200/90 transition-colors select-none relative group"
+                    :title="'Kolom ' + getSpreadsheetColLetter(cIdx + 1) + ': ' + col + ' (Tarik garis batas untuk atur lebar)'"
+                  >
+                    <div class="flex items-start justify-between gap-1 leading-tight">
+                      <span class="text-slate-400 text-[9px] font-mono mr-0.5 shrink-0 pt-0.5">{{ getSpreadsheetColLetter(cIdx + 1) }}</span>
+                      <span class="font-extrabold tracking-tight flex-1 text-[10px] sm:text-[10.5px] leading-snug break-words text-slate-800">{{ formatColHeader(col) }}</span>
+                    </div>
+                    <!-- Garis Batas Drag Lebar Kolom (Interactive Resizer ala Google Sheets) -->
+                    <div
+                      class="col-resizer"
+                      @mousedown.stop.prevent="startColumnResize($event, col)"
+                      @dblclick.stop="resetColumnWidth(col)"
+                      title="Geser batas kolom untuk sesuaikan lebar (Klik 2x untuk reset)"
+                    ></div>
+                  </th>
+                  <!-- Kolom Aksi Hapus (Admin) -->
+                  <th v-if="authRole === 'admin'" class="py-2.5 px-3 whitespace-nowrap text-center border-l border-slate-200 w-20">
+                    <span class="font-extrabold tracking-wide">AKSI</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody>
-                <tr v-for="(row, rIdx) in picTableRows" :key="row.id || rIdx" class="param-tr">
-                  <td class="param-td-no">{{ row.id ?? row.Id ?? ((picPage - 1) * picLimit + rIdx + 1) }}</td>
-                  <td v-for="col in picTableColumns" :key="col" class="param-td">
-                    {{ formatParamCell(row[col], col) }}
+              <tbody class="divide-y divide-slate-100">
+                <tr
+                  v-for="(row, rIdx) in picTableRows"
+                  :key="row.id || rIdx"
+                  @click="activeRowIndex = rIdx"
+                  :class="activeRowIndex === rIdx ? 'row-selected' : 'hover:bg-emerald-50/40'"
+                  class="cursor-pointer transition-colors border-b border-slate-100"
+                >
+                  <!-- Sel Kolom No (Sama Persis dengan Nomor Baris Google Sheets via sheet_row) -->
+                  <td
+                    class="py-2 px-3 whitespace-nowrap font-mono text-slate-500 font-bold border-r border-slate-100 select-none w-14"
+                    :class="{ 'cell-active': activeRowIndex === rIdx && activeColKey === 'No' }"
+                    @click.stop="selectActiveCell(rIdx, 'No', row.sheet_row ?? row.id ?? row.Id ?? ((picPage - 1) * picLimit + rIdx + 1))"
+                    :title="row.sheet_row ? 'Baris Google Sheets #' + row.sheet_row + ' (ID DB #' + row.id + ')' : 'ID DB #' + (row.id ?? '-')"
+                  >
+                    {{ row.sheet_row ?? row.id ?? row.Id ?? ((picPage - 1) * picLimit + rIdx + 1) }}
                   </td>
-                  <td v-if="authRole === 'admin'" class="param-td text-center whitespace-nowrap">
+                  <!-- Sel Parameter Data -->
+                  <td
+                    v-for="col in picTableColumns"
+                    :key="col"
+                    :style="{
+                      width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                      minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                      maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                    }"
+                    class="py-2 px-2.5 whitespace-nowrap text-slate-800 border-r border-slate-100 last:border-r-0 font-medium text-xs truncate"
+                    :class="{
+                      'cell-active': activeRowIndex === rIdx && activeColKey === col,
+                      'font-mono font-bold text-[#14532d]': col.toLowerCase().includes('batch') || col.toLowerCase().includes('lot')
+                    }"
+                    @click.stop="selectActiveCell(rIdx, col, row[col])"
+                    :title="row[col]"
+                  >
+                    <template v-if="col.toLowerCase() === 'status'">
+                      <span
+                        v-if="String(row[col]).toUpperCase() === 'OK'"
+                        class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      >
+                        OK
+                      </span>
+                      <span
+                        v-else-if="row[col]"
+                        class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200"
+                      >
+                        {{ row[col] }}
+                      </span>
+                      <span v-else class="text-slate-300">-</span>
+                    </template>
+                    <template v-else>
+                      {{ formatParamCell(row[col], col) }}
+                    </template>
+                  </td>
+                  <!-- Aksi Hapus (Admin) -->
+                  <td v-if="authRole === 'admin'" class="py-2 px-3 whitespace-nowrap text-center border-l border-slate-100">
                     <button
                       v-if="row.id"
                       type="button"
-                      @click="deleteTableRow(picSelectedTable, row)"
-                      class="px-2 py-0.5 bg-stone-100 hover:bg-rose-50 text-stone-500 hover:text-rose-700 rounded-md text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                      @click.stop="deleteTableRow(picSelectedTable, row)"
+                      class="px-2 py-0.5 bg-stone-100 hover:bg-rose-50 text-stone-500 hover:text-rose-700 rounded-md text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                       title="Hapus baris rekaman ini (Khusus Super Admin)"
                     >
                       <svg class="w-3 h-3 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
@@ -302,13 +430,13 @@
                   </td>
                 </tr>
               </tbody>
-              <!-- Baris Kalkulasi Ala Spreadsheet di Footer Data Explorer -->
+              <!-- Baris Kalkulasi Ala Spreadsheet di Footer -->
               <tfoot>
-                <tr class="bg-blue-50/90 font-bold border-t-2 border-blue-300 text-blue-950">
-                  <td class="param-td-no text-center p-1 bg-blue-100/90 whitespace-nowrap">
+                <tr class="bg-slate-50 font-bold border-t-2 border-slate-300 text-slate-800">
+                  <td class="text-center p-1.5 bg-slate-100 border-r border-slate-200 whitespace-nowrap w-14">
                     <select
                       v-model="explorerCalcMode"
-                      class="text-[10px] font-bold font-sans bg-white text-blue-950 border border-blue-300 rounded px-1.5 py-0.5 cursor-pointer shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 uppercase tracking-wider"
+                      class="text-[10px] font-bold font-sans bg-white text-slate-800 border border-slate-300 rounded px-1.5 py-0.5 cursor-pointer shadow-2xs focus:outline-none focus:ring-1 focus:ring-[#15803d] uppercase tracking-wider"
                       title="Pilih fitur kalkulasi spreadsheet per kolom"
                     >
                       <option value="none">Off</option>
@@ -320,10 +448,19 @@
                       <option value="count_num">Cell Angka</option>
                     </select>
                   </td>
-                  <td v-for="col in picTableColumns" :key="col" class="param-td font-semibold text-[11px]">
+                  <td
+                    v-for="col in picTableColumns"
+                    :key="col"
+                    :style="{
+                      width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                      minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                      maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                    }"
+                    class="py-1.5 px-2.5 border-r border-slate-200 last:border-r-0 font-semibold text-[11px] truncate"
+                  >
                     <template v-if="explorerCalcMode !== 'none'">
-                      <span v-if="explorerCalculations[col] !== undefined && explorerCalculations[col] !== '-'" class="inline-flex items-center gap-1 font-mono font-bold text-blue-950 bg-blue-100 px-1.5 py-0.5 rounded shadow-2xs">
-                        <span class="text-[9px] font-normal text-blue-700">{{ getCalcModeLabel(explorerCalcMode) }}:</span>
+                      <span v-if="explorerCalculations[col] !== undefined && explorerCalculations[col] !== '-'" class="inline-flex items-center gap-1 font-mono font-bold text-[#14532d] bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shadow-2xs">
+                        <span class="text-[9px] font-normal text-[#15803d]">{{ getCalcModeLabel(explorerCalcMode) }}:</span>
                         <span>{{ explorerCalculations[col] }}</span>
                       </span>
                       <span v-else class="text-slate-400 font-normal text-[10px]">-</span>
@@ -332,20 +469,21 @@
                       <span class="text-slate-300 font-normal text-[10px]">-</span>
                     </template>
                   </td>
-                  <td v-if="authRole === 'admin'" class="param-td text-center text-slate-300">-</td>
+                  <td v-if="authRole === 'admin'" class="py-1.5 px-3 border-l border-slate-200 text-center text-slate-300">-</td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          <div v-else class="p-12 text-center bg-white rounded-2xl border border-stone-200/90 shadow-2xs text-xs text-stone-500 table-fade-entrance">
-            <div class="w-12 h-12 rounded-2xl bg-white/10 border border-cyan-200 flex items-center justify-center text-cyan-600 mx-auto mb-3.5 shadow-xs">
+          <!-- Empty State (Anti-Halusinasi: Data murni dari MySQL) -->
+          <div v-else class="p-12 text-center bg-white rounded-2xl border border-stone-200/90 shadow-2xs text-xs text-stone-500 m-4 table-fade-entrance">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#15803d] mx-auto mb-3.5 shadow-xs">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                 <circle cx="12" cy="11" r="2"></circle>
               </svg>
             </div>
-            <div class="text-sm font-extrabold text-stone-800 tracking-tight mb-1">Belum Ada Rekaman Data Terverifikasi</div>
+            <div class="text-sm font-extrabold text-stone-800 tracking-tight mb-1">Data tidak ditemukan</div>
             <div class="text-stone-500 max-w-md mx-auto text-xs leading-relaxed mb-3.5">
               <span v-if="picSearchQuery">Tidak ditemukan rekaman yang cocok dengan kriteria pencarian "{{ picSearchQuery }}" pada tabel {{ getTableLabelByKey(picSelectedTable) }}.</span>
               <span v-else>Data tidak ditemukan pada tabel {{ getTableLabelByKey(picSelectedTable) }}. Seluruh rekaman disajikan murni dari database MySQL (db_traceability_sja) tanpa data tiruan.</span>
@@ -355,91 +493,306 @@
               Status: 0 Rekaman Tercatat &bull; Nihil Parameter
             </span>
           </div>
+        </div>
 
-          <!-- Pagination Footer -->
+        <!-- ── 4. PAGINATION FOOTER ── -->
+        <div
+          v-if="picTableRows.length > 0"
+          :class="picTableLoading ? 'opacity-40 pointer-events-none' : 'opacity-100'"
+          class="px-4 py-2 bg-stone-50 border-t border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-stone-600 shrink-0 transition-opacity duration-300"
+        >
+          <div class="text-stone-600">
+            Menampilkan baris <strong class="text-stone-900 font-mono font-bold">{{ ((picPage - 1) * picLimit) + 1 }}</strong> - <strong class="text-stone-900 font-mono font-bold">{{ Math.min(picPage * picLimit, picTotalRows) }}</strong> dari total <strong class="text-stone-900 font-mono font-bold">{{ Number(picTotalRows).toLocaleString('id-ID') }}</strong> data
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1.5 border-l border-stone-200 pl-3">
+              <span class="text-stone-500 text-[11px]">Baris per hal:</span>
+              <select
+                v-model.number="picLimit"
+                @change="loadPicTable(picSelectedTable, 1)"
+                class="border border-stone-200 rounded-lg px-2 py-0.5 text-xs bg-white text-stone-800 font-bold focus:outline-none focus:border-coffee-700 shadow-2xs"
+              >
+                <option :value="10">10</option>
+                <option :value="25">25</option>
+                <option :value="50">50</option>
+                <option :value="100">100</option>
+              </select>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                :disabled="picPage <= 1"
+                @click="goToPicPage(1)"
+                class="px-2.5 py-1 border border-stone-200 rounded-lg bg-white hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
+                title="Ke Halaman Pertama (Hal 1)"
+              >
+                ⏮ Awal
+              </button>
+              <button
+                :disabled="picPage <= 1"
+                @click="goToPicPage(picPage - 1)"
+                class="px-2.5 py-1 border border-stone-200 rounded-lg bg-white hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
+                title="Halaman Sebelumnya"
+              >
+                ◀ Sebelumnya
+              </button>
+
+              <div class="flex items-center gap-1 bg-stone-100 border border-stone-200/90 rounded-lg px-2 py-0.5 shadow-2xs">
+                <span class="text-stone-500 text-[11px] font-medium">Hal</span>
+                <input
+                  type="number"
+                  min="1"
+                  :max="picTotalPages"
+                  v-model.number="pageJumpInput"
+                  @keydown.enter.prevent="jumpToPicPage"
+                  @keyup.enter.prevent="jumpToPicPage"
+                  class="w-11 text-center font-bold text-xs bg-white border border-stone-300 rounded px-1 py-0.5 text-stone-900 focus:outline-none focus:border-[#15803d] shadow-2xs"
+                  placeholder="1"
+                  title="Ketik nomor halaman lalu tekan Enter"
+                />
+                <span class="text-stone-600 text-[11px] font-bold">/ {{ picTotalPages }}</span>
+                <button
+                  type="button"
+                  @click="jumpToPicPage"
+                  class="px-1.5 py-0.5 bg-gradient-to-r from-[#14532d] to-[#16a34a] hover:from-[#0f3d20] hover:to-[#14532d] text-white rounded text-[10px] font-bold shadow-2xs cursor-pointer"
+                  title="Lompat ke halaman ini"
+                >
+                  Go
+                </button>
+              </div>
+
+              <button
+                :disabled="picPage >= picTotalPages"
+                @click="goToPicPage(picPage + 1)"
+                class="px-2.5 py-1 border border-stone-200 rounded-lg bg-white hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
+                title="Halaman Berikutnya"
+              >
+                Berikutnya ▶
+              </button>
+              <button
+                :disabled="picPage >= picTotalPages"
+                @click="goToPicPage(picTotalPages)"
+                class="px-2.5 py-1 border border-stone-200 rounded-lg bg-white hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
+                title="Lompat ke Halaman Terakhir"
+              >
+                Terakhir ⏭
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── 5. SPREADSHEET BOTTOM SHEET TAB BAR (PERMANEN TERKUNCI DI BAWAH DENGAN PHYSICAL SLIDING INDICATOR) ── -->
+        <div class="sheet-tabs-dock-permanent px-2 py-1.5 flex items-center justify-between gap-1 shadow-inner select-none shrink-0 relative">
+          
+          <!-- Left: Modal Daftar Sheet Button & Scroll Arrows -->
+          <div class="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              @click="openAllSheetsModal = true"
+              class="px-2.5 py-1.5 bg-white hover:bg-stone-50 text-stone-800 rounded-lg text-xs font-bold flex items-center gap-1.5 border border-stone-300 shadow-2xs transition-all cursor-pointer"
+              title="Buka direktori lengkap seluruh proses &amp; parameter"
+            >
+              <svg class="w-3.5 h-3.5 text-[#15803d]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line>
+              </svg>
+              <span class="hidden sm:inline font-bold">Daftar Sheet</span>
+              <span class="bg-stone-200 text-stone-800 font-mono text-[10px] px-1.5 rounded-full font-extrabold">{{ picFilteredTables.length }}</span>
+            </button>
+
+            <button
+              type="button"
+              @click="scrollSheetTabs('left')"
+              class="p-1 bg-white hover:bg-stone-50 text-stone-600 rounded-lg border border-stone-300 shadow-2xs cursor-pointer"
+              title="Geser tab ke kiri"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <button
+              type="button"
+              @click="scrollSheetTabs('right')"
+              class="p-1 bg-white hover:bg-stone-50 text-stone-600 rounded-lg border border-stone-300 shadow-2xs cursor-pointer"
+              title="Geser tab ke kanan"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <!-- Center: Horizontal Scrollable Sheet Tabs Track with Physical Sliding Indicator Capsule -->
           <div
-            v-if="picTableRows.length > 0"
-            :class="picTableLoading ? 'opacity-40 pointer-events-none' : 'opacity-100'"
-            class="mt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs bg-white border border-stone-200/90 rounded-xl p-3 shadow-2xs transition-opacity duration-300"
+            id="explorerTabTrack"
+            class="flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth flex-1 px-1 py-0.5 relative"
           >
-            <div class="text-stone-600">
-              Menampilkan <span class="font-bold text-stone-900">{{ picTableRows.length }}</span> dari total <span class="font-bold text-stone-900">{{ Number(picTotalRows).toLocaleString() }}</span> baris data
-            </div>
+            <!-- Physical Sliding Indicator Capsule Layer (Identik 4 Card Dashboard - Rich Vibrant Hijau SJA) -->
+            <div
+              id="tab-sliding-indicator"
+              class="absolute top-1 bottom-1 left-0 rounded-lg shadow-md pointer-events-none z-10"
+              style="background: linear-gradient(135deg, #14532d 0%, #15803d 50%, #16a34a 100%); box-shadow: 0 4px 14px -1px rgba(22, 163, 74, 0.55), 0 2px 6px rgba(20, 83, 45, 0.4); transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), width 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease; opacity: 1;"
+            ></div>
 
-            <div class="flex items-center gap-3">
-              <div class="flex items-center gap-1.5">
-                <span class="text-stone-500 text-[11px]">Baris per hal:</span>
-                <select
-                  v-model.number="picLimit"
-                  @change="loadPicTable(picSelectedTable, 1)"
-                  class="border border-stone-200 rounded-lg px-2 py-1 text-xs bg-white text-stone-800 focus:outline-none focus:border-coffee-700"
-                >
-                  <option :value="10">10</option>
-                  <option :value="25">25</option>
-                  <option :value="50">50</option>
-                  <option :value="100">100</option>
-                </select>
+            <button
+              v-for="tbl in picFilteredTablesSearched"
+              :key="tbl.key"
+              :data-tab-key="tbl.key"
+              type="button"
+              @click="changePicTable(tbl.key)"
+              :class="picSelectedTable === tbl.key ? 'active text-white font-extrabold' : 'text-stone-700 hover:text-stone-900 font-semibold'"
+              class="sheet-tab px-3 py-1.5 rounded-lg text-xs whitespace-nowrap flex items-center gap-2 cursor-pointer transition-colors duration-200 shrink-0 relative z-20"
+              :title="tbl.label + ' (' + tbl.tower + ' • ' + (tbl.count || 0) + ' rekaman)'"
+            >
+              <span class="w-1.5 h-1.5 rounded-full" :class="picSelectedTable === tbl.key ? 'bg-emerald-300 ring-2 ring-emerald-400/50' : 'bg-stone-400'"></span>
+              <span>{{ tbl.label }}</span>
+              <span class="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold" :class="picSelectedTable === tbl.key ? 'bg-white/20 text-white' : 'bg-stone-300/80 text-stone-700'">
+                {{ (tbl.count >= 1000) ? (tbl.count / 1000).toFixed(1) + 'k' : (tbl.count || 0) }}
+              </span>
+            </button>
+          </div>
+
+          <!-- Right: DB Status Indicator -->
+          <div class="hidden xl:flex items-center gap-2 shrink-0 px-2 text-[10.5px] font-semibold text-stone-600">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span class="font-mono">db_traceability_sja (MySQL)</span>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- ── 6. POPUP MODAL: DIREKTORI SELURUH PROSES & PARAMETER (≡) ── -->
+      <div
+        v-if="openAllSheetsModal"
+        class="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-2xs flex items-center justify-center p-4 slow-smooth-entrance"
+      >
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[85vh]">
+          
+          <!-- Modal Header -->
+          <div class="p-4 bg-stone-50 border-b border-stone-200 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-gradient-to-r from-[#14532d] to-[#16a34a] text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                ≡
               </div>
-
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button
-                  :disabled="picPage <= 1"
-                  @click="goToPicPage(1)"
-                  class="px-2.5 py-1 border border-stone-200 rounded-lg hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
-                  title="Ke Halaman Pertama (Hal 1)"
-                >
-                  ⏮ Awal
-                </button>
-                <button
-                  :disabled="picPage <= 1"
-                  @click="goToPicPage(picPage - 1)"
-                  class="px-2.5 py-1 border border-stone-200 rounded-lg hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
-                  title="Halaman Sebelumnya"
-                >
-                  ◀ Sebelumnya
-                </button>
-
-                <div class="flex items-center gap-1 bg-stone-50 border border-stone-200/90 rounded-lg px-2 py-0.5">
-                  <span class="text-stone-500 text-[11px] font-medium">Hal</span>
-                  <input
-                    type="number"
-                    min="1"
-                    :max="picTotalPages"
-                    v-model.number="pageJumpInput"
-                    @keydown.enter.prevent="jumpToPicPage"
-                    @keyup.enter.prevent="jumpToPicPage"
-                    class="w-12 text-center font-bold text-xs bg-white border border-stone-300 rounded px-1 py-0.5 text-stone-900 focus:outline-none focus:border-cyan-500 shadow-2xs"
-                    placeholder="1"
-                    title="Ketik nomor halaman lalu tekan Enter"
-                  />
-                  <span class="text-stone-600 text-[11px] font-bold">/ {{ picTotalPages }}</span>
-                  <button
-                    type="button"
-                    @click="jumpToPicPage"
-                    class="px-1.5 py-0.5 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700 text-white border border-cyan-600 shadow-xs rounded text-[10px] font-bold transition-all cursor-pointer shadow-2xs"
-                    title="Lompat ke halaman yang diketik"
-                  >
-                    Go
-                  </button>
-                </div>
-
-                <button
-                  :disabled="picPage >= picTotalPages"
-                  @click="goToPicPage(picPage + 1)"
-                  class="px-2.5 py-1 border border-stone-200 rounded-lg hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
-                  title="Halaman Berikutnya"
-                >
-                  Berikutnya ▶
-                </button>
-                <button
-                  :disabled="picPage >= picTotalPages"
-                  @click="goToPicPage(picTotalPages)"
-                  class="px-2.5 py-1 border border-stone-200 rounded-lg hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed font-semibold text-xs transition-colors cursor-pointer text-stone-700 shadow-2xs"
-                  title="Lompat ke Halaman Terakhir"
-                >
-                  Terakhir ⏭
-                </button>
+              <div>
+                <h4 class="font-extrabold text-stone-900 text-sm">Direktori Lengkap Sheet Proses</h4>
+                <div class="text-[11px] text-stone-500">Divisi {{ selectedPic === 'Semua' ? 'Semua Divisi' : selectedPic }} &bull; {{ picFilteredTablesSearched.length }} dari {{ picFilteredTables.length }} tabel terdaftar</div>
               </div>
             </div>
+            <button
+              type="button"
+              @click="openAllSheetsModal = false"
+              class="text-stone-400 hover:text-stone-700 text-sm font-bold p-1 cursor-pointer"
+              title="Tutup dialog"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- Modal Filter Search Bar -->
+          <div class="p-3 bg-stone-50/60 border-b border-stone-100 flex items-center justify-between gap-2">
+            <div class="relative flex-1">
+              <input
+                v-model="tableFilterQuery"
+                type="text"
+                placeholder="Saring nama proses..."
+                @keydown.enter.prevent="selectFirstSearchedProcess(); openAllSheetsModal = false;"
+                class="w-full bg-white border border-stone-200 text-stone-900 placeholder-stone-400 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-[#15803d] shadow-2xs"
+              />
+            </div>
+            <button
+              v-if="authRole === 'admin'"
+              type="button"
+              @click="clearAllTables()"
+              :disabled="isClearingAll"
+              class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/90 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Hapus seluruh data rekaman pada semua tabel (Khusus Super Admin)"
+            >
+              <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              <span>{{ isClearingAll ? 'Menghapus...' : 'Hapus Semua' }}</span>
+            </button>
+          </div>
+
+          <!-- Modal Process Listing Table -->
+          <div class="overflow-y-auto flex-1">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-stone-100/90 border-b border-stone-200 text-stone-600 font-bold uppercase text-[10px] tracking-wider z-10">
+                <tr>
+                  <th class="py-2 px-3 w-10 text-center">#</th>
+                  <th class="py-2 px-3">Nama Proses</th>
+                  <th class="py-2 px-3">Alur (Flow)</th>
+                  <th class="py-2 px-3">Tower</th>
+                  <th class="py-2 px-3">Rekaman</th>
+                  <th class="py-2 px-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100 bg-white">
+                <tr
+                  v-for="(tbl, idx) in picFilteredTablesSearched"
+                  :key="tbl.key"
+                  :class="picSelectedTable === tbl.key ? 'bg-emerald-50/80 font-semibold border-l-4 border-l-[#15803d]' : 'hover:bg-stone-50'"
+                  class="transition-colors cursor-pointer"
+                  @click="changePicTable(tbl.key); openAllSheetsModal = false;"
+                >
+                  <td class="py-2 px-3 text-center font-mono text-[11px] text-stone-400">{{ idx + 1 }}</td>
+                  <td class="py-2 px-3">
+                    <div class="flex items-center gap-2">
+                      <span class="w-2 h-2 rounded-full" :class="picSelectedTable === tbl.key ? 'bg-emerald-500 ring-2 ring-emerald-500/30' : 'bg-stone-300'"></span>
+                      <span class="font-bold text-stone-900">{{ tbl.label }}</span>
+                    </div>
+                  </td>
+                  <td class="py-2 px-3">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-stone-100 text-stone-700 border border-stone-200">{{ tbl.flow }}</span>
+                  </td>
+                  <td class="py-2 px-3">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-stone-50 border border-stone-200 text-stone-700">{{ tbl.tower }}</span>
+                  </td>
+                  <td class="py-2 px-3 font-mono font-semibold text-stone-800">
+                    {{ (typeof tbl.count === 'number' && !isNaN(tbl.count)) ? Number(tbl.count).toLocaleString('id-ID') : '...' }}
+                  </td>
+                  <td class="py-2 px-3 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1.5" @click.stop>
+                      <button
+                        type="button"
+                        @click="changePicTable(tbl.key); openAllSheetsModal = false;"
+                        class="px-2.5 py-1 bg-gradient-to-r from-[#14532d] to-[#16a34a] hover:from-[#0f3d20] hover:to-[#14532d] text-white rounded-lg text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
+                      >
+                        Buka
+                      </button>
+                      <button
+                        v-if="authRole === 'admin'"
+                        type="button"
+                        @click="clearTable(tbl.key)"
+                        :disabled="!tbl.count || tbl.count === 0"
+                        class="px-2 py-1 bg-stone-100 hover:bg-rose-50 text-stone-500 hover:text-rose-700 rounded-lg text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                        title="Hapus data tabel ini (Khusus Super Admin)"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="picFilteredTablesSearched.length === 0">
+                  <td colspan="6" class="py-8 text-center text-stone-400 text-xs">
+                    <div class="font-bold text-stone-600">Data tidak ditemukan</div>
+                    <div class="text-[11px] text-stone-400 mt-1">Tidak ada proses yang cocok dengan kata kunci pencarian.</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="p-3 bg-stone-50 border-t border-stone-200 flex items-center justify-between text-[11px] text-stone-500">
+            <span>Klik salah satu proses untuk membuka lembar kerja secara instan</span>
+            <button
+              type="button"
+              @click="openAllSheetsModal = false"
+              class="px-3 py-1 bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold rounded-lg cursor-pointer transition-colors"
+            >
+              Tutup
+            </button>
+          </div>
+
         </div>
       </div>

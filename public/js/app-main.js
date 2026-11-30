@@ -14,6 +14,7 @@ createApp({
 
     // ── High-Performance Interactive Tactile Tools ──
     const copiedToast = ref('');
+    const scannerModule = window.useDataScanner ? window.useDataScanner({ copiedToast }) : {};
     function copyToClipboard(text, label) {
       if (!text) return;
       navigator.clipboard.writeText(String(text)).then(() => {
@@ -32,12 +33,451 @@ createApp({
     const loginLoading = ref(false);
     const loginError = ref('');
     const loginState = ref('idle'); // 'idle' | 'loading' | 'success'
+
+    // ── Audit Trail Log (NIST SSDF v1.1 / SJA-PRAS - Khusus Super Admin) ──
+    const isAuditLogModalOpen = ref(false);
+    const auditLogs = ref([]);
+    const auditLogsLoading = ref(false);
+    let auditLogPollTimer = null;
+
+    function formatLogTime(isoStr) {
+      if (!isoStr) return '-';
+      try {
+        const d = new Date(isoStr);
+        if (isNaN(d.getTime())) return String(isoStr);
+        return d.toLocaleString('id-ID', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        });
+      } catch {
+        return String(isoStr);
+      }
+    }
+
+    async function fetchAuditLogs(silent = false) {
+      if (!isAdmin.value) return;
+      if (!silent) auditLogsLoading.value = true;
+      try {
+        const res = await fetch('/api/audit-logs?limit=50', {
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.logs)) {
+          auditLogs.value = data.logs;
+        } else {
+          if (!silent) auditLogs.value = [];
+        }
+      } catch (err) {
+        console.error('[AuditLogs] Fetch error:', err);
+      } finally {
+        if (!silent) auditLogsLoading.value = false;
+      }
+    }
+
+    function openAuditLogModal() {
+      if (!isAdmin.value) return;
+      isAuditLogModalOpen.value = true;
+      fetchAuditLogs(false);
+      if (auditLogPollTimer) clearInterval(auditLogPollTimer);
+      auditLogPollTimer = setInterval(() => {
+        if (isAuditLogModalOpen.value && isAdmin.value) {
+          if (typeof document !== 'undefined' && document.hidden) return;
+          fetchAuditLogs(true);
+        } else {
+          clearInterval(auditLogPollTimer);
+          auditLogPollTimer = null;
+        }
+      }, 2500);
+    }
+
+    function closeAuditLogModal() {
+      isAuditLogModalOpen.value = false;
+      if (auditLogPollTimer) {
+        clearInterval(auditLogPollTimer);
+        auditLogPollTimer = null;
+      }
+    }
+
+    watch(isAuditLogModalOpen, (isOpen) => {
+      if (!isOpen && auditLogPollTimer) {
+        clearInterval(auditLogPollTimer);
+        auditLogPollTimer = null;
+      }
+    });
+
+    const isBackupModalOpen = ref(false);
+    const backupList = ref([]);
+    const backupHasRecent = ref(false);
+    const backupLoading = ref(false);
+    const backupCreating = ref(false);
+    const backupMessage = ref('');
+    const backupError = ref('');
+    const restoreTarget = ref(null);
+    const restoreConfirmText = ref('');
+    const restoreInProgress = ref(false);
+
+    const isUsersModalOpen = ref(false);
+    const usersTab = ref('list');
+    const usersList = ref([]);
+    const usersLoading = ref(false);
+    const userCreateLoading = ref(false);
+    const userFormShowPass = ref(false);
+    const userMsg = ref('');
+    const userErr = ref('');
+    const userForm = reactive({ username: '', full_name: '', role: 'produksi', department: '', password: '' });
+
+    async function fetchBackups() {
+      if (!isAdmin.value) return;
+      backupLoading.value = true;
+      backupError.value = '';
+      try {
+        const res = await fetch('/api/backup', {
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
+        const data = await res.json();
+        if (data.success) {
+          backupList.value = data.backups || [];
+          backupHasRecent.value = Boolean(data.hasRecentBackup);
+        } else {
+          backupError.value = data.error || 'Gagal memuat daftar backup.';
+        }
+      } catch (err) {
+        backupError.value = 'Gagal menghubungi server backup.';
+      } finally {
+        backupLoading.value = false;
+      }
+    }
+
+    function openBackupModal() {
+      if (!isAdmin.value) return;
+      backupMessage.value = '';
+      backupError.value = '';
+      isBackupModalOpen.value = true;
+      fetchBackups();
+    }
+
+    function closeBackupModal() {
+      isBackupModalOpen.value = false;
+    }
+
+    async function createManualBackup() {
+      if (!isAdmin.value || backupCreating.value) return;
+      backupCreating.value = true;
+      backupMessage.value = '';
+      backupError.value = '';
+      try {
+        const res = await fetch('/api/backup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+          body: JSON.stringify({ reason: 'Manual backup via Profile Menu' }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          backupMessage.value = data.message || 'Backup berhasil dibuat.';
+          await fetchBackups();
+        } else {
+          backupError.value = data.error || data.message || 'Gagal membuat backup.';
+        }
+      } catch (err) {
+        backupError.value = 'Gagal membuat backup database.';
+      } finally {
+        backupCreating.value = false;
+      }
+    }
+
+    async function downloadBackupFile(filename) {
+      if (!isAdmin.value || !filename) return;
+      try {
+        const res = await fetch(`/api/backup/download/${encodeURIComponent(filename)}`, {
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
+        if (!res.ok) throw new Error('Gagal mengunduh file backup.');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        backupError.value = err.message || 'Gagal mengunduh file backup.';
+      }
+    }
+
+    function requestRestoreFromList(filename) {
+      backupMessage.value = '';
+      backupError.value = '';
+      restoreConfirmText.value = '';
+      restoreTarget.value = { type: 'server', filename, label: filename };
+    }
+
+    function triggerRestoreUpload() {
+      const el = document.getElementById('restore-json-file-input');
+      if (el) { el.value = ''; el.click(); }
+    }
+
+    function onRestoreFileSelected(e) {
+      const f = e?.target?.files?.[0];
+      if (!f) return;
+      backupMessage.value = '';
+      backupError.value = '';
+      restoreConfirmText.value = '';
+      restoreTarget.value = { type: 'upload', file: f, label: `${f.name} (${(f.size / (1024 * 1024)).toFixed(2)} MB)` };
+    }
+
+    function cancelRestore() {
+      restoreTarget.value = null;
+      restoreConfirmText.value = '';
+    }
+
+    async function executeRestore() {
+      if (!isAdmin.value || !restoreTarget.value || restoreInProgress.value) return;
+      restoreInProgress.value = true;
+      backupMessage.value = '';
+      backupError.value = '';
+      try {
+        let res;
+        const headers = { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) };
+        if (restoreTarget.value.type === 'server') {
+          res = await fetch('/api/backup/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify({ filename: restoreTarget.value.filename, confirmText: restoreConfirmText.value }),
+          });
+        } else {
+          const fd = new FormData();
+          fd.append('file', restoreTarget.value.file);
+          fd.append('confirmText', restoreConfirmText.value);
+          res = await fetch('/api/backup/restore-upload', { method: 'POST', headers, body: fd });
+        }
+        const data = await res.json();
+        if (data.success) {
+          backupMessage.value = data.message || 'Database berhasil direstore.';
+          restoreTarget.value = null;
+          restoreConfirmText.value = '';
+          await fetchBackups();
+        } else {
+          backupError.value = data.error || 'Gagal melakukan restore database.';
+        }
+      } catch (err) {
+        backupError.value = 'Gagal menghubungi server restore.';
+      } finally {
+        restoreInProgress.value = false;
+      }
+    }
+
+    async function fetchUsers() {
+      if (!isAdmin.value) return;
+      usersLoading.value = true;
+      try {
+        const res = await fetch('/api/auth/users', { headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) } });
+        const data = await res.json();
+        if (data.success) usersList.value = data.users || [];
+        else userErr.value = data.message || 'Gagal memuat daftar akun.';
+      } catch {
+        userErr.value = 'Gagal menghubungi server pengguna.';
+      } finally {
+        usersLoading.value = false;
+      }
+    }
+
+    function openUsersModal() {
+      if (!isAdmin.value) return;
+      userMsg.value = '';
+      userErr.value = '';
+      usersTab.value = 'list';
+      isUsersModalOpen.value = true;
+      fetchUsers();
+    }
+
+    function closeUsersModal() {
+      isUsersModalOpen.value = false;
+    }
+
+    function generateReadablePassphrase() {
+      const words = ['Kopi', 'Santos', 'Jaya', 'Arabica', 'Robusta', 'Tower', 'Roast', 'Plant'];
+      const w1 = words[Math.floor(Math.random() * words.length)];
+      const w2 = words[Math.floor(Math.random() * words.length)];
+      const num = Math.floor(1000 + Math.random() * 9000);
+      userForm.password = `${w1}-${w2}-${num}!Sja`;
+      userFormShowPass.value = true;
+    }
+
+    async function submitCreateUser() {
+      if (!isAdmin.value || userCreateLoading.value) return;
+      userCreateLoading.value = true;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch('/api/auth/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+          body: JSON.stringify(userForm),
+        });
+        const data = await res.json();
+        if (data.success) {
+          userMsg.value = data.message || 'Akun berhasil dibuat.';
+          userForm.username = ''; userForm.full_name = ''; userForm.department = ''; userForm.password = '';
+          usersTab.value = 'list';
+          await fetchUsers();
+        } else {
+          userErr.value = data.message || 'Gagal membuat akun.';
+        }
+      } catch {
+        userErr.value = 'Gagal menyimpan akun ke server.';
+      } finally {
+        userCreateLoading.value = false;
+      }
+    }
+
+    async function toggleUserActive(u) {
+      if (!isAdmin.value || !u?.id) return;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch(`/api/auth/users/${u.id}/toggle`, {
+          method: 'PATCH',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+        });
+        const data = await res.json();
+        if (data.success) {
+          userMsg.value = data.message;
+          await fetchUsers();
+        } else {
+          userErr.value = data.message || 'Gagal mengubah status akun.';
+        }
+      } catch {
+        userErr.value = 'Gagal menghubungi server.';
+      }
+    }
     const showPassword = ref(false);
     const showModalPassword = ref(false);
     const usernameInputRef = ref(null);
     const modalUsernameRef = ref(null);
     const rememberMe = ref(false);
     const showDemoTraceModal = ref(false);
+    const loginPortalReady = ref(false);
+    const loginTypedSubheading = ref('');
+    const loginTypeDone = ref(false);
+    const LOGIN_SUBHEADING_TEXT = 'Masuk untuk mengelola & memverifikasi batch produksi Anda.';
+    let loginTypeStartTimer = null;
+    let loginTypeStepTimer = null;
+    let loginTypeDoneTimer = null;
+    let loginEntranceRaf1 = null;
+    let loginEntranceRaf2 = null;
+
+    function stopLoginTypewriter() {
+      clearTimeout(loginTypeStartTimer);
+      clearTimeout(loginTypeStepTimer);
+      clearTimeout(loginTypeDoneTimer);
+      cancelAnimationFrame(loginEntranceRaf1);
+      cancelAnimationFrame(loginEntranceRaf2);
+    }
+
+    function startLoginTypewriter() {
+      stopLoginTypewriter();
+      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        loginTypedSubheading.value = LOGIN_SUBHEADING_TEXT;
+        loginTypeDone.value = true;
+        return;
+      }
+      loginTypedSubheading.value = '';
+      loginTypeDone.value = false;
+      let idx = 0;
+      const step = () => {
+        if (idx <= LOGIN_SUBHEADING_TEXT.length) {
+          loginTypedSubheading.value = LOGIN_SUBHEADING_TEXT.slice(0, idx);
+          idx++;
+          loginTypeStepTimer = setTimeout(step, 26);
+        } else {
+          loginTypeDoneTimer = setTimeout(() => { loginTypeDone.value = true; }, 1100);
+        }
+      };
+      loginTypeStartTimer = setTimeout(step, 540);
+    }
+
+    function attachLoginParallax() {
+      nextTick(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        if (!window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const hero = document.getElementById('loginHero');
+        const photoStage = document.getElementById('heroPhotoStage');
+        if (!hero || !photoStage || hero._parallaxBound) return;
+        hero._parallaxBound = true;
+        let tx = 0, ty = 0, cx = 0, cy = 0, raf = null;
+        const step = () => {
+          cx += (tx - cx) * 0.12;
+          cy += (ty - cy) * 0.12;
+          photoStage.style.setProperty('--px', `${cx.toFixed(2)}px`);
+          photoStage.style.setProperty('--py', `${cy.toFixed(2)}px`);
+          if (Math.abs(tx - cx) > 0.05 || Math.abs(ty - cy) > 0.05) {
+            raf = requestAnimationFrame(step);
+          } else {
+            raf = null;
+          }
+        };
+        hero.addEventListener('mousemove', (e) => {
+          if (!loginPortalReady.value) return;
+          const r = hero.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          tx = -(((e.clientX - r.left) / r.width) - 0.5) * 10;
+          ty = -(((e.clientY - r.top) / r.height) - 0.5) * 8;
+          if (!raf) raf = requestAnimationFrame(step);
+        }, { passive: true });
+        hero.addEventListener('mouseleave', () => {
+          tx = 0;
+          ty = 0;
+          if (!raf) raf = requestAnimationFrame(step);
+        });
+      });
+    }
+
+    function startLoginPortalEntrance() {
+      stopLoginTypewriter();
+      loginPortalReady.value = false;
+      nextTick(() => {
+        attachLoginParallax();
+        loginEntranceRaf1 = requestAnimationFrame(() => {
+          loginEntranceRaf2 = requestAnimationFrame(() => {
+            loginPortalReady.value = true;
+            startLoginTypewriter();
+          });
+        });
+      });
+    }
+
+    function triggerLoginConfetti() {
+      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const layer = document.getElementById('loginConfettiLayer');
+      if (!layer) return;
+      layer.innerHTML = '';
+      const colors = ['#facc15', '#22c55e', '#3b82f6', '#f472b6', '#f97316'];
+      for (let i = 0; i < 30; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'login-confetti-dot';
+        dot.style.backgroundColor = colors[i % colors.length];
+        layer.appendChild(dot);
+        const dx = (Math.random() - 0.5) * 260;
+        const dy = -(60 + Math.random() * 220);
+        const rot = Math.random() * 360;
+        if (typeof dot.animate === 'function') {
+          const anim = dot.animate([
+            { transform: `translate3d(-50%, -50%, 0) scale(1) rotate(${rot}deg)`, opacity: 1 },
+            { transform: `translate3d(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px), 0) scale(0) rotate(${(rot + 320).toFixed(0)}deg)`, opacity: 0 }
+          ], { duration: 920, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' });
+          anim.onfinish = () => dot.remove();
+        } else {
+          setTimeout(() => dot.remove(), 920);
+        }
+      }
+    }
 
     function toggleDemoTraceModal() {
       showDemoTraceModal.value = !showDemoTraceModal.value;
@@ -94,11 +534,13 @@ createApp({
             }
           } catch {}
           loginState.value = 'success';
-          // Tampilkan animasi tombol sukses sejenak sebelum beralih ke dashboard
-          await new Promise((r) => setTimeout(r, 650));
+          triggerLoginConfetti();
+          // Tampilkan selebrasi confetti & status Logged In! sebelum beralih ke dashboard
+          await new Promise((r) => setTimeout(r, 850));
           if (typeof res.commit === 'function') res.commit();
           loginModalOpen.value = false;
           loginState.value = 'idle';
+          refreshAllCounts();
         }
       } catch (err) {
         loginError.value = err.message || 'Terjadi kesalahan sistem.';
@@ -126,6 +568,7 @@ createApp({
           loginError.value = res.error || 'Gagal masuk sebagai tamu.';
         } else {
           loginModalOpen.value = false;
+          refreshAllCounts();
         }
       } catch (err) {
         loginError.value = err.message || 'Terjadi kesalahan sistem.';
@@ -134,7 +577,7 @@ createApp({
       }
     }
 
-    const sidebarOpen = ref(true);
+    const sidebarOpen = ref(false);
     const isScrolledPastHeader = ref(typeof window !== 'undefined' ? (window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0) >= 56 : false);
     function handleScrollHeader() {
       const mainEl = document.querySelector('main');
@@ -174,22 +617,8 @@ createApp({
         const tabKey = (activeTab.value === 'report') ? 'pipeline' : activeTab.value;
         const targetGroup = nav.querySelector(`[data-tab="${tabKey}"]`);
         if (!targetGroup) return;
-        const targetBtn = targetGroup.querySelector('.sidebar-item');
-        if (!targetBtn) return;
 
-        const navRect = nav.getBoundingClientRect();
-        const btnRect = targetBtn.getBoundingClientRect();
-        if (btnRect.width === 0 || btnRect.height === 0) return;
-
-        const offsetX = Math.round(btnRect.left - navRect.left + nav.scrollLeft);
-        const offsetY = Math.round(btnRect.top - navRect.top + nav.scrollTop);
-
-        pill.style.width = `${Math.round(btnRect.width)}px`;
-        pill.style.height = `${Math.round(btnRect.height)}px`;
-        pill.style.left = '0';
-        pill.style.right = 'auto';
-        pill.style.marginLeft = '0';
-        pill.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+        pill.style.transform = `translate3d(0, ${targetGroup.offsetTop}px, 0)`;
         pill.style.opacity = '1';
       });
     }
@@ -198,9 +627,14 @@ createApp({
     const traceResult = ref(null);
     const dbConnected = ref(true);
 
-    // ── Industrial Operations Clock & Shift Indicator ──
+    // ── Industrial Operations Clock & Rolling Odometer State ──
     const currentTimeStr = ref('');
     const currentDateStr = ref('');
+    const clockSlots = ref(Array.from({ length: 8 }, () => ({ cur: '0', next: '0', rolling: false })));
+    let lastClockDigits = '';
+    const slotRollTimers = [];
+    const slotRaf1 = [];
+    const slotRaf2 = [];
     const currentShift = computed(() => {
       const now = new Date();
       const h = now.getHours();
@@ -225,14 +659,52 @@ createApp({
       }
     });
 
-    function updateClock() {
+    function updateClock(immediate = false) {
       const now = new Date();
       const pad = (n) => String(n).padStart(2, '0');
-      currentTimeStr.value = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} WIB`;
+      currentTimeStr.value = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 
       const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
       currentDateStr.value = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+
+      const digits = `${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      if (digits === lastClockDigits) return;
+
+      for (let idx = 0; idx < 8; idx++) {
+        const nextVal = digits[idx] || '0';
+        const curVal = lastClockDigits[idx];
+        const slot = clockSlots.value[idx];
+        if (!slot) continue;
+
+        if (immediate || !curVal || curVal === nextVal) {
+          clearTimeout(slotRollTimers[idx]);
+          cancelAnimationFrame(slotRaf1[idx]);
+          cancelAnimationFrame(slotRaf2[idx]);
+          slot.rolling = false;
+          slot.cur = nextVal;
+          slot.next = nextVal;
+          continue;
+        }
+
+        clearTimeout(slotRollTimers[idx]);
+        cancelAnimationFrame(slotRaf1[idx]);
+        cancelAnimationFrame(slotRaf2[idx]);
+        slot.rolling = false;
+        slot.cur = curVal;
+        slot.next = nextVal;
+
+        slotRaf1[idx] = requestAnimationFrame(() => {
+          slotRaf2[idx] = requestAnimationFrame(() => {
+            slot.rolling = true;
+            slotRollTimers[idx] = setTimeout(() => {
+              slot.cur = nextVal;
+              slot.rolling = false;
+            }, 370);
+          });
+        });
+      }
+      lastClockDigits = digits;
     }
 
     // ── Clean Data Ingestion State & Stepper Workflow ──
@@ -522,59 +994,73 @@ createApp({
       ingestionSubmitting.value = true;
       try {
         if (ingestionTab.value === 'file') {
-          await executeAutoImport();
-          lastIngestionSuccess.newCount = previewSummary.newCount;
-          lastIngestionSuccess.dupCount = previewSummary.dupCount;
+          const importRes = await executeAutoImport();
+          lastIngestionSuccess.newCount = importRes?.imported !== undefined ? importRes.imported : previewSummary.newCount;
+          lastIngestionSuccess.dupCount = importRes?.duplicates !== undefined ? importRes.duplicates : previewSummary.dupCount;
           lastIngestionSuccess.target = previewTargetInfo.value;
           lastIngestionSuccess.results = [{
             table: inspectState.data?.table || previewTargetInfo.value,
             label: inspectState.data?.label || previewTargetInfo.value,
-            imported: previewSummary.newCount,
-            duplicates: previewSummary.dupCount,
+            imported: lastIngestionSuccess.newCount,
+            duplicates: lastIngestionSuccess.dupCount,
             success: true,
-            message: 'Impor file Excel berhasil'
+            message: importRes?.message || 'Impor file Excel berhasil'
           }];
           ingestionStep.value = 3;
         } else if (ingestionTab.value === 'sheet') {
-          if (liveSyncTarget.value.startsWith('all')) {
-            const towCode = liveSyncScope.value === '1' ? '1' : liveSyncScope.value === '2' ? '2' : liveSyncScope.value === 'non-tower' ? 'non-tower' : 'all';
-            const res = await fetch('/api/gsheet/sync-unified', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tower: towCode, division: 'all', force: true }),
-            });
-            const d = await res.json();
-            if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi');
-            lastIngestionSuccess.newCount = d.totalImported || 0;
-            lastIngestionSuccess.dupCount = d.totalDuplicates || 0;
-            lastIngestionSuccess.target = `${d.totalTables || 0} Tabel MySQL`;
-            lastIngestionSuccess.results = Array.isArray(d.results) ? d.results : [];
-          } else {
-            const res = await fetch(`/api/gsheet/sync/${liveSyncTarget.value}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ force: true }),
-            });
-            const d = await res.json();
-            if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi tabel');
-            lastIngestionSuccess.newCount = d.imported || 0;
-            lastIngestionSuccess.dupCount = d.duplicates || 0;
-            lastIngestionSuccess.target = liveSyncTarget.value;
-            lastIngestionSuccess.results = [{
-              table: liveSyncTarget.value,
-              label: d.label || liveSyncTarget.value,
-              imported: d.imported || 0,
-              duplicates: d.duplicates || 0,
-              success: d.success !== false,
-              message: d.message || 'Sinkronisasi berhasil'
-            }];
+          startSyncPolling();
+          try {
+            if (liveSyncTarget.value.startsWith('all')) {
+              const towCode = liveSyncScope.value === '1' ? '1' : liveSyncScope.value === '2' ? '2' : liveSyncScope.value === 'non-tower' ? 'non-tower' : 'all';
+              const res = await fetch('/api/gsheet/sync-unified', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+                body: JSON.stringify({ tower: towCode, division: 'all', force: true }),
+              });
+              const d = await res.json();
+              if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi');
+              if (d.cancelled) {
+                await refreshAllCounts();
+                copiedToast.value = `Tarik data dibatalkan (${d.totalTables || 0} tabel sempat diproses).`;
+                setTimeout(() => { if (copiedToast.value.includes('dibatalkan')) copiedToast.value = ''; }, 4000);
+                return;
+              }
+              lastIngestionSuccess.newCount = d.totalImported || 0;
+              lastIngestionSuccess.dupCount = d.totalDuplicates || 0;
+              lastIngestionSuccess.target = `${d.totalTables || 0} Tabel MySQL`;
+              lastIngestionSuccess.results = Array.isArray(d.results) ? d.results : [];
+            } else {
+              const res = await fetch(`/api/gsheet/sync/${liveSyncTarget.value}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+                body: JSON.stringify({ force: true }),
+              });
+              const d = await res.json();
+              if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi tabel');
+              lastIngestionSuccess.newCount = d.imported || 0;
+              lastIngestionSuccess.dupCount = d.duplicates || 0;
+              lastIngestionSuccess.target = liveSyncTarget.value;
+              lastIngestionSuccess.results = [{
+                table: liveSyncTarget.value,
+                label: d.label || liveSyncTarget.value,
+                imported: d.imported || 0,
+                duplicates: d.duplicates || 0,
+                success: d.success !== false,
+                message: d.message || 'Sinkronisasi berhasil'
+              }];
+            }
+          } finally {
+            stopSyncPolling();
+            if (scannerModule.loadScannerResults) {
+              scannerModule.loadScannerResults().catch(() => {});
+            }
           }
           await refreshAllCounts();
           ingestionStep.value = 3;
         } else if (ingestionTab.value === 'manual') {
           const res = await fetch(`/api/import/${manualTableKey.value}/row`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
             body: JSON.stringify(manualFormValues),
           });
           const d = await res.json();
@@ -684,9 +1170,20 @@ createApp({
     function triggerCounters() {
       const d = traceResult.value;
       const targetKg = Number(d?.packing?.total_output_kg) || 0;
-      const targetBox = d?.packing?.output_status === 'HOLD'
-        ? Math.round(Number(d?.packing?.hold_box || 0))
-        : (d?.packing?.ok_box ? Math.round(Number(d.packing.ok_box)) : 0);
+      let targetBox = 0;
+      if (d?.packing?.output_status === 'HOLD') {
+        targetBox = Math.round(Number(d?.packing?.hold_box || 0));
+      } else if (d?.packing?.output_status === 'BO') {
+        targetBox = Math.round(Number(d?.packing?.bo_box || 0));
+      } else if (d?.packing?.output_status === 'HOLD_BO') {
+        targetBox = Math.round(Number(d?.packing?.hold_box || 0) + Number(d?.packing?.bo_box || 0));
+      } else if (d?.packing?.ok_box && Number(d.packing.ok_box) > 0) {
+        targetBox = Math.round(Number(d.packing.ok_box));
+      } else if (d?.packing?.bo_box && Number(d.packing.bo_box) > 0) {
+        targetBox = Math.round(Number(d.packing.bo_box));
+      } else if (d?.packing?.hold_box && Number(d.packing.hold_box) > 0) {
+        targetBox = Math.round(Number(d.packing.hold_box));
+      }
       const rawYieldVal = d?.roasting?.yield_roasting_num ?? d?.mass_balance?.yield;
       const rawYieldStr = (rawYieldVal !== undefined && rawYieldVal !== null)
         ? String(rawYieldVal).replace(',', '.').replace('%', '').trim()
@@ -1124,6 +1621,7 @@ createApp({
       activeInspectModal.value = null;
       activeModalProcess.value = null;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      inspectCalcMode.value = 'none';
     }
 
     const shouldShowInspectAverages = computed(() => {
@@ -1146,32 +1644,48 @@ createApp({
       return computeTableAverages(rows, cols, pre);
     });
 
-    const inspectCalcMode = ref('avg'); // 'avg' | 'sum' | 'min' | 'max' | 'count' | 'count_num' | 'none'
+    const inspectCalcMode = ref('none'); // 'none' | 'avg' | 'sum' | 'min' | 'max' | 'count' | 'count_num'
+
+    function parseStrictInspectNumber(rawVal, colName) {
+      const disp = colName === 'Kategori'
+        ? ''
+        : formatParamCell(rawVal, colName);
+      if (disp === '' || disp === '-') return { isEmpty: true, num: null };
+      const normalized = disp.replace(',', '.').trim();
+      if (/^-?\d+(?:\.\d+)?$/.test(normalized)) {
+        const n = Number(normalized);
+        if (!isNaN(n) && isFinite(n)) return { isEmpty: false, num: n };
+      }
+      return { isEmpty: false, num: null };
+    }
 
     const inspectCalculations = computed(() => {
       const mode = inspectCalcMode.value;
       if (mode === 'none' || !activeInspectModal.value) return {};
       const rows = filteredInspectTableRows.value || [];
       const cols = activeInspectModal.value.columns || [];
-      if (rows.length === 0 || cols.length === 0) return {};
+      if (cols.length === 0) return {};
 
       const res = {};
-      const pre = activeInspectModal.value.averages;
       for (const col of cols) {
-        if (mode === 'count') {
-          let count = 0;
-          for (const r of rows) {
-            const v = r[col];
-            if (v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '-') count++;
-          }
-          res[col] = String(count);
-          continue;
-        }
-
+        let nonEmptyCount = 0;
         const nums = [];
         for (const r of rows) {
-          const n = parseNumericVal(r[col]);
-          if (n !== null) nums.push(n);
+          if (col === 'Kategori') {
+            nonEmptyCount++;
+            continue;
+          }
+          const parsed = parseStrictInspectNumber(r[col], col);
+          if (!parsed.isEmpty) {
+            nonEmptyCount++;
+            if (parsed.num !== null) nums.push(parsed.num);
+          }
+        }
+
+        if (mode === 'count') {
+          res[col] = String(nonEmptyCount);
+          res['_counta_' + col] = true;
+          continue;
         }
 
         if (mode === 'count_num') {
@@ -1179,12 +1693,12 @@ createApp({
           continue;
         }
 
-        if (nums.length === 0 || isExcludedAvgCol(col)) {
-          if (mode === 'avg' && pre && pre[col] !== undefined && pre[col] !== null && String(inspectSearchQuery.value || '').trim() === '') {
-            res[col] = String(pre[col]);
-          } else {
-            res[col] = '-';
-          }
+        // Persis seperti Google Sheets:
+        // Jika seluruh sel berisi di kolom ini adalah angka -> hitung Avg / Sum / Min / Max.
+        // Jika ada teks/tanggal/jam/campuran atau kolom kosong -> hitung jumlah sel berisi (COUNTA).
+        if (nonEmptyCount === 0 || nums.length < nonEmptyCount) {
+          res[col] = String(nonEmptyCount);
+          res['_counta_' + col] = true;
           continue;
         }
 
@@ -1194,15 +1708,11 @@ createApp({
             ? sum.toLocaleString('id-ID')
             : sum.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         } else if (mode === 'avg') {
-          if (pre && pre[col] !== undefined && pre[col] !== null && String(inspectSearchQuery.value || '').trim() === '') {
-            res[col] = String(pre[col]);
-          } else {
-            const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
-            const isPh = col.toLowerCase().includes('ph');
-            res[col] = avg % 1 === 0
-              ? String(avg)
-              : avg.toLocaleString('id-ID', { minimumFractionDigits: isPh ? 3 : 2, maximumFractionDigits: isPh ? 3 : 2 });
-          }
+          const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+          const isPh = col.toLowerCase().includes('ph');
+          res[col] = avg % 1 === 0
+            ? String(avg)
+            : avg.toLocaleString('id-ID', { minimumFractionDigits: isPh ? 3 : 2, maximumFractionDigits: isPh ? 3 : 2 });
         } else if (mode === 'min') {
           const min = Math.min(...nums);
           res[col] = min % 1 === 0
@@ -1730,7 +2240,10 @@ createApp({
         if (clone.timer) clone.timer.intervalId = null;
         await fetch('/api/trace/work-orders', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
           body: JSON.stringify(clone)
         });
       } catch (e) {
@@ -1996,7 +2509,7 @@ createApp({
         s.traceResult = null;
         traceResult.value = null;
         if (s.jenis === 'Backward' && s.noBatch && (s.status === 'running' || s.status === 'completed')) {
-          doTrace();
+          doTrace(false);
         }
       }
     }
@@ -2016,6 +2529,7 @@ createApp({
       activeTab.value = 'pipeline';
       if (resetToDirectory) {
         activeSessionId.value = null;
+        fetchWorkOrdersFromDB();
       }
     }
 
@@ -2028,6 +2542,7 @@ createApp({
 
     function backToWorkOrderList() {
       activeSessionId.value = null;
+      fetchWorkOrdersFromDB();
     }
 
     function openCreateSessionModal() {
@@ -2430,7 +2945,10 @@ createApp({
       }
       traceabilitySessions.splice(idx, 1);
       saveSessionsToStorage();
-      fetch(`/api/trace/work-orders/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }).catch(e => console.warn('[WorkOrder] Delete error:', e));
+      fetch(`/api/trace/work-orders/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+      }).catch(e => console.warn('[WorkOrder] Delete error:', e));
       if (activeSessionId.value === sessionId) {
         activeSessionId.value = null;
       }
@@ -2507,6 +3025,10 @@ createApp({
       if (s.status === 'completed' || s.timer?.status === 'completed') return false;
       if (s.status === 'running' || s.timer?.status === 'running') return true;
       if (activeSessionId.value === s.id && auditTimer.status === 'running') return true;
+      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+      if (auditTimer.status === 'running' && activeBatch && s.noBatch && extractBatchNum(activeBatch) === extractBatchNum(s.noBatch)) {
+        return true;
+      }
       return false;
     }
 
@@ -2542,7 +3064,9 @@ createApp({
         const sec = Math.max(0, Math.floor((Date.now() - sStart) / 1000));
         return formatStopwatch(sec);
       }
-      if (activeSessionId.value === s.id && auditTimer.status === 'running') {
+      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+      const isBatchMatch = Boolean(activeBatch && s.noBatch && extractBatchNum(activeBatch) === extractBatchNum(s.noBatch));
+      if ((activeSessionId.value === s.id || isBatchMatch) && auditTimer.status === 'running') {
         if (auditTimer.startTime) {
           const t0 = new Date(auditTimer.startTime).getTime();
           if (!isNaN(t0)) {
@@ -2629,6 +3153,7 @@ createApp({
       return null;
     }
 
+    let syncWorkOrderTick = 0;
     async function syncActiveAuditSession() {
       try {
         const batch = traceForm.noBatch || activeSession.value?.noBatch;
@@ -2637,6 +3162,10 @@ createApp({
         const data = await res.json();
         if (data.success && data.session) {
           applyServerSession(data.session);
+        }
+        syncWorkOrderTick++;
+        if (!activeSessionId.value && syncWorkOrderTick % 2 === 0) {
+          fetchWorkOrdersFromDB();
         }
       } catch (_) {}
     }
@@ -2654,22 +3183,20 @@ createApp({
         }
       }
 
-      // Sync verification from server session terlebih dahulu
-      if (s.verification) {
-        auditVerification.value = s.verification;
-        if (activeSession.value) {
-          activeSession.value.verification = s.verification;
-        }
-        if (traceResult.value?.packing && s.verification.helper_packing) {
-          traceResult.value.packing.helper_packing = s.verification.helper_packing;
-        }
-        if (traceResult.value?.pa?.cip && s.verification.konsentrasi_lye) {
-          ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
-            if (traceResult.value.pa.cip[k]) traceResult.value.pa.cip[k].konsentrasi_lye = s.verification.konsentrasi_lye;
-          });
-        }
-      } else if (s.status === 'idle') {
+      // 1. Jika sesi server berada dalam status 'idle', prioritaskan reset total ke draft/idle!
+      if (s.status === 'idle') {
         auditVerification.value = null;
+        const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(s.no_batch));
+        if (matchedWo) {
+          matchedWo.status = 'draft';
+          if (!matchedWo.timer) matchedWo.timer = {};
+          matchedWo.timer.status = 'idle';
+          matchedWo.timer.startTime = null;
+          matchedWo.timer.endTime = null;
+          matchedWo.timer.elapsedSeconds = 0;
+          matchedWo.manualTotalWaktu = '';
+          matchedWo.duration = '';
+        }
         if (activeSession.value) {
           activeSession.value.verification = null;
           activeSession.value.status = 'draft';
@@ -2687,7 +3214,24 @@ createApp({
         auditTimer.elapsedSeconds = 0;
         auditSession.manualTotalWaktu = '';
         traceResult.value = null;
+        saveSessionsToStorage();
         return;
+      }
+
+      // 2. Sync verification from server session jika ada
+      if (s.verification) {
+        auditVerification.value = s.verification;
+        if (activeSession.value) {
+          activeSession.value.verification = s.verification;
+        }
+        if (traceResult.value?.packing && s.verification.helper_packing) {
+          traceResult.value.packing.helper_packing = s.verification.helper_packing;
+        }
+        if (traceResult.value?.pa?.cip && s.verification.konsentrasi_lye) {
+          ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
+            if (traceResult.value.pa.cip[k]) traceResult.value.pa.cip[k].konsentrasi_lye = s.verification.konsentrasi_lye;
+          });
+        }
       }
 
       // Auto-stop mutlak: hanya jika KEDUA PIC telah mengonfirmasi atau status server resmi 'completed'
@@ -2698,10 +3242,20 @@ createApp({
 
       if (isVerifDone || s.status === 'completed') {
         auditTimer.status = 'completed';
-        auditTimer.elapsedSeconds = s.duration_seconds || s.elapsed_seconds || auditTimer.elapsedSeconds || 1;
+        auditTimer.elapsedSeconds = s.duration_seconds || s.elapsed_seconds || auditTimer.elapsedSeconds || 0;
         if (s.end_time) auditTimer.endTime = new Date(s.end_time);
         auditSession.manualWaktuEnd = formatTimeHHMM(auditTimer.endTime || new Date());
         auditSession.manualTotalWaktu = formatElapsedDuration(auditTimer.elapsedSeconds);
+
+        const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(s.no_batch));
+        if (matchedWo) {
+          matchedWo.status = 'completed';
+          if (!matchedWo.timer) matchedWo.timer = {};
+          matchedWo.timer.status = 'completed';
+          matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+          matchedWo.duration = auditSession.manualTotalWaktu;
+          matchedWo.manualTotalWaktu = auditSession.manualTotalWaktu;
+        }
 
         if (activeSession.value) {
           activeSession.value.status = 'completed';
@@ -2710,8 +3264,8 @@ createApp({
           activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
           activeSession.value.duration = auditSession.manualTotalWaktu;
           activeSession.value.manualTotalWaktu = auditSession.manualTotalWaktu;
-          saveSessionsToStorage();
         }
+        saveSessionsToStorage();
         return;
       }
 
@@ -2751,12 +3305,22 @@ createApp({
         }
         auditSession.manualWaktuStart = formatTimeHHMM(auditTimer.startTime || new Date());
 
+        const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(s.no_batch));
+        if (matchedWo) {
+          matchedWo.status = 'running';
+          if (!matchedWo.timer) matchedWo.timer = {};
+          matchedWo.timer.status = 'running';
+          if (s.start_time) matchedWo.timer.startTime = s.start_time;
+          matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+        }
+
         if (activeSession.value) {
           activeSession.value.status = 'running';
           if (!activeSession.value.timer) activeSession.value.timer = {};
           activeSession.value.timer.status = 'running';
           activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
         }
+        saveSessionsToStorage();
 
         // Otomatis arahkan tab ke alur penelusuran jika batch belum dimuat
         const targetBatch = s.no_batch || 'A370/26';
@@ -2764,10 +3328,10 @@ createApp({
           traceForm.noBatch = targetBatch;
           traceForm.tahun = s.tahun || 2026;
           traceForm.tower = s.tower || '1';
-          if (activeTab.value !== 'pipeline' && !activeSessionId.value) {
+          if (activeTab.value !== 'pipeline' && activeTab.value !== 'dashboard' && !activeSessionId.value) {
             activeTab.value = 'pipeline';
           }
-          doTrace();
+          doTrace(false);
         }
       } else if (s.status === 'idle') {
         auditTimer.elapsedSeconds = 0;
@@ -2794,6 +3358,19 @@ createApp({
       auditTimer.endTime = null;
       auditTimer.elapsedSeconds = 0;
 
+      const targetBatch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+      const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(targetBatch));
+      if (matchedWo) {
+        matchedWo.status = 'running';
+        if (!matchedWo.timer) matchedWo.timer = {};
+        matchedWo.timer.status = 'running';
+        matchedWo.timer.startTime = startTimeIso;
+        matchedWo.timer.endTime = null;
+        matchedWo.timer.elapsedSeconds = 0;
+        matchedWo.manualTotalWaktu = '';
+        matchedWo.duration = '';
+      }
+
       if (activeSession.value) {
         activeSession.value.status = 'running';
         if (!activeSession.value.timer) activeSession.value.timer = {};
@@ -2803,8 +3380,8 @@ createApp({
         activeSession.value.timer.elapsedSeconds = 0;
         activeSession.value.manualTotalWaktu = '';
         activeSession.value.duration = '';
-        saveSessionsToStorage();
       }
+      saveSessionsToStorage();
 
       try {
         const res = await fetch('/api/trace/session/start', {
@@ -2842,16 +3419,28 @@ createApp({
       // Hentikan timer lokal segera secara responsif
       auditTimer.status = 'completed';
       auditTimer.endTime = new Date();
+      const targetBatch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+      const durationFormatted = formatElapsedDuration(auditTimer.elapsedSeconds);
+      const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(targetBatch));
+      if (matchedWo) {
+        matchedWo.status = 'completed';
+        if (!matchedWo.timer) matchedWo.timer = {};
+        matchedWo.timer.status = 'completed';
+        matchedWo.timer.endTime = new Date().toISOString();
+        matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+        matchedWo.duration = durationFormatted;
+        matchedWo.manualTotalWaktu = durationFormatted;
+      }
       if (activeSession.value) {
         activeSession.value.status = 'completed';
         if (!activeSession.value.timer) activeSession.value.timer = {};
         activeSession.value.timer.status = 'completed';
         activeSession.value.timer.endTime = new Date().toISOString();
         activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-        activeSession.value.duration = formatElapsedDuration(auditTimer.elapsedSeconds);
-        activeSession.value.manualTotalWaktu = activeSession.value.duration;
-        saveSessionsToStorage();
+        activeSession.value.duration = durationFormatted;
+        activeSession.value.manualTotalWaktu = durationFormatted;
       }
+      saveSessionsToStorage();
       try {
         const res = await fetch('/api/trace/session/stop', {
           method: 'POST',
@@ -2888,7 +3477,7 @@ createApp({
         const tahun = traceForm.tahun || activeSession.value?.tahun || 2026;
         const tower = traceForm.tower || activeSession.value?.tower || '1';
 
-        await fetch('/api/trace/session/reset', {
+        const res = await fetch('/api/trace/session/reset', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -2896,6 +3485,10 @@ createApp({
           },
           body: JSON.stringify({ no_batch: batch, tahun, tower })
         });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || errData.message || 'Gagal mereset sesi di server.');
+        }
         await resetAuditVerification();
 
         auditTimer.status = 'idle';
@@ -2905,6 +3498,23 @@ createApp({
         auditSession.manualTotalWaktu = '';
         auditSession.manualWaktuStart = '';
         auditSession.manualWaktuEnd = '';
+        auditVerification.value = null;
+
+        const cleanNum = extractBatchNum(batch);
+        traceabilitySessions.forEach(s => {
+          if (cleanNum && extractBatchNum(s.noBatch) === cleanNum) {
+            s.status = 'draft';
+            if (!s.timer) s.timer = {};
+            s.timer.status = 'idle';
+            s.timer.startTime = null;
+            s.timer.endTime = null;
+            s.timer.elapsedSeconds = 0;
+            s.manualTotalWaktu = '';
+            s.duration = '';
+            s.traceResult = null;
+            s.verification = null;
+          }
+        });
 
         if (activeSession.value) {
           activeSession.value.status = 'draft';
@@ -2926,7 +3536,7 @@ createApp({
         setTimeout(() => { copiedToast.value = ''; }, 3000);
       } catch (err) {
         console.error('resetTraceabilityAudit error:', err);
-        copiedToast.value = 'Gagal me-reset sesi audit.';
+        copiedToast.value = 'Gagal me-reset sesi audit: ' + (err.message || err);
         setTimeout(() => { copiedToast.value = ''; }, 3000);
       }
     }
@@ -2980,7 +3590,10 @@ createApp({
         });
         await fetch('/api/trace/verify/reset', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
           body: JSON.stringify({ no_batch: batch, tahun: yr, tower: tw })
         });
       } catch (_) {}
@@ -3114,7 +3727,10 @@ createApp({
 
         const res = await fetch('/api/trace/verify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
           body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -3181,7 +3797,10 @@ createApp({
 
         const res = await fetch('/api/trace/verify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
           body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -3266,7 +3885,10 @@ createApp({
 
         const res = await fetch('/api/trace/verify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
           body: JSON.stringify({
             no_batch: batch,
             tahun,
@@ -3297,7 +3919,10 @@ createApp({
 
         const res = await fetch('/api/trace/verify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
           body: JSON.stringify({
             no_batch: batch,
             tahun,
@@ -3330,7 +3955,10 @@ createApp({
       try {
         await fetch('/api/trace/verify/reset', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
           body: JSON.stringify({ no_batch: batch, tahun, tower })
         });
         auditVerification.value = null;
@@ -3487,11 +4115,17 @@ createApp({
       if (d.packing?.ok_box && Number(d.packing.ok_box) > 0) {
         const totalBox = Math.round(Number(d.packing.ok_box));
         const holdPart = d.packing?.hold_box > 0 ? ` (+ ${Math.round(Number(d.packing.hold_box))} Hold)` : '';
-        return `p.001 - ${String(totalBox).padStart(3, '0')}${holdPart}`;
+        const boPart = d.packing?.bo_box > 0 ? ` (+ ${Math.round(Number(d.packing.bo_box))} BO)` : '';
+        return `p.001 - ${String(totalBox).padStart(3, '0')}${holdPart}${boPart}`;
       }
       if (d.packing?.hold_box && Number(d.packing.hold_box) > 0) {
         const totalBox = Math.round(Number(d.packing.hold_box));
-        return `p.001 - ${String(totalBox).padStart(3, '0')} (Hold)`;
+        const boPart = d.packing?.bo_box > 0 ? ` (+ ${Math.round(Number(d.packing.bo_box))} BO)` : '';
+        return `p.001 - ${String(totalBox).padStart(3, '0')} (Hold)${boPart}`;
+      }
+      if (d.packing?.bo_box && Number(d.packing.bo_box) > 0) {
+        const totalBox = Math.round(Number(d.packing.bo_box));
+        return `p.001 - ${String(totalBox).padStart(3, '0')} (BO)`;
       }
       return '-';
     });
@@ -3508,16 +4142,45 @@ createApp({
       if (d?.packing?.output_status === 'HOLD') {
         return d?.packing?.hold_box ? Math.round(Number(d.packing.hold_box)) : 0;
       }
-      return d?.packing?.ok_box ? Math.round(Number(d.packing.ok_box)) : 0;
+      if (d?.packing?.output_status === 'BO') {
+        return d?.packing?.bo_box ? Math.round(Number(d.packing.bo_box)) : 0;
+      }
+      if (d?.packing?.output_status === 'HOLD_BO') {
+        return Math.round(Number(d?.packing?.hold_box || 0) + Number(d?.packing?.bo_box || 0));
+      }
+      if (d?.packing?.ok_box && Number(d.packing.ok_box) > 0) {
+        return Math.round(Number(d.packing.ok_box));
+      }
+      if (d?.packing?.bo_box && Number(d.packing.bo_box) > 0) {
+        return Math.round(Number(d.packing.bo_box));
+      }
+      if (d?.packing?.hold_box && Number(d.packing.hold_box) > 0) {
+        return Math.round(Number(d.packing.hold_box));
+      }
+      return 0;
     });
 
     const headerIsHoldOutput = computed(() => {
       return traceResult.value?.packing?.output_status === 'HOLD';
     });
 
+    const headerIsBoOutput = computed(() => {
+      return traceResult.value?.packing?.output_status === 'BO';
+    });
+
+    const headerIsPartialBo = computed(() => {
+      const st = traceResult.value?.packing?.output_status;
+      return st === 'OK_PARTIAL_BO' || st === 'OK_PARTIAL_HOLD_BO';
+    });
+
     const headerHoldBox = computed(() => {
       const d = traceResult.value;
       return d?.packing?.hold_box ? Math.round(Number(d.packing.hold_box)) : 0;
+    });
+
+    const headerBoBox = computed(() => {
+      const d = traceResult.value;
+      return d?.packing?.bo_box ? Math.round(Number(d.packing.bo_box)) : 0;
     });
 
     const headerIsTrialBatch = computed(() => {
@@ -3581,16 +4244,18 @@ createApp({
     const selectedPic = ref(savedPic && picList.includes(savedPic) ? savedPic : 'Produksi');
     const selectedTower = ref(savedTower && towerOptions.includes(savedTower) ? savedTower : 'Tower 1');
     const savedDataExplorerOpen = (() => {
+      if (!sidebarOpen.value) return false;
       try {
         const v = localStorage.getItem('traceability_data_explorer_menu_open');
-        return v !== null ? v === 'true' : true;
-      } catch { return true; }
+        return v !== null ? v === 'true' : false;
+      } catch { return false; }
     })();
     const savedBatchOpen = (() => {
+      if (!sidebarOpen.value) return false;
       try {
         const v = localStorage.getItem('traceability_batch_menu_open');
-        return v !== null ? v === 'true' : true;
-      } catch { return true; }
+        return v !== null ? v === 'true' : false;
+      } catch { return false; }
     })();
     const dataExplorerMenuOpen = ref(savedDataExplorerOpen);
     const batchTraceMenuOpen = ref(savedBatchOpen);
@@ -3695,6 +4360,15 @@ createApp({
       if (newTab === 'pipeline' && oldTab !== 'pipeline') {
         triggerChipAnimation();
       }
+      if (newTab === 'dashboard') {
+        nextTick(() => {
+          if (scannerModule.triggerDashboardEntranceAnimations) {
+            scannerModule.triggerDashboardEntranceAnimations();
+          } else if (scannerModule.initBentoAnimations) {
+            scannerModule.initBentoAnimations();
+          }
+        });
+      }
     });
 
     function updateFlowStagePill() {
@@ -3741,56 +4415,73 @@ createApp({
       updateFlowStagePill();
     }
 
+    watch(sidebarOpen, (open) => {
+      if (!open) {
+        batchTraceMenuOpen.value = false;
+        dataExplorerMenuOpen.value = false;
+      }
+    });
+
+    function closeMobileSidebarIfNarrow() {
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        sidebarOpen.value = false;
+      }
+    }
+
+    watch(activeTab, (newTab) => {
+      if (newTab === 'dashboard' || newTab === 'sync') {
+        closeMobileSidebarIfNarrow();
+      }
+    });
+
     watch([activeTab, sidebarOpen, selectedPic, dataExplorerMenuOpen, batchTraceMenuOpen, selectedClusterKey, activeSessionId, authIsLoggedIn], () => {
       updateAllPills();
-      setTimeout(updateAllPills, 60);
-      setTimeout(updateAllPills, 160);
-      setTimeout(updateAllPills, 320);
-      setTimeout(updateAllPills, 550);
+      setTimeout(updateAllPills, 270);
     });
 
     function toggleBatchTraceMenu() {
       if (activeTab.value !== 'pipeline' && activeTab.value !== 'report') {
         activeTab.value = 'pipeline';
-        batchTraceMenuOpen.value = true;
+        batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
       } else {
-        batchTraceMenuOpen.value = !batchTraceMenuOpen.value;
+        batchTraceMenuOpen.value = sidebarOpen.value ? !batchTraceMenuOpen.value : false;
       }
       nextTick(() => {
         updateAllPills();
         if (activeTab.value === 'pipeline') triggerChipAnimation();
       });
-      setTimeout(updateAllPills, 60);
-      setTimeout(updateAllPills, 160);
+      setTimeout(updateAllPills, 265);
     }
 
     function selectBatchPipeline() {
       activeTab.value = 'pipeline';
-      batchTraceMenuOpen.value = true;
+      batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+      closeMobileSidebarIfNarrow();
       triggerChipAnimation();
       nextTick(updateAllPills);
-      setTimeout(updateAllPills, 60);
+      setTimeout(updateAllPills, 265);
     }
 
     function selectBatchReport() {
       activeTab.value = 'report';
-      batchTraceMenuOpen.value = true;
+      batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+      closeMobileSidebarIfNarrow();
       nextTick(updateAllPills);
-      setTimeout(updateAllPills, 60);
+      setTimeout(updateAllPills, 265);
     }
 
     function selectPicFromSidebar(pic) {
       activeTab.value = 'pic';
       changePic(pic);
       autoSelectFirstPicTable();
+      closeMobileSidebarIfNarrow();
       nextTick(() => {
         updateAllPills();
         if (activeTab.value === 'pipeline') {
           triggerChipAnimation();
         }
       });
-      setTimeout(updateAllPills, 60);
-      setTimeout(updateAllPills, 160);
+      setTimeout(updateAllPills, 265);
     }
 
     function toggleDataExplorerMenu() {
@@ -3807,8 +4498,7 @@ createApp({
           triggerChipAnimation();
         }
       });
-      setTimeout(updateAllPills, 60);
-      setTimeout(updateAllPills, 160);
+      setTimeout(updateAllPills, 265);
     }
 
     const tables = reactive([
@@ -3907,12 +4597,46 @@ createApp({
 
     const savedTable = (() => { try { return localStorage.getItem('traceability_selected_table'); } catch { return null; } })();
     const picSelectedTable = ref(savedTable || 'dryer_tower_1');
+    const serverSheetUrl = ref('');
+
+    function getTableSheetUrlClient(key) {
+      if (!key) return '';
+      const PROD_SHEETS = {
+        dryer_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1848218522',
+        packing_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1210746905',
+        dryer_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=930656929',
+        packing_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=1114309754',
+        extraction_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=109618920',
+        evaporation_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=459520813',
+        extraction_tower_2: 'https://docs.google.com/spreadsheets/d/1DILvtmlL4zIzOeMusV7AHAiIn5v2jckpuD4eLzdFFFM/edit#gid=109618920',
+        evaporation_tower_2: 'https://docs.google.com/spreadsheets/d/1DILvtmlL4zIzOeMusV7AHAiIn5v2jckpuD4eLzdFFFM/edit#gid=459520813',
+        roasting_probat: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=278977620',
+        roasting_scolari_1: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=1951169402',
+        roasting_scolari_2: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=1556010409',
+        upbm_data_kopi_mentah: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=650487394',
+        upbm_pengisian_silo: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=189255298',
+        gbb_penerimaan: 'https://docs.google.com/spreadsheets/d/12-KuVWk_kfvv9aM10y8BXrMuPJPiEcEAl8BSaKmHPxk/edit#gid=2004318855',
+        gbb_transaksi_keluar: 'https://docs.google.com/spreadsheets/d/12-KuVWk_kfvv9aM10y8BXrMuPJPiEcEAl8BSaKmHPxk/edit#gid=864196862',
+      };
+      if (PROD_SHEETS[key]) return PROD_SHEETS[key];
+      const PA_GIDS = { pa_fwt_t1: '0', pa_fwt_t2: '547010875', pa_cip_t1: '1098252307', pa_cip_t2: '421463944', pa_emp_t1: '1510652778', pa_emp_t2: '566601296', pa_abe_t1: '1253124175', pa_abe_t2: '590380202' };
+      if (PA_GIDS[key]) return `https://docs.google.com/spreadsheets/d/1C8dxDDxdR2RxId5FS0y5Fs1h4XxHFqCyF7g1Q_GFJ38/edit#gid=${PA_GIDS[key]}`;
+      const QC_T1 = { qc_grinding_t1: '0', qc_aroma_t1: '1801617561', qc_hydro_t1: '621830610', qc_pure_aroma_t1: '1212584397', qc_tank_system_t1: '1868502817', qc_evaporasi_t1: '1251996528', qc_final_tank_t1: '5875203', qc_feed_tank_t1: '851078382', qc_dryer_t1: '1610382235', qc_mesh_t1: '1894983510', qc_rework_t1: '538138846' };
+      if (QC_T1[key]) return `https://docs.google.com/spreadsheets/d/1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo/edit#gid=${QC_T1[key]}`;
+      const QC_T2 = { qc_grinding_t2: '0', qc_aroma_t2: '1383857513', qc_hydro_t2: '621830610', qc_pure_aroma_t2: '1212584397', qc_tank_system_t2: '1868502817', qc_evaporasi_t2: '1251996528', qc_final_tank_t2: '5875203', qc_feed_tank_t2: '851078382', qc_dryer_t2: '1610382235', qc_mesh_t2: '1894983510', qc_rework_t2: '538138846' };
+      if (QC_T2[key]) return `https://docs.google.com/spreadsheets/d/18skCecZKGdFj8uSE7hu7F-X8XQ2PD1Ys5EIvdh8iez8/edit#gid=${QC_T2[key]}`;
+      return '';
+    }
+
+    const picTableSheetUrl = computed(() => {
+      return serverSheetUrl.value || getTableSheetUrlClient(picSelectedTable.value) || '';
+    });
     const picTableColumns = ref([]);
     const picTableRows = ref([]);
     const picTableLoading = ref(false);
     const picTableError = ref('');
     const picSearchQuery = ref('');
-    const picFilterYear = ref('2026');
+    const picFilterYear = ref('');
     const picFilterMonth = ref('');
     const picFilterDate = ref('');
     const picFilterStartDate = ref('');
@@ -4167,7 +4891,7 @@ createApp({
       picFilterEndDate.value = '';
       dateRangeDropdownOpen.value = false;
       picFilterBean.value = '';
-      picFilterYear.value = '2026';
+      picFilterYear.value = '';
       picFilterMonth.value = '';
       searchPicTable();
     }
@@ -4186,7 +4910,9 @@ createApp({
       if (isNaN(pageNum) || pageNum < 1) pageNum = 1;
       if (pageNum > picTotalPages.value) pageNum = picTotalPages.value || 1;
       pageJumpInput.value = pageNum;
+      picTableSwitching.value = true;
       loadPicTable(picSelectedTable.value, pageNum);
+      setTimeout(() => { picTableSwitching.value = false; }, 160);
     }
 
     function jumpToPicPage() {
@@ -4202,7 +4928,7 @@ createApp({
     });
 
     const totalDatabaseRecords = computed(() => {
-      const sum = tables.reduce((acc, t) => acc + (typeof t.count === 'number' ? t.count : 0), 0);
+      const sum = tables.reduce((acc, t) => acc + (typeof t.count === 'number' && !isNaN(t.count) ? t.count : 0), 0);
       return sum > 0 ? sum.toLocaleString('id-ID') : '...';
     });
 
@@ -4237,6 +4963,9 @@ createApp({
         picTableRows.value = data.rows || [];
         picTotalRows.value = data.totalRows || 0;
         picTotalPages.value = data.totalPages || 1;
+        if (data.sheetUrl) {
+          serverSheetUrl.value = data.sheetUrl;
+        }
         pageJumpInput.value = picPage.value;
       } catch (err) {
         picTableError.value = err.message;
@@ -4247,13 +4976,148 @@ createApp({
     }
 
     function searchPicTable() {
+      picTableSwitching.value = true;
       loadPicTable(picSelectedTable.value, 1);
+      setTimeout(() => { picTableSwitching.value = false; }, 160);
+    }
+
+    const picTableSwitching = ref(false);
+    const activeCellCoord = ref('A1');
+    const activeCellValue = ref('');
+    const activeRowIndex = ref(0);
+    const activeColKey = ref('No');
+    const openAllSheetsModal = ref(false);
+    const columnWidths = ref({});
+    const tableZoomLevel = ref(Number(typeof localStorage !== 'undefined' ? (localStorage.getItem('sja_table_zoom') || 100) : 100));
+
+    function setTableZoom(zoom) {
+      tableZoomLevel.value = Number(zoom) || 100;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('sja_table_zoom', String(tableZoomLevel.value));
+        }
+      } catch (e) {}
+    }
+
+    let resizingCol = null;
+    let resizeStartX = 0;
+    let resizeStartWidth = 0;
+
+    function startColumnResize(e, col) {
+      resizingCol = col;
+      resizeStartX = e.clientX;
+      const th = e.target.closest('th');
+      resizeStartWidth = th ? th.offsetWidth : 120;
+      document.body.classList.add('select-none');
+
+      function onMouseMove(moveEvent) {
+        if (!resizingCol) return;
+        const diff = moveEvent.clientX - resizeStartX;
+        const newWidth = Math.max(65, Math.min(600, resizeStartWidth + diff));
+        columnWidths.value = { ...columnWidths.value, [resizingCol]: newWidth };
+      }
+
+      function onMouseUp() {
+        resizingCol = null;
+        document.body.classList.remove('select-none');
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+      }
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    }
+
+    function resetColumnWidth(col) {
+      if (columnWidths.value[col]) {
+        const next = { ...columnWidths.value };
+        delete next[col];
+        columnWidths.value = next;
+      }
+    }
+
+    function getSpreadsheetColLetter(index) {
+      if (typeof index !== 'number' || index < 0) return 'A';
+      let letter = '';
+      let temp = index;
+      while (temp >= 0) {
+        letter = String.fromCharCode((temp % 26) + 65) + letter;
+        temp = Math.floor(temp / 26) - 1;
+      }
+      return letter || 'A';
+    }
+
+    function updateExplorerSheetSlider() {
+      if (typeof document === 'undefined') return;
+      const track = document.getElementById('explorerTabTrack');
+      const indicator = document.getElementById('tab-sliding-indicator');
+      if (!track || !indicator) return;
+
+      const activeBtn = track.querySelector(`.sheet-tab[data-tab-key="${picSelectedTable.value}"]`)
+                     || track.querySelector('.sheet-tab.active')
+                     || track.querySelector('.sheet-tab');
+      if (!activeBtn) {
+        indicator.style.opacity = '0';
+        return;
+      }
+
+      const left = activeBtn.offsetLeft;
+      const width = activeBtn.offsetWidth;
+      if (width === 0) return;
+
+      indicator.style.transform = `translateX(${left}px)`;
+      indicator.style.width = `${width}px`;
+      indicator.style.opacity = '1';
+
+      // Scroll horizontal track only, zero vertical page scroll side-effects
+      const btnLeft = activeBtn.offsetLeft;
+      const btnWidth = activeBtn.offsetWidth;
+      const trackScroll = track.scrollLeft;
+      const trackWidth = track.clientWidth;
+      if (btnLeft < trackScroll) {
+        track.scrollTo({ left: Math.max(0, btnLeft - 24), behavior: 'smooth' });
+      } else if (btnLeft + btnWidth > trackScroll + trackWidth) {
+        track.scrollTo({ left: btnLeft + btnWidth - trackWidth + 24, behavior: 'smooth' });
+      }
+    }
+
+    watch([picSelectedTable, picFilteredTablesSearched, selectedPic], () => {
+      nextTick(() => {
+        updateExplorerSheetSlider();
+        setTimeout(updateExplorerSheetSlider, 60);
+        setTimeout(updateExplorerSheetSlider, 180);
+        setTimeout(updateExplorerSheetSlider, 350);
+      });
+    });
+
+    function scrollSheetTabs(dir) {
+      const track = document.getElementById('explorerTabTrack');
+      if (!track) return;
+      const scrollAmount = dir === 'left' ? -220 : 220;
+      track.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+    }
+
+    function selectActiveCell(rowIdx, col, val) {
+      activeRowIndex.value = rowIdx;
+      activeColKey.value = col;
+      const colIdx = col === 'No' ? 0 : (picTableColumns.value.indexOf(col) + 1);
+      const colLetter = getSpreadsheetColLetter(colIdx >= 0 ? colIdx : 0);
+      const activeRowObj = picTableRows.value?.[rowIdx];
+      const rowNum = activeRowObj?.sheet_row ?? (((picPage.value - 1) * picLimit.value) + rowIdx + 1);
+      activeCellCoord.value = `${colLetter}${rowNum}`;
+      activeCellValue.value = `${col}: ${val ?? '-'}`;
     }
 
     function changePicTable(tblKey) {
       if (!tblKey) return;
       if (picSelectedTable.value === tblKey && picTableRows.value.length > 0) return;
+      picTableSwitching.value = true;
       picSelectedTable.value = tblKey;
+      activeRowIndex.value = 0;
+      activeColKey.value = 'No';
+      activeCellCoord.value = 'A1';
+      activeCellValue.value = '';
+      serverSheetUrl.value = '';
       picSearchQuery.value = '';
       searchDropdownOpen.value = false;
       picFilterDate.value = '';
@@ -4265,7 +5129,11 @@ createApp({
       pageJumpInput.value = 1;
       loadTableEquipments(tblKey);
       loadPicTable(tblKey, 1);
+      setTimeout(() => {
+        picTableSwitching.value = false;
+      }, 160);
       nextTick(() => {
+        updateExplorerSheetSlider();
         const el = document.getElementById('live-data-viewer');
         if (el) {
           const rect = el.getBoundingClientRect();
@@ -4311,13 +5179,32 @@ createApp({
     async function fetchCount(key) {
       try {
         const r = await fetch(`/api/import/${key}/count`);
+        if (!r.ok) return;
         const d = await r.json();
         const t = getTable(key);
-        if (t) t.count = d.count;
+        if (t && typeof d?.count === 'number' && !isNaN(d.count)) {
+          t.count = d.count;
+        }
       } catch {}
     }
 
     async function refreshAllCounts() {
+      try {
+        const res = await fetch('/api/import/all/counts');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success && data.counts) {
+            tables.forEach((t) => {
+              if (data.counts[t.key] !== undefined && typeof data.counts[t.key] === 'number') {
+                t.count = data.counts[t.key];
+              }
+            });
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('[Counts] Gagal memuat ringkasan counts, fallback ke individual fetch:', err);
+      }
       await Promise.all(tables.map((t) => fetchCount(t.key)));
     }
 
@@ -4327,6 +5214,135 @@ createApp({
     const autoSyncCountdown = ref(10);
     const syncStatusMessage = ref('');
     let autoSyncInterval = null;
+
+    const syncProgress = reactive({
+      isSyncing: false,
+      cancelling: false,
+      currentTable: null,
+      currentLabel: null,
+      currentDivision: null,
+      completedCount: 0,
+      totalCount: 45,
+      percent: 0,
+      totalImported: 0,
+      totalDuplicates: 0,
+    });
+    const isCancellingSync = ref(false);
+    let syncProgressTimer = null;
+    const displaySyncPercent = ref(0);
+    let countUpRaf = null;
+
+    watch(() => syncProgress.percent, (newPercent) => {
+      const target = Math.min(100, Math.max(0, Number(newPercent) || 0));
+      if (countUpRaf) {
+        cancelAnimationFrame(countUpRaf);
+        countUpRaf = null;
+      }
+      if (target === 0) {
+        displaySyncPercent.value = 0;
+        return;
+      }
+      const step = () => {
+        if (displaySyncPercent.value < target) {
+          const delta = Math.max(1, Math.ceil((target - displaySyncPercent.value) / 6));
+          displaySyncPercent.value = Math.min(target, displaySyncPercent.value + delta);
+          countUpRaf = requestAnimationFrame(step);
+        } else {
+          displaySyncPercent.value = target;
+          countUpRaf = null; // Selesai: loop rAF otomatis mati saat idle
+        }
+      };
+      countUpRaf = requestAnimationFrame(step);
+    });
+
+    function stopSyncPolling() {
+      if (syncProgressTimer) {
+        clearInterval(syncProgressTimer);
+        syncProgressTimer = null;
+      }
+      if (countUpRaf) {
+        cancelAnimationFrame(countUpRaf);
+        countUpRaf = null;
+      }
+      syncProgress.isSyncing = false;
+      syncProgress.cancelling = false;
+      isCancellingSync.value = false;
+      syncProgress.currentTable = null;
+      syncProgress.currentLabel = null;
+    }
+
+    async function cancelActiveSync() {
+      if ((!isSyncingActiveTable.value && !syncProgress.isSyncing && !ingestionSubmitting.value) || isCancellingSync.value) return;
+      isCancellingSync.value = true;
+      syncProgress.cancelling = true;
+      syncProgress.currentLabel = 'Membatalkan tarik data...';
+      syncStatusMessage.value = 'Membatalkan penarikan data Google Sheets...';
+      try {
+        const res = await fetch('/api/gsheet/cancel', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Gagal membatalkan penarikan data.');
+        if (!data.cancelled) {
+          stopSyncPolling();
+          isSyncingActiveTable.value = false;
+          syncStatusMessage.value = 'ℹ Proses penarikan data sudah berhenti.';
+        }
+      } catch (err) {
+        isCancellingSync.value = false;
+        syncProgress.cancelling = false;
+        syncStatusMessage.value = 'Gagal membatalkan: ' + err.message;
+      }
+    }
+
+    function startSyncPolling() {
+      stopSyncPolling();
+      syncProgress.isSyncing = true;
+      syncProgress.percent = Math.max(syncProgress.percent || 0, 5);
+      syncProgress.currentLabel = syncProgress.currentLabel || 'Menghubungi API Google Sheets...';
+      syncProgressTimer = setInterval(async () => {
+        try {
+          const res = await fetch('/api/gsheet/status');
+          if (!res.ok) return;
+          const json = await res.json();
+          if (json.syncProgress) {
+            Object.assign(syncProgress, json.syncProgress);
+            if (json.syncProgress.isSyncing) {
+              isSyncingActiveTable.value = true;
+            } else if (!json.syncProgress.isSyncing && isSyncingActiveTable.value) {
+              stopSyncPolling();
+              isSyncingActiveTable.value = false;
+              await Promise.all([
+                refreshAllCounts(),
+                loadPicTable(picSelectedTable.value, picPage.value),
+              ]);
+              if (json.lastSummary && json.lastSummary.totalImported > 0) {
+                syncStatusMessage.value = `✓ Berhasil menarik ${json.lastSummary.totalImported.toLocaleString()} baris data lengkap (${new Date().toLocaleTimeString('id-ID')}).`;
+              } else {
+                syncStatusMessage.value = `✓ Seluruh data Google Sheets sudah sinkron dan mutakhir (${new Date().toLocaleTimeString('id-ID')}).`;
+              }
+            }
+          }
+        } catch {}
+      }, 800);
+    }
+
+    async function checkActiveSyncStatus() {
+      try {
+        const res = await fetch('/api/gsheet/status');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json.syncProgress && json.syncProgress.isSyncing) {
+          isSyncingActiveTable.value = true;
+          Object.assign(syncProgress, json.syncProgress);
+          startSyncPolling();
+        }
+      } catch {}
+    }
 
     async function refreshAndSyncActiveTable(silent = false) {
       if (isSyncingActiveTable.value) return;
@@ -4338,6 +5354,7 @@ createApp({
           await Promise.all([
             refreshAllCounts(),
             loadPicTable(picSelectedTable.value, picPage.value),
+            scannerModule.loadScannerResults ? scannerModule.loadScannerResults().catch(() => {}) : Promise.resolve(),
           ]);
           if (!silent) syncStatusMessage.value = '✓ Tampilan data berhasil disegarkan dari database lokal.';
         } catch (e) {
@@ -4349,7 +5366,8 @@ createApp({
       }
 
       if (!silent) {
-        syncStatusMessage.value = 'Menghubungi Google Sheets API & menarik seluruh data terbaru (Semua PIC & Semua Tabel secara real-time)...';
+        syncStatusMessage.value = 'Menghubungi Google Sheets API & menarik seluruh data terbaru...';
+        startSyncPolling();
       }
 
       try {
@@ -4357,13 +5375,18 @@ createApp({
           // Tarik SEMUA data PIC (Produksi, QC, RMW) dan SEMUA Tabel secara lengkap & real-time
           const res = await fetch('/api/gsheet/sync-unified', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+            },
             body: JSON.stringify({ division: 'all', tower: 'all', force: true }),
           });
           const data = await res.json();
           if (res.ok && data.success) {
             const timeStr = new Date().toLocaleTimeString('id-ID');
-            if (data.totalImported > 0) {
+            if (data.cancelled) {
+              syncStatusMessage.value = `ℹ Penarikan data dibatalkan (${data.totalTables || 0} tabel sempat diproses, +${(data.totalImported || 0).toLocaleString()} baris tersimpan, ${timeStr}).`;
+            } else if (data.totalImported > 0) {
               syncStatusMessage.value = `✓ Berhasil menarik ${data.totalImported.toLocaleString()} baris data lengkap dari semua PIC & semua tabel (${timeStr}, durasi: ${data.durationSeconds})`;
             } else {
               syncStatusMessage.value = `✓ Seluruh data PIC & tabel Google Sheets sudah sinkron dan mutakhir secara real-time (${timeStr}, durasi: ${data.durationSeconds})`;
@@ -4382,7 +5405,10 @@ createApp({
           if (target) {
             const res = await fetch(`/api/gsheet/sync/${target}`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+              },
               body: JSON.stringify({ force: true }),
             });
             const data = await res.json();
@@ -4392,14 +5418,28 @@ createApp({
           }
         }
       } catch (err) {
-        if (!silent) syncStatusMessage.value = 'Koneksi gagal: ' + err.message;
+        if (!silent) {
+          if (syncProgress.isSyncing) {
+            syncStatusMessage.value = 'ℹ Penarikan sedang berjalan di background server...';
+          } else {
+            syncStatusMessage.value = 'Koneksi gagal: ' + err.message;
+          }
+        }
       } finally {
-        isSyncingActiveTable.value = false;
-        await Promise.all([
-          refreshAllCounts(),
-          loadPicTable(picSelectedTable.value, picPage.value),
-        ]);
+        if (!syncProgress.isSyncing) {
+          isSyncingActiveTable.value = false;
+          stopSyncPolling();
+          await Promise.all([
+            refreshAllCounts(),
+            loadPicTable(picSelectedTable.value, picPage.value),
+            scannerModule.loadScannerResults ? scannerModule.loadScannerResults().catch(() => {}) : Promise.resolve(),
+          ]);
+        }
       }
+    }
+
+    function refreshActiveTableData() {
+      return refreshAndSyncActiveTable();
     }
 
     function startAutoSync() {
@@ -4463,6 +5503,14 @@ createApp({
       (document.getElementById('clean-excel-file') || document.getElementById('excel-auto-file'))?.click();
     }
 
+    function openUploadPortal() {
+      activeTab.value = 'sync';
+      setIngestionTab('file');
+      if (authRole.value === 'admin') {
+        nextTick(() => triggerFileInput());
+      }
+    }
+
     function onFileSelected(e) {
       const f = e.target.files[0];
       if (f) inspectFile(f);
@@ -4497,6 +5545,7 @@ createApp({
 
         const res = await fetch('/api/import/inspect', {
           method: 'POST',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
           body: fd,
         });
         const data = await res.json();
@@ -4530,7 +5579,7 @@ createApp({
     }
 
     async function executeAutoImport() {
-      if (!inspectState.file || !inspectState.data) return;
+      if (!inspectState.file || !inspectState.data) return null;
       const targetTable = inspectState.data.table;
       importState.importing = true;
       importState.message = '';
@@ -4541,6 +5590,7 @@ createApp({
 
         const res = await fetch(`/api/import/${targetTable}`, {
           method: 'POST',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
           body: fd,
         });
         const data = await res.json();
@@ -4560,13 +5610,16 @@ createApp({
           importState.message = data.message || msg;
           await fetchCount(targetTable);
           resetAutoInspect();
+          return data;
         } else {
           importState.success = false;
           importState.message = `Gagal mengimpor: ${data.error || data.message}`;
+          throw new Error(data.error || data.message || 'Gagal mengimpor file');
         }
       } catch (err) {
         importState.success = false;
         importState.message = `Network error: ${err.message}`;
+        throw err;
       } finally {
         importState.importing = false;
       }
@@ -4584,7 +5637,10 @@ createApp({
       const label = getTableLabelByKey(target) || target;
       if (!confirm(`⚠️ PERINGATAN: Apakah Anda yakin ingin MENGHAPUS SEMUA DATA pada tabel "${label}" (${target})?\n\nTindakan ini akan mengosongkan seluruh baris data dan mereset urutan ID ke 1.\n\nLanjutkan?`)) return;
       try {
-        const res = await fetch(`/api/import/${target}`, { method: 'DELETE' });
+        const res = await fetch(`/api/import/${target}`, {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
         const data = await res.json();
         if (res.ok) {
           const t = getTable(target);
@@ -4611,7 +5667,10 @@ createApp({
       if (!confirm('⚠️ PERINGATAN KRITIS: Apakah Anda yakin ingin MENGHAPUS SEMUA DATA di SELURUH TABEL (33 tabel database)?\n\nTindakan ini akan mengosongkan seluruh rekaman data produksi dan QC serta mereset urutan ID ke 1.\n\nApakah Anda benar-benar yakin ingin melanjutkan?')) return;
       isClearingAll.value = true;
       try {
-        const res = await fetch('/api/import/all/clear-all', { method: 'DELETE' });
+        const res = await fetch('/api/import/all/clear-all', {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
         const data = await res.json();
         if (res.ok) {
           tables.forEach(t => { t.count = 0; });
@@ -4643,7 +5702,10 @@ createApp({
       const label = row.Batch || row['Batch Finished Good'] || row.Tanggal || `ID #${row.id}`;
       if (!confirm(`Hapus rekaman baris [${label}] dari tabel "${getTableLabelByKey(target)}"?`)) return;
       try {
-        const res = await fetch(`/api/import/${target}/row/${row.id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/import/${target}/row/${row.id}`, {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
         const data = await res.json();
         if (res.ok) {
           await fetchCount(target);
@@ -4656,7 +5718,7 @@ createApp({
       }
     }
 
-    async function doTrace() {
+    async function doTrace(isUserInitiated = true) {
       applyBatchFormatting();
       if (!traceForm.noBatch) return;
       tracing.value = true;
@@ -4682,9 +5744,6 @@ createApp({
           if (activeSession.value) {
             activeSession.value.traceResult = data;
             saveSessionsToStorage();
-          }
-          if (activeTab.value === 'dashboard') {
-            activeTab.value = 'pipeline';
           }
           triggerCounters();
 
@@ -4909,6 +5968,20 @@ createApp({
         }
       }
 
+      // Kolom hitungan bulat tabel Packing & Inspect Traceability (ok_box, hold_box, bo_box, level bibir karton)
+      if (
+        lowerCol === 'ok_box' ||
+        lowerCol === 'hold_box' ||
+        lowerCol === 'bo_box' ||
+        lowerCol.endsWith('_box') ||
+        lowerCol.includes('bibir_karton')
+      ) {
+        const numBox = Number(sVal.replace(',', '.'));
+        if (!isNaN(numBox)) {
+          return String(Math.round(numBox));
+        }
+      }
+
       // Long float numbers: limit to 2 decimal places (or 3 decimals for pH & Conductivity)
       const num = parseFloat(sVal.replace(',', '.'));
       if (!isNaN(num) && sVal.includes('.') && sVal.split('.')[1].length > 2 && !sVal.includes('/')) {
@@ -4942,6 +6015,17 @@ createApp({
     // Auto-init on mount and scroll reveal
     onMounted(async () => {
       loadAvailableYears();
+      window.addEventListener('resize', updateExplorerSheetSlider);
+      setTimeout(updateExplorerSheetSlider, 120);
+      setTimeout(updateExplorerSheetSlider, 350);
+      setTimeout(updateExplorerSheetSlider, 750);
+      if (typeof window !== 'undefined' && window.ResizeObserver) {
+        const ro = new ResizeObserver(() => {
+          updateExplorerSheetSlider();
+        });
+        const track = document.getElementById('explorerTabTrack');
+        if (track) ro.observe(track);
+      }
       window.addEventListener('click', (e) => {
         const el = document.getElementById('pic-date-range-container');
         if (el && !el.contains(e.target)) {
@@ -4975,9 +6059,9 @@ createApp({
         }
       }
 
-      // Start Real-Time Operational Clock
-      updateClock();
-      setInterval(updateClock, 1000);
+      // Start Real-Time Rolling Odometer Clock
+      updateClock(true);
+      setInterval(() => updateClock(false), 250);
 
       // Zero-lag smooth portal animation trigger after DOM paint settles
       requestAnimationFrame(() => {
@@ -5020,6 +6104,16 @@ createApp({
         dbConnected.value = false;
       }
       refreshAllCounts();
+      if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+      if (scannerModule.loadScannerResults) {
+        scannerModule.loadScannerResults().then(() => {
+          if (activeTab.value === 'dashboard' && scannerModule.triggerDashboardEntranceAnimations) {
+            scannerModule.triggerDashboardEntranceAnimations();
+          }
+        });
+      }
+      if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
+      checkActiveSyncStatus();
       loadSessionsFromStorage();
       fetchWorkOrdersFromDB().catch(e => console.warn('[WorkOrder] Mount fetch error:', e));
       loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
@@ -5083,16 +6177,17 @@ createApp({
             return;
           }
 
-          if (s.status === 'running' || s.timer?.status === 'running') {
-            const sStart = s.timer?.startTime ? new Date(s.timer.startTime).getTime() : null;
+          const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+          const isMatchingActiveRunning = Boolean(auditTimer.status === 'running' && activeBatch && s.noBatch && extractBatchNum(activeBatch) === extractBatchNum(s.noBatch));
+
+          if (s.status === 'running' || s.timer?.status === 'running' || isMatchingActiveRunning) {
+            const sStart = s.timer?.startTime ? new Date(s.timer.startTime).getTime() : (isMatchingActiveRunning && auditTimer.startTime ? new Date(auditTimer.startTime).getTime() : null);
+            if (!s.timer) s.timer = {};
+            s.timer.status = 'running';
+            s.status = 'running';
             if (sStart && !isNaN(sStart)) {
-              if (!s.timer) s.timer = {};
-              s.timer.status = 'running';
-              s.status = 'running';
               s.timer.elapsedSeconds = Math.max(0, Math.floor((now - sStart) / 1000));
-            } else if (activeSessionId.value === s.id && auditTimer.status === 'running') {
-              if (!s.timer) s.timer = {};
-              s.timer.status = 'running';
+            } else if (activeSessionId.value === s.id || isMatchingActiveRunning) {
               s.timer.elapsedSeconds = auditTimer.elapsedSeconds;
             }
           }
@@ -5101,7 +6196,7 @@ createApp({
 
       // Auto-fetch fresh trace from database on mount if batch is specified AND audit is already started
       if (traceForm.noBatch && isAuditStarted.value) {
-        doTrace(true);
+        doTrace(false);
       }
 
       const initialHash = activeTab.value === 'pic' ? 'data-explorer' : activeTab.value;
@@ -5122,23 +6217,56 @@ createApp({
         }, 100);
       };
       window.addEventListener('resize', onWindowResize, { passive: true });
-      const asideEl = document.querySelector('.app-sidebar');
-      if (asideEl) {
-        // Saat transisi mulai — kunci overflow agar konten ter-clip rapi
-        asideEl.addEventListener('transitionstart', (e) => {
-          if (e.propertyName === 'width') {
-            asideEl.style.overflow = 'hidden';
-          }
-        });
-        // Setelah transisi selesai — buka overflow agar tooltip bisa muncul keluar
-        asideEl.addEventListener('transitionend', (e) => {
-          if (e.propertyName === 'width') {
-            asideEl.style.overflow = '';
-            updateAllPills();
-          }
-        });
-      }
+      bindSidebarTransitionListeners();
     });
+
+    function bindSidebarTransitionListeners() {
+      const asideEl = document.querySelector('.app-sidebar');
+      if (!asideEl || asideEl.dataset.transitionBound === '1') return;
+      asideEl.dataset.transitionBound = '1';
+      // Saat transisi mulai — kunci overflow agar konten ter-clip rapi
+      asideEl.addEventListener('transitionstart', (e) => {
+        if (e.propertyName === 'width') {
+          asideEl.style.overflow = 'hidden';
+        }
+      });
+      // Setelah transisi selesai — buka overflow agar tooltip bisa muncul keluar
+      asideEl.addEventListener('transitionend', (e) => {
+        if (e.propertyName === 'width') {
+          asideEl.style.overflow = '';
+          updateAllPills();
+        }
+      });
+    }
+
+    function syncPostLoginLayout({ triggerEntrance = false } = {}) {
+      if (!authIsLoggedIn.value) return;
+      bindSidebarTransitionListeners();
+      updateAllPills();
+      if (activeTab.value === 'dashboard') {
+        if (scannerModule.initBentoAnimations) {
+          scannerModule.initBentoAnimations();
+        }
+        if (triggerEntrance && scannerModule.triggerDashboardEntranceAnimations) {
+          scannerModule.triggerDashboardEntranceAnimations();
+        }
+      } else if (activeTab.value === 'pic') {
+        updateExplorerSheetSlider();
+      }
+    }
+
+    function onPortalEnter() {
+      if (!authIsLoggedIn.value) return;
+      nextTick(() => {
+        syncPostLoginLayout({ triggerEntrance: true });
+        requestAnimationFrame(() => updateAllPills());
+      });
+    }
+
+    function onPortalAfterEnter() {
+      if (!authIsLoggedIn.value) return;
+      syncPostLoginLayout({ triggerEntrance: false });
+    }
 
     watch(traceResult, (newVal) => {
       if (newVal) {
@@ -5148,15 +6276,20 @@ createApp({
 
     watch(authIsLoggedIn, (val) => {
       if (val) {
+        stopLoginTypewriter();
+        loginPortalReady.value = false;
         document.documentElement.classList.add('logged-in');
         if (document.body) document.body.classList.add('logged-in');
         nextTick(() => {
-          updateAllPills();
-          setTimeout(updateAllPills, 120);
+          syncPostLoginLayout({ triggerEntrance: false });
+          setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 120);
+          setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 420);
+          setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 920);
         });
       } else {
         document.documentElement.classList.remove('logged-in');
         if (document.body) document.body.classList.remove('logged-in');
+        startLoginPortalEntrance();
       }
     }, { immediate: true });
 
@@ -5167,9 +6300,18 @@ createApp({
     let isNavigatingFromHistory = false;
 
     watch(activeTab, (newTab) => {
-      if (newTab === 'pic' && !picTableRows.value.length) {
-        loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
-        loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
+      if (newTab === 'pic') {
+        refreshAllCounts();
+        if (!picTableRows.value.length) {
+          loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
+          loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
+        }
+        nextTick(() => {
+          updateExplorerSheetSlider();
+          setTimeout(updateExplorerSheetSlider, 60);
+          setTimeout(updateExplorerSheetSlider, 180);
+          setTimeout(updateExplorerSheetSlider, 400);
+        });
       }
       try {
         localStorage.setItem('traceability_active_tab', newTab);
@@ -5333,7 +6475,10 @@ createApp({
       updateSubmenuPill,
       updateFlowStagePill,
       updateAllPills,
+      onPortalEnter,
+      onPortalAfterEnter,
       picSelectedTable,
+      picTableSheetUrl,
       picTableColumns,
       picTableRows,
       picTableLoading,
@@ -5385,6 +6530,21 @@ createApp({
       loadPicTable,
       searchPicTable,
       changePicTable,
+      picTableSwitching,
+      activeCellCoord,
+      activeCellValue,
+      activeRowIndex,
+      activeColKey,
+      getSpreadsheetColLetter,
+      columnWidths,
+      startColumnResize,
+      resetColumnWidth,
+      tableZoomLevel,
+      setTableZoom,
+      openAllSheetsModal,
+      updateExplorerSheetSlider,
+      scrollSheetTabs,
+      selectActiveCell,
       autoSelectFirstPicTable,
       selectFirstSearchedProcess,
       activeTab,
@@ -5412,8 +6572,11 @@ createApp({
       headerOutputKg,
       headerOutputBox,
       headerIsHoldOutput,
+      headerIsBoOutput,
+      headerIsPartialBo,
       headerIsTrialBatch,
       headerHoldBox,
+      headerBoBox,
       headerYieldVal,
       headerRasioVal,
       flowSections,
@@ -5432,7 +6595,12 @@ createApp({
       autoSyncEnabled,
       autoSyncCountdown,
       syncStatusMessage,
+      syncProgress,
+      isCancellingSync,
+      cancelActiveSync,
+      displaySyncPercent,
       refreshAndSyncActiveTable,
+      refreshActiveTableData,
       toggleAutoSync,
       isParamKritis,
       getProcessKey,
@@ -5462,6 +6630,7 @@ createApp({
       importState,
       filteredTables,
       triggerFileInput,
+      openUploadPortal,
       onFileSelected,
       onDropFile,
       inspectFile,
@@ -5555,6 +6724,9 @@ createApp({
       loginLoading,
       loginError,
       loginState,
+      loginPortalReady,
+      loginTypedSubheading,
+      loginTypeDone,
       showPassword,
       showModalPassword,
       usernameInputRef,
@@ -5568,11 +6740,55 @@ createApp({
       submitLogin,
       enterAsGuest,
       logoutAuth,
+      isAuditLogModalOpen,
+      auditLogs,
+      auditLogsLoading,
+      formatLogTime,
+      fetchAuditLogs,
+      openAuditLogModal,
+      closeAuditLogModal,
+      isBackupModalOpen,
+      backupList,
+      backupHasRecent,
+      backupLoading,
+      backupCreating,
+      backupMessage,
+      backupError,
+      fetchBackups,
+      openBackupModal,
+      closeBackupModal,
+      createManualBackup,
+      downloadBackupFile,
+      restoreTarget,
+      restoreConfirmText,
+      restoreInProgress,
+      requestRestoreFromList,
+      triggerRestoreUpload,
+      onRestoreFileSelected,
+      cancelRestore,
+      executeRestore,
+      isUsersModalOpen,
+      usersTab,
+      usersList,
+      usersLoading,
+      userCreateLoading,
+      userFormShowPass,
+      userMsg,
+      userErr,
+      userForm,
+      openUsersModal,
+      closeUsersModal,
+      fetchUsers,
+      generateReadablePassphrase,
+      submitCreateUser,
+      toggleUserActive,
       copiedToast,
       copyToClipboard,
       currentTimeStr,
       currentDateStr,
       currentShift,
+      clockSlots,
+      ...scannerModule,
     };
   },
 }).mount('#app');

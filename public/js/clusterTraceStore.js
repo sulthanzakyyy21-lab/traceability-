@@ -1132,14 +1132,7 @@ function buildClusterData(traceResult, tower = '1') {
             rows: d.qc_raw?.dryer_vf2?.raw_rows?.length ? d.qc_raw.dryer_vf2.raw_rows : (d.qc_raw?.dryer?.raw_rows || []),
             columns: (d.qc_raw?.dryer_vf2?.raw_rows?.[0] || d.qc_raw?.dryer?.raw_rows?.[0]) ? Object.keys(d.qc_raw?.dryer_vf2?.raw_rows?.[0] || d.qc_raw?.dryer?.raw_rows?.[0]) : [],
           } : null,
-          paTable: d.pa?.tables?.dryer?.rows?.length ? {
-            pic: 'PA',
-            title: `Tabel Verifikasi Sanitasi CIP Spray Dryer (${d.pa.tables.dryer.tableName})`,
-            tableName: d.pa.tables.dryer.tableName,
-            rows: d.pa.tables.dryer.rows,
-            columns: d.pa.tables.dryer.columns,
-            averages: d.pa.tables.dryer.averages || {},
-          } : null,
+          paTable: null,
           cipChecklist: d.pa?.dryer_cip_checklist || null,
           pic: {
             operasional: d.dryer?.operator_produksi || '',

@@ -5,8 +5,8 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
   if (!qcFlow) return qcMap;
 
   const vf2Rows = qcFlow.dryer_vf2?.raw_rows || [];
-  const fgRows = qcFlow.dryer?.raw_rows || [];
-  const allDryerRows = [...vf2Rows, ...fgRows];
+  const allDryerRows = qcFlow.dryer?.raw_rows || [];
+  const fgRows = allDryerRows.filter((r) => String(r['Nomor Box'] || '').trim().toUpperCase() !== 'VF2');
   const allDryerPic = getUniquePic(allDryerRows);
   const meshRows = qcFlow.mesh?.raw_rows || [];
 

@@ -1,0 +1,148 @@
+    <!-- ── MODAL: REKAM JEJAK AUDIT & AKTIVITAS SISTEM (KHUSUS SUPER ADMIN) ── -->
+    <teleport to="body">
+      <div
+        v-if="isAuditLogModalOpen && isAdmin"
+        class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-xs no-print overflow-y-auto"
+      >
+        <div
+          class="my-auto bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-scale-in"
+        >
+          <!-- Modal Header -->
+          <div class="px-6 py-4 border-b border-slate-200/90 flex items-center justify-between gap-3 bg-slate-50/70">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200/90 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-base font-extrabold text-slate-900 tracking-tight">Jejak Audit &amp; Integritas Data</h3>
+                  <span class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                    Khusus Super Admin
+                  </span>
+                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>LIVE AUTO-SYNC (2.5s)</span>
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5 truncate">
+                  Log aktivitas operasional tamper-evident sesuai standar NIST SP 800-218 SSDF v1.1.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                @click="fetchAuditLogs(false)"
+                :disabled="auditLogsLoading"
+                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition shadow-2xs cursor-pointer active:scale-95 disabled:opacity-50"
+                title="Segarkan Log"
+              >
+                <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': auditLogsLoading }" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Segarkan</span>
+              </button>
+              <button
+                type="button"
+                @click="closeAuditLogModal"
+                class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-all duration-150 active:scale-95 shrink-0"
+                title="Tutup"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Modal Body Table -->
+          <div class="p-4 sm:p-6 flex-1 overflow-y-auto">
+            <div v-if="auditLogsLoading" class="py-16 text-center text-slate-400">
+              <svg class="w-8 h-8 mx-auto animate-spin text-teal-600 mb-3" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+              </svg>
+              <p class="text-xs font-semibold">Memuat rekaman log dari database...</p>
+            </div>
+
+            <div v-else-if="auditLogs.length === 0" class="py-16 text-center text-slate-400">
+              <svg class="w-10 h-10 mx-auto text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+              </svg>
+              <p class="text-xs font-bold text-slate-600">Belum ada rekaman jejak audit.</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Aktivitas baru akan otomatis dicatat di sini.</p>
+            </div>
+
+            <div v-else class="overflow-x-auto rounded-2xl border border-slate-200">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="bg-slate-50/90 text-slate-600 border-b border-slate-200 font-extrabold text-[11px] uppercase tracking-wider select-none">
+                    <th class="py-2.5 px-3">Waktu (WIB)</th>
+                    <th class="py-2.5 px-3">Pelaksana</th>
+                    <th class="py-2.5 px-3">Aktivitas</th>
+                    <th class="py-2.5 px-3">Target / Batch</th>
+                    <th class="py-2.5 px-3">Keterangan</th>
+                    <th class="py-2.5 px-3 text-right">IP</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700 font-medium">
+                  <tr v-for="log in auditLogs" :key="log.id" class="hover:bg-slate-50/80 transition-colors">
+                    <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                      {{ formatLogTime(log.created_at) }}
+                    </td>
+                    <td class="py-2.5 px-3 whitespace-nowrap">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-bold text-slate-800">{{ log.username }}</span>
+                        <span
+                          class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase"
+                          :class="
+                            log.role === 'admin' ? 'bg-amber-100 text-amber-800' :
+                            log.role === 'produksi' ? 'bg-emerald-100 text-emerald-800' :
+                            log.role === 'pa' ? 'bg-blue-100 text-blue-800' :
+                            log.role === 'qc' ? 'bg-cyan-100 text-cyan-800' : 'bg-slate-100 text-slate-600'
+                          "
+                        >
+                          {{ log.role }}
+                        </span>
+                      </div>
+                    </td>
+                    <td class="py-2.5 px-3 whitespace-nowrap">
+                      <span class="font-mono text-[10.5px] font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                        {{ log.action }}
+                      </span>
+                    </td>
+                    <td class="py-2.5 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">
+                      {{ log.record_id || log.table_name || '-' }}
+                    </td>
+                    <td class="py-2.5 px-3 text-slate-600 max-w-xs truncate" :title="log.reason || '-'">
+                      {{ log.reason || '-' }}
+                    </td>
+                    <td class="py-2.5 px-3 text-right font-mono text-[10px] text-slate-400 whitespace-nowrap">
+                      {{ (log.ip_address || '-').replace('::ffff:', '') }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="px-6 py-3 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs">
+            <span class="text-slate-500 font-medium text-[11px]">
+              Menampilkan {{ auditLogs.length }} aktivitas terbaru &bull; Status: Immutable Storage
+            </span>
+            <button
+              type="button"
+              @click="closeAuditLogModal"
+              class="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold transition cursor-pointer text-xs active:scale-95"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </teleport>

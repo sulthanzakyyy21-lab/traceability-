@@ -112,7 +112,7 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
 
   const res = unchanged
     ? { imported: 0, duplicates: 0, message: 'Data tabel mutakhir (tidak ada perubahan).' }
-    : await bulkInsertExcelData(tableName, buffer, sheetName);
+    : await bulkInsertExcelData(tableName, buffer, sheetName, { fullSheetSync: true });
 
   return {
     table: tableName,

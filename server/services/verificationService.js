@@ -123,18 +123,20 @@ async function resetVerification(batch, tahun, tower) {
     const cleanBatch = String(batch || '').trim();
     const cleanYear = parseInt(tahun, 10) || 2026;
     const cleanTower = String(tower || '1').trim();
+    const numOnly = cleanBatch.replace(/^[a-zA-Z]/, '');
+    const withA = cleanBatch.startsWith('A') ? cleanBatch : `A${cleanBatch}`;
     await pool.query(
-      'DELETE FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = ? AND `tower` = ?',
-      [cleanBatch, cleanYear, cleanTower]
+      'DELETE FROM `audit_manual_verifications` WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ?',
+      [cleanBatch, numOnly, withA, cleanYear, cleanTower]
     );
     try {
       await pool.query(
-        "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` = ? OR `session_key` = ?",
-        [cleanBatch, cleanBatch]
+        "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)",
+        [cleanBatch, numOnly, withA, cleanBatch, numOnly, withA]
       );
       await pool.query(
-        "UPDATE `traceability_work_orders` SET `status` = 'draft', `duration` = '', `manual_total_waktu` = '' WHERE `no_batch` = ?",
-        [cleanBatch]
+        "UPDATE `traceability_work_orders` SET `status` = 'draft', `duration` = '', `manual_total_waktu` = '', `timer_data` = JSON_OBJECT('status', 'idle', 'elapsedSeconds', 0, 'startTime', null, 'endTime', null, 'intervalId', null) WHERE `no_batch` IN (?, ?, ?)",
+        [cleanBatch, numOnly, withA]
       );
     } catch (_) {}
     return true;

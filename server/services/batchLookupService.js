@@ -17,7 +17,8 @@ async function checkBatchExists({ tower, tahun, batch }) {
        GROUP_CONCAT(DISTINCT NULLIF(TRIM(nama_produk), '') SEPARATOR ', ') AS namaProduk,
        COALESCE(MIN(tanggal), DATE(MIN(stamp))) AS tanggal,
        COALESCE(SUM(ok_box), 0) AS totalOkBox,
-       COALESCE(SUM(hold_box), 0) AS totalHoldBox
+       COALESCE(SUM(hold_box), 0) AS totalHoldBox,
+       COALESCE(SUM(bo_box), 0) AS totalBoBox
      FROM \`${packingTable}\`
      WHERE batch = ? AND (YEAR(tanggal) = ? OR YEAR(stamp) = ?)`,
     [batch, tahun, tahun]
@@ -39,6 +40,7 @@ async function checkBatchExists({ tower, tahun, batch }) {
     tanggal: exists ? (info.tanggal || null) : null,
     totalOkBox: exists ? Number(info.totalOkBox || 0) : 0,
     totalHoldBox: exists ? Number(info.totalHoldBox || 0) : 0,
+    totalBoBox: exists ? Number(info.totalBoBox || 0) : 0,
   };
 }
 
@@ -61,7 +63,8 @@ async function getAvailableBatches({ tower, tahun, q = '', limit = 8 }) {
        MAX(NULLIF(TRIM(nama_produk), '')) AS namaProduk,
        COALESCE(MAX(tanggal), DATE(MAX(stamp))) AS tanggal,
        COALESCE(SUM(ok_box), 0) AS totalOkBox,
-       COALESCE(SUM(hold_box), 0) AS totalHoldBox
+       COALESCE(SUM(hold_box), 0) AS totalHoldBox,
+       COALESCE(SUM(bo_box), 0) AS totalBoBox
      FROM \`${packingTable}\`
      WHERE batch IS NOT NULL
        AND (YEAR(tanggal) = ? OR YEAR(stamp) = ?)${searchSql}
@@ -78,6 +81,7 @@ async function getAvailableBatches({ tower, tahun, q = '', limit = 8 }) {
     tanggal: r.tanggal || null,
     totalOkBox: Number(r.totalOkBox || 0),
     totalHoldBox: Number(r.totalHoldBox || 0),
+    totalBoBox: Number(r.totalBoBox || 0),
   }));
 }
 

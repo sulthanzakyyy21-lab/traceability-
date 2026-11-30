@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { z } = require('zod');
-const { loginUser, getUserProfile, listAllUsers, createNewUser, changeUserPassword } = require('../services/authService');
+const { loginUser, getUserProfile, listAllUsers, createNewUser, changeUserPassword, toggleUserStatus } = require('../services/authService');
 const { verifyToken, requireRole } = require('../middleware/auth');
 const { validatePasswordPolicy } = require('../utils/passwordPolicy');
 const { loginRateLimiter, recordLoginFailure, resetLoginFailure } = require('../middleware/loginRateLimiter');
@@ -24,7 +24,7 @@ const createUserSchema = z.object({
     message: 'Password minimal 15 karakter dan tidak boleh menggunakan kata sandi umum (NIST SP 800-63B-4).',
   }),
   full_name: z.string().min(1, 'Nama lengkap wajib diisi').max(100),
-  role: z.enum(['admin', 'produksi', 'qc', 'viewer']),
+  role: z.enum(['admin', 'produksi', 'qc', 'pa', 'viewer']),
   department: z.string().max(50).optional(),
 });
 
@@ -112,6 +112,19 @@ router.post('/users', verifyToken, requireRole('admin'), async (req, res) => {
       success: true,
       message: `User '${created.username}' berhasil dibuat.`,
       user: created,
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+router.patch('/users/:id/toggle', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const updated = await toggleUserStatus(req.params.id, req.user.id);
+    return res.json({
+      success: true,
+      message: `Akun '${updated.username}' kini ${updated.is_active ? 'Aktif' : 'Nonaktif'}.`,
+      user: updated,
     });
   } catch (err) {
     return res.status(400).json({ success: false, message: err.message });

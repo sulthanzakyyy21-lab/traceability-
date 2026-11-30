@@ -104,7 +104,7 @@
                 <span>Tersedia di {{ batchVerifyState.data.table }}: {{ batchVerifyState.data.namaProduk }}</span>
               </span>
               <span class="font-mono text-[10.5px] text-emerald-800">
-                {{ formatIndoDate(batchVerifyState.data.tanggal) }}<template v-if="batchVerifyState.data.totalOkBox > 0"> &bull; {{ batchVerifyState.data.totalOkBox.toLocaleString() }} Box<template v-if="batchVerifyState.data.totalHoldBox > 0"> (+{{ batchVerifyState.data.totalHoldBox.toLocaleString() }} Hold)</template></template><template v-else-if="batchVerifyState.data.totalHoldBox > 0"> &bull; {{ batchVerifyState.data.totalHoldBox.toLocaleString() }} Box (Hold)</template>
+                {{ formatIndoDate(batchVerifyState.data.tanggal) }}<template v-if="batchVerifyState.data.totalOkBox > 0"> &bull; {{ batchVerifyState.data.totalOkBox.toLocaleString() }} Box<template v-if="batchVerifyState.data.totalHoldBox > 0"> (+{{ batchVerifyState.data.totalHoldBox.toLocaleString() }} Hold)</template><template v-if="batchVerifyState.data.totalBoBox > 0"> (+{{ batchVerifyState.data.totalBoBox.toLocaleString() }} BO)</template></template><template v-else-if="batchVerifyState.data.totalHoldBox > 0"> &bull; {{ batchVerifyState.data.totalHoldBox.toLocaleString() }} Box (Hold)<template v-if="batchVerifyState.data.totalBoBox > 0"> (+{{ batchVerifyState.data.totalBoBox.toLocaleString() }} BO)</template></template><template v-else-if="batchVerifyState.data.totalBoBox > 0"> &bull; {{ batchVerifyState.data.totalBoBox.toLocaleString() }} Box (BO)</template>
               </span>
             </div>
             <div v-else-if="batchVerifyState.status === 'not_found'"

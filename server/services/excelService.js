@@ -2,48 +2,30 @@ const xlsx = require('xlsx');
 const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { excelValueToString, findSheetAndColMapping } = require('../utils/inspectHelper');
+const { buildSignature } = require('./excelDeduplication');
+const { computeExcelDiff, deleteStaleRows, applySheetRowUpdates } = require('./excelDiffSync');
+const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
+const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
+const { syncAndScanExcelTable } = require('./syncScannerBridge');
 
 function sanitizePackingRow(rowVals) {
-  const parsedBatch = parseInt(rowVals[6]);
-  if (isNaN(parsedBatch) && !rowVals[8] && !rowVals[3]) return null;
-  rowVals[6] = !isNaN(parsedBatch) ? parsedBatch : null;
+  const pb = parseInt(rowVals[6]);
+  if (isNaN(pb) && !rowVals[8] && !rowVals[3]) return null;
+  rowVals[6] = !isNaN(pb) ? pb : null;
   rowVals[7] = rowVals[7] && !isNaN(parseInt(rowVals[7])) ? parseInt(rowVals[7]) : null;
-  for (let c = 9; c <= 16; c++) {
-    const p = parseFloat(String(rowVals[c]).replace(',', '.'));
-    rowVals[c] = !isNaN(p) ? p : 0;
-  }
-  for (let c = 18; c <= 22; c++) {
-    if (rowVals[c] !== null && rowVals[c] !== undefined) {
-      const p = parseFloat(String(rowVals[c]).replace(',', '.').replace(/[^0-9.-]/g, ''));
-      rowVals[c] = !isNaN(p) ? p : null;
-    } else {
-      rowVals[c] = null;
-    }
-  }
+  for (let c = 9; c <= 11; c++) { const p = parseFloat(String(rowVals[c]).replace(',', '.')); rowVals[c] = !isNaN(p) ? Math.round(p) : 0; }
+  for (let c = 12; c <= 16; c++) { const p = parseFloat(String(rowVals[c]).replace(',', '.')); rowVals[c] = !isNaN(p) ? p : 0; }
+  for (let c = 18; c <= 21; c++) { const p = rowVals[c] != null ? parseFloat(String(rowVals[c]).replace(',', '.').replace(/[^0-9.-]/g, '')) : NaN; rowVals[c] = !isNaN(p) ? p : null; }
+  const lpk = rowVals[22] != null ? parseFloat(String(rowVals[22]).replace(',', '.').replace(/[^0-9.-]/g, '')) : NaN;
+  rowVals[22] = !isNaN(lpk) ? Math.round(lpk) : null;
   return rowVals;
-}
-
-function isMeaningfulRow(rowVals) {
-  let meaningful = 0;
-  for (const v of rowVals) {
-    if (v === null || v === undefined) continue;
-    const s = String(v).trim();
-    if (s === '' || s === '0' || s === '00:00:00' || s.startsWith('1899') || s.startsWith('1900') || s.startsWith('30/12/1899') || s.startsWith('12/30/1899')) continue;
-    meaningful++;
-  }
-  return meaningful >= 3;
 }
 
 function excelCellToString(cell) {
   if (!cell) return null;
-  if (cell.v instanceof Date) {
-    return excelValueToString(cell.v);
-  }
   if (cell.w && typeof cell.w === 'string' && cell.w.trim() !== '') {
     const w = cell.w.trim();
-    if (w === '1/0/00' || w === '0/0/00' || w.includes('/00/') || w.startsWith('0000-00-00')) {
-      return null;
-    }
+    if (w === '1/0/00' || w === '0/0/00' || w.includes('/00/') || w.startsWith('0000-00-00')) return null;
     if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(w)) {
       const tp = w.split(':');
       return `${tp[0].padStart(2, '0')}:${tp[1].padStart(2, '0')}:${(tp[2] || '00').padStart(2, '0')}`;
@@ -51,117 +33,100 @@ function excelCellToString(cell) {
     const parsed = excelValueToString(w);
     if (parsed) return parsed;
   }
+  if (cell.v instanceof Date) return excelValueToString(cell.v);
   return excelValueToString(cell.v);
 }
 
-async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName) {
+async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName, options = {}) {
   const columns = TABLE_COLUMNS_MAP[tableName];
+  const fullSheetSync = Boolean(options && options.fullSheetSync);
   const workbook = bufferOrWorkbook && bufferOrWorkbook.SheetNames
     ? bufferOrWorkbook
     : xlsx.read(bufferOrWorkbook, { type: 'buffer', cellDates: true, cellNF: true, cellText: true });
   const { sheet, headerRow, colMapping } = findSheetAndColMapping(workbook, tableName, columns, customSheetName);
 
-  if (!sheet || !sheet['!ref']) {
-    return { imported: 0, duplicates: 0, message: 'Sheet atau kolom tabel tidak ditemukan dalam file.' };
-  }
-
+  if (!sheet || !sheet['!ref']) return { imported: 0, duplicates: 0, message: 'Sheet atau kolom tabel tidak ditemukan dalam file.' };
   const range = xlsx.utils.decode_range(sheet['!ref']);
-  if (range.e.r <= headerRow) {
-    return { imported: 0, duplicates: 0, message: 'File hanya memiliki baris header tanpa data.' };
-  }
+  if (range.e.r <= headerRow) return { imported: 0, duplicates: 0, message: 'File hanya memiliki baris header tanpa data.' };
 
-  // Baca seluruh baris dari headerRow + 1 sampai baris akhir data (jangan diskip agar data real-time lengkap)
-  const startRow = headerRow + 1;
+  await ensureSheetRowColumn(tableName);
+
   const isPacking = tableName.startsWith('packing_');
   const isExtraction = tableName.startsWith('extraction_');
-  const incomingRows = [];
+  const isEvap = tableName.startsWith('evaporation_');
 
-  for (let R = startRow; R <= range.e.r; R++) {
-    let hasData = false;
-    let rowVals = columns.map((_, colIdx) => {
-      const fileCol = colMapping[colIdx];
-      if (fileCol === -1 || fileCol === undefined) return null;
-      const cell = sheet[xlsx.utils.encode_cell({ r: R, c: fileCol })];
-      const val = cell ? excelCellToString(cell) : null;
-      if (val !== null && val !== '') hasData = true;
-      return val;
-    });
-
-    rowVals = rowVals.map((val, idx) => {
-      const colName = columns[idx]?.toLowerCase();
-      if (colName === 'stamp') {
-        if (!val || /^\d{1,2}:\d{2}(:\d{2})?$/.test(String(val)) || String(val).startsWith('1899')) {
-          return null;
-        }
-      }
-      if (typeof val === 'string') {
-        if (/^\d{4}-00(-00)?/.test(val) || /-00-/.test(val) || val.endsWith('-00') || val.startsWith('0000-00-00')) {
-          return null;
-        }
-      }
-      return val;
-    });
-
-    if (!hasData || !isMeaningfulRow(rowVals)) continue;
-    if (isExtraction && (!rowVals[0] || String(rowVals[0]).trim() === '')) continue;
-    if (isPacking) {
-      rowVals = sanitizePackingRow(rowVals);
-      if (!rowVals) continue;
-      // Validasi: packing harus punya batch (kolom index 6)
-      const batchVal = rowVals[6];
-      if (batchVal === null || batchVal === undefined || String(batchVal).trim() === '') continue;
-    }
-    incomingRows.push(rowVals);
-  }
+  const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
+    sheet, columns, colMapping, headerRow + 1, range.e.r,
+    { xlsx, isPacking, isExtraction, isEvap, sanitizePackingRow, excelCellToString }
+  );
 
   if (incomingRows.length === 0) {
-    return { imported: 0, duplicates: 0, table: tableName, message: 'Tidak ada baris data valid dari spreadsheet. Database aman dan tidak diubah.' };
+    await syncAndScanExcelTable(tableName, workbook, rejectedRows);
+    return { imported: 0, duplicates: 0, rejected: rejectedRows.length, table: tableName, message: 'Tidak ada baris data valid dari spreadsheet. Database aman dan tidak diubah.' };
   }
 
   const seen = new Set();
-  const rowsToProcess = [];
+  const rowsToProcess = [], rowSheetNums = [];
   let inBatchDuplicates = 0;
-  for (const r of incomingRows) {
-    const sig = r.join('|||');
-    if (seen.has(sig)) {
-      inBatchDuplicates++;
-    } else {
-      seen.add(sig);
-      rowsToProcess.push(r);
-    }
+  for (let i = 0; i < incomingRows.length; i++) {
+    const sig = buildSignature(incomingRows[i], columns);
+    if (seen.has(sig)) { inBatchDuplicates++; }
+    else { seen.add(sig); rowsToProcess.push(incomingRows[i]); rowSheetNums.push(sheetRowNumbers[i]); }
   }
 
   if (rowsToProcess.length === 0) {
     return { imported: 0, duplicates: inBatchDuplicates, table: tableName, message: 'Tidak ada baris data unik untuk diproses. Database tidak diubah.' };
   }
 
-  const escapedCols = columns.map((c) => `\`${c}\``).join(', ');
-  const CHUNK_SIZE = 500;
+  const { toInsert, toDeleteIds, sheetRowUpdates, dbDuplicates } = await computeExcelDiff(
+    tableName, columns, rowsToProcess, rowSheetNums, { fullSheetSync }
+  );
+
+  if (toInsert.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {
+    syncAndScanExcelTable(tableName, workbook, rejectedRows).catch(() => {});
+    return {
+      imported: 0,
+      duplicates: inBatchDuplicates + dbDuplicates,
+      rejected: rejectedRows.length,
+      table: tableName,
+      message: `Semua data dari file sudah tersimpan di database ${tableName} (tidak ada baris baru yang perlu ditambahkan).`,
+    };
+  }
+
+  const escapedCols = [...columns.map((c) => `\`${c}\``), '`sheet_row`'].join(', ');
+  const updateClause = [...columns.map((c) => `\`${c}\` = COALESCE(VALUES(\`${c}\`), \`${tableName}\`.\`${c}\`)`), '`sheet_row` = VALUES(`sheet_row`)'].join(', ');
+
   const conn = await pool.getConnection();
-  let totalAffected = 0;
+  let totalAffected = 0, totalInserted = 0, totalUpdated = 0, totalDeleted = 0;
 
   try {
     await conn.beginTransaction();
-
-    for (let i = 0; i < rowsToProcess.length; i += CHUNK_SIZE) {
-      const chunk = rowsToProcess.slice(i, i + CHUNK_SIZE);
-      const rowPlaceholders = `(${columns.map(() => '?').join(', ')})`;
-      const allPlaceholders = chunk.map(() => rowPlaceholders).join(', ');
-      const sql = `INSERT IGNORE INTO \`${tableName}\` (${escapedCols}) VALUES ${allPlaceholders}`;
-      const [res] = await conn.execute(sql, chunk.flat());
-      totalAffected += res.affectedRows || 0;
+    totalDeleted = await deleteStaleRows(conn, tableName, toDeleteIds);
+    for (let i = 0; i < toInsert.length; i += 500) {
+      const chunk = toInsert.slice(i, i + 500);
+      const rowPh = `(${[...columns, 'sheet_row'].map(() => '?').join(', ')})`;
+      const sql = `INSERT INTO \`${tableName}\` (${escapedCols}) VALUES ${chunk.map(() => rowPh).join(', ')} ON DUPLICATE KEY UPDATE ${updateClause}`;
+      const [res] = await conn.execute(sql, chunk.flatMap((item) => [...item.values, item.sheetRow]));
+      const aff = res.affectedRows || 0;
+      totalAffected += aff;
+      const chunkUp = Math.max(0, aff - chunk.length);
+      totalInserted += Math.max(0, aff - (chunkUp * 2));
+      totalUpdated += Math.max(0, chunkUp);
     }
+    await applySheetRowUpdates(conn, tableName, sheetRowUpdates);
     await conn.commit();
 
-    const msg = `Berhasil Sinkronisasi: ${totalAffected.toLocaleString()} baris data baru ditambahkan ke ${tableName} (aman tanpa data loss).`;
+    const parts = [];
+    if (totalInserted > 0) parts.push(`${totalInserted.toLocaleString()} baris baru`);
+    if (totalUpdated > 0) parts.push(`${totalUpdated.toLocaleString()} diperbarui`);
+    if (totalDeleted > 0) parts.push(`${totalDeleted.toLocaleString()} baris lama diganti/diselaraskan`);
+    const details = parts.length > 0 ? parts.join(', ') : `${(sheetRowUpdates.length || totalAffected).toLocaleString()} baris diselaraskan`;
+    const rejSuffix = rejectedRows.length > 0 ? ` | ${rejectedRows.length} catatan anomali (lihat Scanner).` : '';
+    const msg = `Berhasil Sinkronisasi: ${details} di ${tableName}.${rejSuffix}`;
 
-    return {
-      imported: totalAffected,
-      updated: totalAffected,
-      duplicates: inBatchDuplicates,
-      table: tableName,
-      message: msg,
-    };
+    syncAndScanExcelTable(tableName, workbook, rejectedRows).catch(() => {});
+
+    return { imported: totalInserted, updated: totalUpdated, deleted: totalDeleted, duplicates: inBatchDuplicates, rejected: rejectedRows.length, table: tableName, message: msg };
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -170,7 +135,4 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName)
   }
 }
 
-module.exports = {
-  excelValueToString,
-  bulkInsertExcelData,
-};
+module.exports = { excelValueToString, bulkInsertExcelData };

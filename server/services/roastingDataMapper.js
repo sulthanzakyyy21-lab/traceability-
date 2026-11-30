@@ -83,11 +83,13 @@ function cleanStr(val) {
   return s;
 }
 
-function mapProbatRow(row) {
+function mapProbatRow(row, ctx = null) {
   if (!row || row.length < 5) return null;
-  const tanggal = parseDate(row[1]);
+  let tanggal = parseDate(row[1]);
   const batch = cleanStr(row[4]);
   const start = parseTime(row[7]);
+  if (tanggal && ctx) { ctx.pDate = tanggal; if (batch) ctx.pBatch = batch; }
+  else if (!tanggal && batch && ctx?.pDate && batch === ctx.pBatch) { tanggal = ctx.pDate; }
   if (!tanggal || !batch || !start) return null;
 
   const stamp = parseDateTime(row[0]) || `${tanggal} ${start}`;
@@ -112,11 +114,13 @@ function mapProbatRow(row) {
   ];
 }
 
-function mapScolariRow(row) {
+function mapScolariRow(row, ctx = null) {
   if (!row || row.length < 5) return null;
-  const tanggal = parseDate(row[1]);
+  let tanggal = parseDate(row[1]);
   const batch = cleanStr(row[4]);
   const start = parseTime(row[7]);
+  if (tanggal && ctx) { ctx.pDate = tanggal; if (batch) ctx.pBatch = batch; }
+  else if (!tanggal && batch && ctx?.pDate && batch === ctx.pBatch) { tanggal = ctx.pDate; }
   if (!tanggal || !batch || !start) return null;
 
   const stamp = parseDateTime(row[0]) || `${tanggal} ${start}`;

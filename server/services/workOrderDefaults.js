@@ -78,10 +78,10 @@ module.exports = [
     scenario: 'Simulasi traceability untuk audit eksternal FSSC',
     gambarProduk: 'Terlampir pada berkas sistem',
     catatan: 'Data penarikan traceability divalidasi dan diambil langsung dari database sistem operasional SCADA PIC Produksi PT. Santos Jaya Abadi.',
-    status: 'completed',
-    manualTotalWaktu: '1 detik',
-    duration: '1 detik',
-    timer: { status: 'completed', elapsedSeconds: 1 }
+    status: 'draft',
+    manualTotalWaktu: '',
+    duration: '',
+    timer: { status: 'idle', elapsedSeconds: 0 }
   }
 ];
 

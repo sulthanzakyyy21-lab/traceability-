@@ -161,10 +161,10 @@ async function getQcFlow(batch, tahun, tower, noBatchFull) {
   const vf2Rows = allDryerRows.filter((r) => String(r['Nomor Box'] || '').trim().toUpperCase() === 'VF2');
 
   const dryer = {
-    found: fgRows.length > 0 || dryerRaw.found,
-    totalRows: fgRows.length || dryerRaw.totalRows,
+    found: allDryerRows.length > 0 || dryerRaw.found,
+    totalRows: allDryerRows.length || dryerRaw.totalRows,
     data: averageQcRows(fgRows.length > 0 ? fgRows : allDryerRows),
-    raw_rows: fgRows.length > 0 ? fgRows : allDryerRows,
+    raw_rows: allDryerRows,
   };
 
   const dryerVf2 = {

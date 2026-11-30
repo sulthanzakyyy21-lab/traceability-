@@ -23,22 +23,49 @@ async function getPackingFlow(batch, tahun, tower) {
     const first = rows[0];
     const last = rows[rows.length - 1];
     const namaProduk = [...new Set(rows.map((r) => r.nama_produk).filter(Boolean))].join(', ');
-    const totalOkBox = rows.reduce((sum, r) => sum + parseFloat(r.ok_box || 0), 0);
-    const totalHoldBox = rows.reduce((sum, r) => sum + parseFloat(r.hold_box || 0), 0);
-    const totalBoBox = rows.reduce((sum, r) => sum + parseFloat(r.bo_box || 0), 0);
+    const totalOkBox = rows.reduce((sum, r) => sum + parseInt(r.ok_box || 0, 10), 0);
+    const totalHoldBox = rows.reduce((sum, r) => sum + parseInt(r.hold_box || 0, 10), 0);
+    const totalBoBox = rows.reduce((sum, r) => sum + parseInt(r.bo_box || 0, 10), 0);
     const totalBoKg = rows.reduce((sum, r) => sum + parseFloat(r.bo_kg || 0), 0);
 
     const kgPerBox = namaProduk.includes('25') ? 25 : 30;
     const okOutputKg = totalOkBox * kgPerBox;
     const holdOutputKg = totalHoldBox * kgPerBox;
-    const isHoldOnly = totalOkBox === 0 && totalHoldBox > 0;
-    const totalOutputKg = isHoldOnly ? holdOutputKg : okOutputKg;
-    const outputStatus = isHoldOnly ? 'HOLD' : (totalHoldBox > 0 ? 'OK_PARTIAL_HOLD' : 'OK');
-    const totalOutputText = isHoldOnly
-      ? `${totalHoldBox.toLocaleString()} Box Hold (${holdOutputKg.toLocaleString()} kg) — Status HOLD`
-      : (totalHoldBox > 0
-        ? `${totalOkBox.toLocaleString()} Box (${okOutputKg.toLocaleString()} kg) + ${totalHoldBox.toLocaleString()} Box Hold`
-        : `${totalOkBox.toLocaleString()} Box (${okOutputKg.toLocaleString()} kg)`);
+    const boOutputKg = totalBoKg > 0 ? totalBoKg : (totalBoBox * kgPerBox);
+
+    const isHoldOnly = totalOkBox === 0 && totalHoldBox > 0 && totalBoBox === 0;
+    const isBoOnly = totalOkBox === 0 && totalBoBox > 0 && totalHoldBox === 0;
+
+    let totalOutputKg = 0;
+    let outputStatus = 'OK';
+    let totalOutputText = '';
+
+    if (isHoldOnly) {
+      totalOutputKg = holdOutputKg;
+      outputStatus = 'HOLD';
+      totalOutputText = `${totalHoldBox.toLocaleString()} Box Hold (${holdOutputKg.toLocaleString()} kg) — Status HOLD`;
+    } else if (isBoOnly) {
+      totalOutputKg = boOutputKg;
+      outputStatus = 'BO';
+      totalOutputText = `${totalBoBox.toLocaleString()} Box BO (${boOutputKg.toLocaleString()} kg) — Status BO`;
+    } else if (totalOkBox === 0 && totalHoldBox > 0 && totalBoBox > 0) {
+      totalOutputKg = holdOutputKg + boOutputKg;
+      outputStatus = 'HOLD_BO';
+      totalOutputText = `${totalHoldBox.toLocaleString()} Box Hold + ${totalBoBox.toLocaleString()} Box BO (${(holdOutputKg + boOutputKg).toLocaleString()} kg)`;
+    } else {
+      totalOutputKg = okOutputKg;
+      outputStatus = (totalHoldBox > 0 && totalBoBox > 0)
+        ? 'OK_PARTIAL_HOLD_BO'
+        : (totalHoldBox > 0 ? 'OK_PARTIAL_HOLD' : (totalBoBox > 0 ? 'OK_PARTIAL_BO' : 'OK'));
+      const parts = [`${totalOkBox.toLocaleString('id-ID')} Box (${okOutputKg.toLocaleString('id-ID')} kg)`];
+      if (totalHoldBox > 0) {
+        parts.push(`${totalHoldBox.toLocaleString('id-ID')} Box Hold${holdOutputKg > 0 ? ` (${holdOutputKg.toLocaleString('id-ID')} kg)` : ''}`);
+      }
+      if (totalBoBox > 0) {
+        parts.push(`${totalBoBox.toLocaleString('id-ID')} Box BO${boOutputKg > 0 ? ` (${boOutputKg.toLocaleString('id-ID')} kg)` : ''}`);
+      }
+      totalOutputText = parts.join(' + ');
+    }
 
     const validTemps = rows.map((r) => parseFloat(r.temp_ruang_packing)).filter((n) => !isNaN(n) && n > 0 && n < 60);
     const validRHs = rows.map((r) => parseFloat(r.rh_ruang_packing)).filter((n) => !isNaN(n) && n > 0 && n < 100);
@@ -72,6 +99,7 @@ async function getPackingFlow(batch, tahun, tower) {
       bo_kg: totalBoKg,
       output_status: outputStatus,
       hold_output_kg: holdOutputKg,
+      bo_output_kg: boOutputKg,
       berat_box: `${kgPerBox} kg/box`,
       total_output: totalOutputText,
       total_output_kg: totalOutputKg,

@@ -35,8 +35,9 @@
               <tr class="border-b border-slate-200 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
                 <th class="py-3 px-3">KODE WO</th>
                 <th class="py-3 px-3">TARGET BATCH / BAHAN</th>
-                <th class="py-3 px-3">ARAH & AREA</th>
-                <th class="py-3 px-3">PIC & FSTL</th>
+                <th class="py-3 px-3">SCENARIO CASE</th>
+                <th class="py-3 px-3">ARAH &amp; AREA</th>
+                <th class="py-3 px-3">PIC &amp; FSTL</th>
                 <th class="py-3 px-3">DURASI AUDIT</th>
                 <th class="py-3 px-3 text-right">AKSI</th>
               </tr>
@@ -51,13 +52,25 @@
                 <td class="py-3.5 px-3 font-mono font-extrabold text-slate-800">{{ s.code || s.id }}</td>
 
                 <!-- TARGET BATCH / BAHAN -->
-                <td class="py-3.5 px-3">
+                <td class="py-3.5 px-3 whitespace-nowrap">
                   <span class="font-extrabold text-teal-800">{{ s.noBatch || s.targetBatch || s.forward?.namaBahan || '-' }}</span>
-                  <span class="text-slate-400 ml-1">(Tower {{ s.tower || 1 }} • {{ s.tahun || '2026' }})</span>
+                  <span class="text-slate-400 ml-1">(Tower {{ s.tower || 1 }} &bull; {{ s.tahun || '2026' }})</span>
+                </td>
+
+                <!-- SCENARIO CASE (Dari DB MySQL work_orders.scenario) -->
+                <td class="py-3.5 px-3 min-w-[200px] max-w-[280px]">
+                  <p
+                    v-if="s.scenario && String(s.scenario).trim()"
+                    class="text-xs font-medium text-slate-700 leading-snug line-clamp-2"
+                    :title="s.scenario"
+                  >
+                    {{ s.scenario }}
+                  </p>
+                  <span v-else class="text-[11px] italic text-slate-400">Data tidak ditemukan</span>
                 </td>
 
                 <!-- ARAH & AREA -->
-                <td class="py-3.5 px-3">
+                <td class="py-3.5 px-3 whitespace-nowrap">
                   <span class="px-2.5 py-0.5 rounded-md bg-teal-50 text-teal-800 font-bold text-[11px] border border-teal-200/60">{{ s.jenis || 'Backward' }}</span>
                   <span class="text-slate-500 ml-1.5 font-medium">{{ s.area || 'SJA Sukodono' }}</span>
                 </td>
@@ -70,19 +83,19 @@
 
                 <!-- DURASI AUDIT -->
                 <td class="py-3.5 px-3">
-                  <!-- State 1: Running -->
-                  <div v-if="isSessionRunning(s)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/90 text-xs font-semibold shadow-2xs">
+                  <!-- State 1: Running (Amber In-Progress Indicator) -->
+                  <div v-if="isSessionRunning(s)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/90 text-xs font-semibold shadow-2xs">
                     <span class="relative flex h-2 w-2">
-                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                      <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                     </span>
                     <span>Sedang Berjalan</span>
-                    <span class="font-mono font-bold text-emerald-900 ml-0.5">({{ getSessionRunningTimer(s) }})</span>
+                    <span class="font-mono font-bold text-amber-900 ml-0.5">({{ getSessionRunningTimer(s) }})</span>
                   </div>
 
                   <!-- State 2: Completed (Real Elapsed Stopwatch Duration) -->
                   <div v-else-if="isSessionCompleted(s)" class="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-slate-700">
-                    <svg class="w-3.5 h-3.5 text-teal-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                    <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
                     </svg>
                     <span>{{ getSessionDurationText(s) }}</span>
@@ -96,11 +109,11 @@
                 </td>
 
                 <!-- AKSI -->
-                <td class="py-3.5 px-3 text-right space-x-1.5">
+                <td class="py-3.5 px-3 text-right space-x-1.5 whitespace-nowrap">
                   <button
                     type="button"
                     @click="openSession(s.id)"
-                    class="px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs transition cursor-pointer shadow-2xs"
+                    class="px-3.5 py-1.5 rounded-xl bg-[#13201e] hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer shadow-2xs active:scale-98"
                   >
                     Buka Penelusuran
                   </button>
@@ -143,7 +156,7 @@
 
               <!-- Empty State -->
               <tr v-if="!traceabilitySessions || traceabilitySessions.length === 0">
-                <td colspan="6" class="py-8 text-center text-slate-400 text-xs">
+                <td colspan="7" class="py-8 text-center text-slate-400 text-xs">
                   Belum ada sesi Work Order. Silakan klik "Buat Sesi Traceability Baru".
                 </td>
               </tr>

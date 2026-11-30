@@ -16,8 +16,8 @@
 Sistem Traceability PT. Santos Jaya Abadi telah diaudit menggunakan standar **SJA-PRAS v1.0** dengan 5 pilar benchmark formal: **OWASP ASVS 5.0.0**, **NIST SP 800-218 SSDF v1.1**, **NIST SP 800-63B-4**, **NIST SP 800-34 Rev.1**, dan **SLSA v1.2**. Seluruh 12 Safety Gates berada pada status **PASS**, menghasilkan keputusan rilis **GO**.
 
 ### Git SHA Audited
-- **Current SHA**: `74ee1f07e4ef2ca9b592ea80cf70709a9c74341f`
-- **Previous SHA**: `74ee1f07e4ef2ca9b592ea80cf70709a9c74341f`
+- **Current SHA**: `0b67600f4f6c8be3702fd51ea970199a5eae1402`
+- **Previous SHA**: `0b67600f4f6c8be3702fd51ea970199a5eae1402`
 
 ### Changes Since Previous Audit
 - Penerapan kebijakan password NIST SP 800-63B-4 (>=15 karakter, blocklist) dan brute-force rate limiter.

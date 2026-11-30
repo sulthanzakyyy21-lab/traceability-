@@ -5,19 +5,23 @@ const { bulkInsertExcelData } = require('./excelService');
 const { QC_TABLES_BY_TOWER, getSpreadsheetId, fetchGoogleSheetBuffer } = require('../config/sheetConfig');
 const { getSpreadsheetFingerprint } = require('./sheetMetadataService');
 
-async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = false, lastSyncTime = 0) {
+async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = false, lastSyncTime = 0, cancelOpts = {}) {
+  const { signal, isCancelled } = cancelOpts;
+  if (isCancelled?.()) return { tower: towerKey, sheetId: customSheetId || getSpreadsheetId(towerKey), results: [], imported: 0, duplicates: 0, cancelled: true };
   const targetId = customSheetId || getSpreadsheetId(towerKey);
   const tables = QC_TABLES_BY_TOWER[towerKey] || [];
 
   let hasEmpty = false;
   for (const tbl of tables) {
+    if (isCancelled?.()) return { tower: towerKey, sheetId: targetId, results: [], imported: 0, duplicates: 0, cancelled: true };
     try {
       const [r] = await pool.query(`SELECT 1 FROM \`${tbl}\` LIMIT 1`);
       if (r.length === 0) { hasEmpty = true; break; }
     } catch {}
   }
 
-  const buffer = await fetchGoogleSheetBuffer(targetId, { isQc: true });
+  const buffer = await fetchGoogleSheetBuffer(targetId, { isQc: true, signal });
+  if (isCancelled?.()) return { tower: towerKey, sheetId: targetId, results: [], imported: 0, duplicates: 0, cancelled: true };
   const bufHash = crypto.createHash('md5').update(buffer).digest('hex');
   const FORCE_AFTER_MS = 30 * 60 * 1000; // Force setelah 30 menit
   const forceByTime = lastSyncTime > 0 && (Date.now() - lastSyncTime) > FORCE_AFTER_MS;
@@ -41,8 +45,9 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
   let duplicates = 0;
 
   for (const tbl of tables) {
+    if (isCancelled?.()) break;
     try {
-      const res = await bulkInsertExcelData(tbl, wb);
+      const res = await bulkInsertExcelData(tbl, wb, undefined, { fullSheetSync: true });
       results.push({
         table: tbl,
         tower: `Tower ${towerKey}`,

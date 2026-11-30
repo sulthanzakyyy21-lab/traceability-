@@ -48,7 +48,7 @@
                 <span class="font-extrabold uppercase text-[10px] px-2 py-0.5 rounded bg-teal-100 border border-teal-200 tracking-wider text-teal-900 shrink-0">
                   Akses Dibatasi
                 </span>
-                <span>Anda masuk sebagai <b>{{ authUser.full_name }} ({{ authRole.toUpperCase() }})</b>. Aksi kritis seperti impor file, sinkronisasi Google Sheets, dan penambahan data hanya dapat dieksekusi oleh <b>Super Admin</b>.</span>
+                <span>Anda masuk sebagai <b>{{ authUser?.full_name || 'Pengguna' }} ({{ (authRole || 'viewer').toUpperCase() }})</b>. Aksi kritis seperti impor file, sinkronisasi Google Sheets, dan penambahan data hanya dapat dieksekusi oleh <b>Super Admin</b>.</span>
               </div>
               <button
                 type="button"
@@ -352,6 +352,35 @@
               <input type="checkbox" v-model="ingestionConfirmed" />
               <span>Data sudah saya periksa dan sesuai</span>
             </label>
+
+            <!-- Live Progress Stream during Ingestion -->
+            <div v-if="syncProgress.isSyncing && ingestionSubmitting" class="p-3 bg-cyan-50 border border-cyan-200 rounded-xl space-y-2 slow-smooth-entrance">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800">
+                <span class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-cyan-600 animate-ping"></span>
+                  <span>Sedang memproses: <strong class="text-cyan-800">{{ syncProgress.currentLabel || syncProgress.currentTable || 'Menghubungi GSheet...' }}</strong></span>
+                </span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="font-mono text-cyan-700">{{ syncProgress.percent }}% ({{ syncProgress.completedCount }}/{{ syncProgress.totalCount }} tabel)</span>
+                  <button
+                    type="button"
+                    @click="cancelActiveSync()"
+                    :disabled="isCancellingSync || syncProgress.cancelling"
+                    class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                    title="Batalkan penarikan data Google Sheets"
+                  >
+                    <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                    <span>{{ (isCancellingSync || syncProgress.cancelling) ? 'Membatalkan...' : 'Batalkan' }}</span>
+                  </button>
+                </div>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-cyan-100 overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-cyan-500 to-emerald-600 transition-all duration-300 rounded-full" :style="{ width: Math.max(5, syncProgress.percent) + '%' }"></div>
+              </div>
+            </div>
 
             <!-- Action Bar -->
             <div class="clean-bar">

@@ -1,45 +1,7 @@
 const xlsx = require('xlsx');
 const { TABLE_COLUMNS_MAP, TABLE_METADATA } = require('../tableConfig');
 const { normHeader, matchColumns1to1, scoreTableMatch } = require('./headerMatcher');
-
-function excelValueToString(val) {
-  if (val === null || val === undefined || val === '') return null;
-  if (val instanceof Date) {
-    const pad = (n) => String(n).padStart(2, '0');
-    let y = val.getFullYear();
-    if (y === 1899 || y === 1900) return `${pad(val.getHours())}:${pad(val.getMinutes())}:${pad(val.getSeconds())}`;
-    if (y === 2055) y = 2025;
-    if (y > 2030 || y < 2000) y = new Date().getFullYear();
-    const mo = pad(val.getMonth() + 1), d = pad(val.getDate());
-    const h = pad(val.getHours()), mi = pad(val.getMinutes()), s = pad(val.getSeconds());
-    return (h === '00' && mi === '00' && s === '00') ? `${y}-${mo}-${d}` : `${y}-${mo}-${d} ${h}:${mi}:${s}`;
-  }
-
-  let str = String(val).trim();
-  if (str === '' || str === '1/0/00' || str === '0/0/00' || str.includes('/00/') || str.startsWith('0000-00-00') || str.endsWith('-00')) {
-    return null;
-  }
-
-  const dateMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(.*)$/);
-  if (dateMatch) {
-    let p1 = parseInt(dateMatch[1], 10), p2 = parseInt(dateMatch[2], 10), yr = parseInt(dateMatch[3], 10);
-    const rest = dateMatch[4] ? dateMatch[4].trim() : '';
-    if (yr < 100) yr = 2000 + yr;
-    if (yr === 2055) yr = 2025;
-    if (yr < 2000 || yr > 2030) yr = new Date().getFullYear();
-    const isMMDD = (p1 <= 12 && p2 > 12);
-    const day = isMMDD ? p2 : p1;
-    const month = isMMDD ? p1 : p2;
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      const pad = (n) => String(n).padStart(2, '0');
-      const datePart = `${yr}-${pad(month)}-${pad(day)}`;
-      return rest ? `${datePart} ${rest}` : datePart;
-    }
-  }
-
-  if (/^2020\d-/.test(str)) str = str.replace(/^2020(\d)-/, '202$1-');
-  return str;
-}
+const { excelValueToString } = require('./excelDateHelper');
 
 function findSheetAndColMapping(workbook, tableName, expectedCols, targetSheetName) {
   let bestSheet = null;

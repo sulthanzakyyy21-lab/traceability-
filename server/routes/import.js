@@ -6,18 +6,11 @@ const pool = require('../db');
 const { ALLOWED_TABLES, TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { TableNameParamSchema, PicRowsQuerySchema, InspectBodySchema } = require('../schemas/importSchema');
 const { inspectExcelWorkbook, bulkInsertExcelData } = require('../services/excelService');
-const { verifyToken, requireRole } = require('../middleware/auth');
+const { verifyToken, optionalToken, requireRole } = require('../middleware/auth');
 const { recordAuditLog } = require('../services/auditLogService');
+const { requireRecentBackup } = require('../services/backupService');
 const { getTableEquipments, getTableRows } = require('../services/importQueryService');
-
-function validateExcelMagicBytes(buffer) {
-  if (!buffer || buffer.length < 4) return false;
-  // ZIP / OpenXML (XLSX, XLSM): 50 4B 03 04
-  const isZip = buffer[0] === 0x50 && buffer[1] === 0x4B && buffer[2] === 0x03 && buffer[3] === 0x04;
-  // OLE2 Compound File (XLS): D0 CF 11 E0
-  const isOle = buffer[0] === 0xD0 && buffer[1] === 0xCF && buffer[2] === 0x11 && buffer[3] === 0xE0;
-  return isZip || isOle;
-}
+const { validateExcelMagicBytes } = require('../utils/excelMagic');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -36,10 +29,7 @@ router.post('/inspect', verifyToken, requireRole('admin'), upload.single('file')
     }
     const b = InspectBodySchema.safeParse(req.body);
     res.json(inspectExcelWorkbook(req.file.buffer, b.success ? b.data.pic : null, b.success ? b.data.tower : null));
-  } catch (err) {
-    console.error('[Import Inspect Error]:', err);
-    res.status(500).json({ error: 'Terjadi kesalahan internal saat inspeksi file Excel.' });
-  }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat inspeksi file Excel.' }); }
 });
 
 router.post('/:tableName', verifyToken, requireRole('admin'), upload.single('file'), async (req, res) => {
@@ -57,10 +47,7 @@ router.post('/:tableName', verifyToken, requireRole('admin'), upload.single('fil
       afterData: { insertedRows: result?.insertedRows, totalRows: result?.totalRows }
     });
     res.json(result);
-  } catch (err) {
-    console.error('[Import Bulk Error]:', err);
-    res.status(500).json({ error: 'Terjadi kesalahan internal saat impor data Excel ke database.' });
-  }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat impor data Excel ke database.' }); }
 });
 
 router.post('/:tableName/row', verifyToken, requireRole('admin'), async (req, res) => {
@@ -72,58 +59,48 @@ router.post('/:tableName/row', verifyToken, requireRole('admin'), async (req, re
     if (!rowData || typeof rowData !== 'object' || Object.keys(rowData).length === 0) {
       return res.status(400).json({ error: 'Data baris tidak boleh kosong.' });
     }
-    const [cols] = await pool.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME != 'id' ORDER BY ORDINAL_POSITION`, [tableName]);
+    const [cols] = await pool.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME NOT IN ('id', 'sheet_row') ORDER BY ORDINAL_POSITION`, [tableName]);
     const filtered = {};
     cols.forEach(c => { if (rowData[c.COLUMN_NAME] !== undefined && rowData[c.COLUMN_NAME] !== '') filtered[c.COLUMN_NAME] = rowData[c.COLUMN_NAME]; });
     if (Object.keys(filtered).length === 0) return res.status(400).json({ error: 'Tidak ada kolom valid yang terisi.' });
     const keys = Object.keys(filtered);
+    const whereSql = keys.map(k => `\`${k}\` <=> ?`).join(' AND ');
+    const [existing] = await pool.execute(`SELECT 1 FROM \`${tableName}\` WHERE ${whereSql} LIMIT 1`, Object.values(filtered));
+    if (existing.length > 0) return res.status(409).json({ error: `Data baris ini sudah ada di tabel ${tableName} (duplikasi ditolak).` });
     const [result] = await pool.execute(`INSERT INTO \`${tableName}\` (${keys.map(k => `\`${k}\``).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, Object.values(filtered));
     await recordAuditLog({
       userId: req.user?.id, username: req.user?.username, role: req.user?.role,
       action: 'INSERT', tableName, recordId: result.insertId, afterData: filtered, reason: 'Manual row insert'
     });
     res.json({ success: true, insertId: result.insertId, message: `1 baris berhasil ditambahkan ke ${tableName}.` });
-  } catch (err) {
-    console.error('[Import Row Error]:', err);
-    res.status(500).json({ error: 'Terjadi kesalahan internal saat menambahkan baris data.' });
-  }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat menambahkan baris data.' }); }
 });
 
 router.get('/:tableName/columns', verifyToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
-    const [cols] = await pool.query(`SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME != 'id' ORDER BY ORDINAL_POSITION`, [v.data.tableName]);
+    const [cols] = await pool.query(`SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME NOT IN ('id', 'sheet_row') ORDER BY ORDINAL_POSITION`, [v.data.tableName]);
     res.json({ table: v.data.tableName, columns: cols });
-  } catch (err) {
-    console.error('[Import Columns Error]:', err);
-    res.status(500).json({ error: 'Terjadi kesalahan internal saat membaca kolom tabel.' });
-  }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat membaca kolom tabel.' }); }
 });
 
 router.get('/:tableName/template', verifyToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
-    const { tableName } = v.data;
-    const columns = TABLE_COLUMNS_MAP[tableName];
-    if (!columns || columns.length === 0) {
-      return res.status(404).json({ error: `Definisi kolom untuk tabel ${tableName} tidak ditemukan.` });
-    }
+    const columns = TABLE_COLUMNS_MAP[v.data.tableName];
+    if (!columns || columns.length === 0) return res.status(404).json({ error: `Definisi kolom untuk tabel ${v.data.tableName} tidak ditemukan.` });
     const wb = xlsx.utils.book_new();
-    const ws = xlsx.utils.aoa_to_sheet([columns]);
-    xlsx.utils.book_append_sheet(wb, ws, 'Template');
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([columns]), 'Template');
     const buf = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    res.setHeader('Content-Disposition', `attachment; filename="template_${tableName}.xlsx"`);
+    res.setHeader('Content-Disposition', `attachment; filename="template_${v.data.tableName}.xlsx"`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.send(buf);
-  } catch (err) {
-    console.error('[Import Template Error]:', err);
-    res.status(500).json({ error: 'Terjadi kesalahan internal saat membuat file template Excel.' });
-  }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat membuat file template Excel.' }); }
 });
 
-router.delete('/all/clear-all', verifyToken, requireRole('admin'), async (req, res) => {
+router.delete('/all/clear-all', verifyToken, requireRole('admin'), requireRecentBackup(24), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.execute('SET FOREIGN_KEY_CHECKS = 0');
@@ -139,11 +116,8 @@ router.delete('/all/clear-all', verifyToken, requireRole('admin'), async (req, r
     res.json({ success: true, count: ALLOWED_TABLES.length, message: `Seluruh data pada ${ALLOWED_TABLES.length} tabel database berhasil dikosongkan.` });
   } catch (err) {
     try { await conn.execute('SET FOREIGN_KEY_CHECKS = 1'); } catch {}
-    console.error('[Import Clear Error]:', err);
     res.status(500).json({ error: 'Terjadi kesalahan internal saat mengosongkan data.' });
-  } finally {
-    conn.release();
-  }
+  } finally { conn.release(); }
 });
 
 router.delete('/:tableName/row/:id', verifyToken, requireRole('admin'), async (req, res) => {
@@ -160,13 +134,10 @@ router.delete('/:tableName/row/:id', verifyToken, requireRole('admin'), async (r
       action: 'DELETE', tableName: v.data.tableName, recordId: rowId, beforeData: existing[0] || null, reason: 'Admin row delete'
     });
     res.json({ success: true, message: `Baris data ID ${rowId} berhasil dihapus dari ${v.data.tableName}.` });
-  } catch (err) {
-    console.error('[Import Row Delete Error]:', err);
-    res.status(500).json({ error: 'Terjadi kesalahan internal saat menghapus baris data.' });
-  }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat menghapus baris data.' }); }
 });
 
-router.delete('/:tableName', verifyToken, requireRole('admin'), async (req, res) => {
+router.delete('/:tableName', verifyToken, requireRole('admin'), requireRecentBackup(24), async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
@@ -180,16 +151,26 @@ router.delete('/:tableName', verifyToken, requireRole('admin'), async (req, res)
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/:tableName/count', verifyToken, async (req, res) => {
+router.get('/all/counts', optionalToken, async (req, res) => {
+  try {
+    const unionSql = ALLOWED_TABLES.map(t => `SELECT '${t}' as tbl, COUNT(*) as cnt FROM \`${t}\``).join(' UNION ALL ');
+    const [rows] = await pool.query(unionSql);
+    const counts = {};
+    rows.forEach(r => { counts[r.tbl] = Number(r.cnt) || 0; });
+    res.json({ success: true, counts });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+router.get('/:tableName/count', optionalToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
     const [rows] = await pool.execute(`SELECT COUNT(*) as cnt FROM \`${v.data.tableName}\``);
-    res.json({ table: v.data.tableName, count: rows[0].cnt });
+    res.json({ table: v.data.tableName, count: Number(rows[0].cnt) || 0 });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/:tableName/equipments', verifyToken, async (req, res) => {
+router.get('/:tableName/equipments', optionalToken, async (req, res) => {
   try {
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });

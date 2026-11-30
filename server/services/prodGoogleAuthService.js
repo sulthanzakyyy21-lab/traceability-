@@ -40,7 +40,7 @@ async function getProdAccessToken() {
   return tokenResponse.token;
 }
 
-async function fetchProdSheetBuffer(sheetId) {
+async function fetchProdSheetBuffer(sheetId, options = {}) {
   const token = await getProdAccessToken();
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
   const res = await fetch(url, {
@@ -49,6 +49,7 @@ async function fetchProdSheetBuffer(sheetId) {
       'User-Agent': 'Traceability-SJA-Produksi/1.0',
     },
     redirect: 'follow',
+    signal: options.signal,
   });
 
   if (!res.ok) {

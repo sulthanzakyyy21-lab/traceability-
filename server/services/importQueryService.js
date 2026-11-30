@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { getTableSheetUrl } = require('../config/sheetConfig');
 
 async function getTableEquipments(tableName) {
   const [cols] = await pool.query(
@@ -33,7 +34,7 @@ async function getTableRows(tableName, queryParams) {
   const offset = (page - 1) * limit;
 
   const [cols] = await pool.query(
-    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME != 'id' ORDER BY ORDINAL_POSITION`,
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME NOT IN ('id', 'sheet_row') ORDER BY ORDINAL_POSITION`,
     [tableName]
   );
   const columns = cols.map(c => c.COLUMN_NAME);
@@ -155,7 +156,7 @@ async function getTableRows(tableName, queryParams) {
     }
   }
 
-  let orderClause = 'ORDER BY id ASC';
+  let orderClause = 'ORDER BY (sheet_row IS NULL) ASC, sheet_row ASC, id ASC';
   if (hasEquipmentFilter || isCipOrPaSearch || startDate || endDate) {
     if (stampCol && dateCol) {
       orderClause = `ORDER BY COALESCE(\`${stampCol}\`, \`${dateCol}\`) DESC, id DESC`;
@@ -171,7 +172,7 @@ async function getTableRows(tableName, queryParams) {
   const totalRows = countRows[0].cnt;
   const [rows] = await pool.execute(`SELECT * FROM \`${tableName}\` ${where} ${orderClause} LIMIT ${limit} OFFSET ${offset}`, params);
 
-  return { table: tableName, columns, totalRows, page, limit, totalPages: Math.ceil(totalRows / limit) || 1, rows };
+  return { table: tableName, columns, totalRows, page, limit, totalPages: Math.ceil(totalRows / limit) || 1, rows, sheetUrl: getTableSheetUrl(tableName) };
 }
 
 module.exports = {

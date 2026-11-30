@@ -40,7 +40,7 @@ async function getGbbAccessToken() {
   return tokenResponse.token;
 }
 
-async function fetchGbbSheetBuffer(sheetId) {
+async function fetchGbbSheetBuffer(sheetId, options = {}) {
   const token = await getGbbAccessToken();
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
   const res = await fetch(url, {
@@ -49,6 +49,7 @@ async function fetchGbbSheetBuffer(sheetId) {
       'User-Agent': 'Traceability-SJA-GBB/1.0',
     },
     redirect: 'follow',
+    signal: options.signal,
   });
 
   if (!res.ok) {

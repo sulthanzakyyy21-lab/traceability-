@@ -8,7 +8,7 @@ async function migrateUsersTable() {
       \`username\` VARCHAR(50) NOT NULL UNIQUE,
       \`password_hash\` VARCHAR(255) NOT NULL,
       \`full_name\` VARCHAR(100) NOT NULL,
-      \`role\` ENUM('admin', 'produksi', 'qc', 'viewer') NOT NULL DEFAULT 'viewer',
+      \`role\` ENUM('admin', 'produksi', 'qc', 'pa', 'viewer') NOT NULL DEFAULT 'viewer',
       \`department\` VARCHAR(50) DEFAULT 'General',
       \`is_active\` TINYINT(1) NOT NULL DEFAULT 1,
       \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,

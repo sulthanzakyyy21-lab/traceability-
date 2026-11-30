@@ -1272,3 +1272,171 @@ select.clean-select option {
   color: #64748b;
 }
 
+/* ── ANIMATEICONS SVG MICRO-ANIMATIONS (6s Loop & Hover Immediate Trigger - Smooth & Calm) ── */
+/* 1. Box / Package (Card 1) */
+@keyframes boxPerimeterAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  22% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes boxSpineAnim {
+  0%, 10% { stroke-dashoffset: 100; opacity: 0; }
+  16% { opacity: 1; }
+  28% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes boxBounceAnim {
+  0%, 20% { transform: scale(1) rotate(0deg); }
+  26% { transform: scale(1.08) rotate(-2deg); }
+  31% { transform: scale(0.98) rotate(1deg); }
+  36% { transform: scale(1) rotate(0deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.anim-box .box-perimeter {
+  stroke-dasharray: 100;
+  animation: boxPerimeterAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-box .box-spine {
+  stroke-dasharray: 100;
+  animation: boxSpineAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-box {
+  animation: boxBounceAnim 6s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+/* 2. Calendar (Card 2) */
+@keyframes calHanger1Anim {
+  0% { transform: translateY(-4px); opacity: 0; }
+  10% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes calHanger2Anim {
+  0%, 4% { transform: translateY(-4px); opacity: 0; }
+  14% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes calBodyAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  24% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes calHeaderAnim {
+  0%, 12% { transform: scaleX(0); opacity: 0; }
+  25% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+@keyframes calDatePopAnim {
+  0%, 18% { transform: scale(0); opacity: 0; }
+  26% { transform: scale(1.25); opacity: 1; }
+  32% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.anim-cal .cal-hanger-1 {
+  animation: calHanger1Anim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-hanger-2 {
+  animation: calHanger2Anim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-body {
+  stroke-dasharray: 100;
+  animation: calBodyAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-header-line {
+  transform-origin: 3px 10px;
+  animation: calHeaderAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-date {
+  transform-origin: center;
+  animation: calDatePopAnim 6s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+/* 3. Scale / Weight (Card 3) */
+@keyframes scalePillarAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  20% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes scaleTiltAnim {
+  0%, 8% { transform: rotate(0deg); }
+  16% { transform: rotate(-5deg); }
+  24% { transform: rotate(3.5deg); }
+  30% { transform: rotate(-1deg); }
+  35% { transform: rotate(0deg); }
+  100% { transform: rotate(0deg); }
+}
+.anim-scale .scale-pillar {
+  stroke-dasharray: 100;
+  animation: scalePillarAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-scale .scale-tilt-group {
+  transform-origin: 12px 6px;
+  animation: scaleTiltAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* 4. Trend Up (Card 4) */
+@keyframes trendPolylineAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  24% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes trendArrowAnim {
+  0%, 18% { transform: scale(0); opacity: 0; }
+  26% { transform: scale(1.2) translate(1px, -1px); opacity: 1; }
+  32% { transform: scale(1) translate(0, 0); opacity: 1; }
+  100% { transform: scale(1) translate(0, 0); opacity: 1; }
+}
+.anim-trend .trend-polyline {
+  stroke-dasharray: 100;
+  animation: trendPolylineAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-trend .trend-arrow {
+  transform-origin: 22px 7px;
+  animation: trendArrowAnim 6s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+/* ── HOVER IMMEDIATE TRIGGER ON CARD (PLAYS INSTANTLY IN 2.4S) ── */
+.group:hover .box-perimeter { animation: boxPerimeterAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .box-spine { animation: boxSpineAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .anim-box { animation: boxBounceAnim 2.4s cubic-bezier(0.34, 1.2, 0.64, 1) forwards !important; }
+
+.group:hover .cal-hanger-1 { animation: calHanger1Anim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-hanger-2 { animation: calHanger2Anim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-body { animation: calBodyAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-header-line { animation: calHeaderAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-date { animation: calDatePopAnim 2.4s cubic-bezier(0.34, 1.2, 0.64, 1) forwards !important; }
+
+.group:hover .scale-pillar { animation: scalePillarAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .scale-tilt-group { animation: scaleTiltAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+
+.group:hover .trend-polyline { animation: trendPolylineAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .trend-arrow { animation: trendArrowAnim 2.4s cubic-bezier(0.34, 1.2, 0.64, 1) forwards !important; }
+
+@keyframes livingCardGlow {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(1.04);
+  }
+}
+
+.living-glow {
+  animation: livingCardGlow 6s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-box, .anim-cal, .anim-scale, .anim-trend, .living-glow,
+  .box-perimeter, .box-spine, .cal-hanger-1, .cal-hanger-2, .cal-body, .cal-header-line, .cal-date,
+  .scale-pillar, .scale-tilt-group, .trend-polyline, .trend-arrow {
+    animation: none !important;
+  }
+}
+
+

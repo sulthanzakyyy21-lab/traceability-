@@ -9,7 +9,7 @@ async function getDryerFlow(batch, tahun, tower) {
   try {
     const [tableCols] = await pool.query(
       `SELECT COLUMN_NAME FROM information_schema.COLUMNS 
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME != 'id'
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME NOT IN ('id', 'sheet_row')
        ORDER BY ORDINAL_POSITION`,
       [dryerTable]
     );

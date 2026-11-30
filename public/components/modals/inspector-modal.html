@@ -229,9 +229,9 @@
         </div>
 
         <!-- Inspector Body -->
-        <div class="flex-1 overflow-auto bg-slate-100/70 p-3 sm:p-4">
+        <div class="flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-100/70 p-3 sm:p-4">
           <!-- 1. CHECKLIST CIP / COP TABLE (Standard Form QF/PDQC/SS/010 Format) -->
-          <div v-if="activeInspectModal.type === 'cip' || activeInspectModal.type === 'cop'" class="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
+          <div v-if="activeInspectModal.type === 'cip' || activeInspectModal.type === 'cop'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
             <table class="w-full min-w-[1050px] text-left text-xs border-collapse">
               <thead class="sticky top-0 z-10 shadow-2xs font-bold uppercase tracking-wider text-[11px]">
                 <tr class="bg-blue-700 text-white">
@@ -311,7 +311,7 @@
           </div>
 
           <!-- 2. CHECKLIST EMP INTERNAL (Non-Pathogen Form F/QC.2.35) -->
-          <div v-else-if="activeInspectModal.type === 'emp_internal'" class="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
+          <div v-else-if="activeInspectModal.type === 'emp_internal'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
             <table class="w-full min-w-[1100px] text-left text-xs border-collapse">
               <thead class="sticky top-0 z-10 shadow-2xs font-bold uppercase tracking-wider text-[11px]">
                 <tr class="bg-blue-700 text-white">
@@ -389,7 +389,7 @@
           </div>
 
           <!-- 3. CHECKLIST EMP EKSTERNAL (Pathogen External Lab Testing) -->
-          <div v-else-if="activeInspectModal.type === 'emp_external'" class="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
+          <div v-else-if="activeInspectModal.type === 'emp_external'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
             <table class="w-full min-w-[950px] text-left text-xs border-collapse">
               <thead class="sticky top-0 z-10 shadow-2xs font-bold uppercase tracking-wider text-[11px]">
                 <tr class="bg-blue-700 text-white">
@@ -444,7 +444,7 @@
           </div>
 
           <!-- 4. CHECKLIST AIR BACTERIA EXPOSED (Form F/QC.2.5 - TPC & Yeast/Mold) -->
-          <div v-else-if="activeInspectModal.type === 'abe'" class="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
+          <div v-else-if="activeInspectModal.type === 'abe'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
             <table class="w-full min-w-[980px] text-left text-xs border-collapse">
               <thead class="sticky top-0 z-10 shadow-2xs font-bold tracking-wider text-[11px]">
                 <!-- Baris Informasi Sesi Sesuai Form Asli -->
@@ -529,7 +529,7 @@
               </tbody>
             </table>
           </div>
-          <div v-else-if="activeInspectModal.type === 'qc_checklist'" class="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
+          <div v-else-if="activeInspectModal.type === 'qc_checklist'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
             <!-- Mode A: Checklist Evaluasi Parameter Mutu -->
             <table v-if="inspectQcMode === 'checklist'" class="w-full min-w-[900px] text-left text-xs border-collapse">
               <thead class="sticky top-0 z-10 shadow-2xs font-bold uppercase tracking-wider text-[11px]">
@@ -614,11 +614,11 @@
           </div>
 
           <!-- 2. SCADA / PROD / QC / PA STACKED TABLE (Clean Bright Blue Table Header) -->
-          <div v-else-if="activeInspectModal.columns" class="space-y-3">
+          <div v-else-if="activeInspectModal.columns" class="flex-1 min-h-0 flex flex-col gap-3">
             <!-- Water Process Notice for Integrated Table (Option 1) -->
             <div
               v-if="activeInspectModal.tableName && activeInspectModal.tableName.includes('fwt')"
-              class="px-4 py-2.5 bg-cyan-50/90 border border-cyan-200 rounded-xl flex items-center justify-between text-xs text-slate-900 shadow-2xs"
+              class="px-4 py-2.5 bg-cyan-50/90 border border-cyan-200 rounded-xl flex items-center justify-between text-xs text-slate-900 shadow-2xs shrink-0"
             >
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
@@ -632,9 +632,9 @@
               </div>
             </div>
 
-            <div class="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
+            <div class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
               <table class="param-stacked-table mb-0 w-full text-xs">
-              <thead class="sticky top-0 z-10">
+              <thead class="sticky top-0 z-20">
                 <tr>
                   <th class="param-th-no" :style="activeInspectModal.tableName?.startsWith('qc_') ? 'background:#b45309 !important; border-color:#92400e !important;' : ''">No</th>
                   <th v-for="col in visibleInspectColumns" :key="col" :class="activeInspectModal.tableName?.startsWith('qc_') ? 'param-amber-th' : 'param-green-th'" :title="col">
@@ -680,9 +680,9 @@
                 </tr>
               </tbody>
               <!-- Baris Kalkulasi Ala Spreadsheet di Footer Inspect Table (QC & General Tables) -->
-              <tfoot v-if="visibleInspectColumns.length > 0">
-                <tr class="bg-blue-50/90 font-bold border-t-2 border-blue-300 text-blue-950">
-                  <td class="param-td-no text-center p-1 bg-blue-100/90 whitespace-nowrap">
+              <tfoot v-if="visibleInspectColumns.length > 0" class="sticky bottom-0 z-20">
+                <tr class="bg-blue-50 font-bold text-blue-950 shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
+                  <td class="param-td-no text-center p-1 !bg-blue-100 whitespace-nowrap" style="box-shadow: inset 0 2px 0 #93c5fd;">
                     <select
                       v-model="inspectCalcMode"
                       class="text-[10px] font-bold font-sans bg-white text-blue-950 border border-blue-300 rounded px-1.5 py-0.5 cursor-pointer shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 uppercase tracking-wider"
@@ -697,13 +697,26 @@
                       <option value="count_num">Cell Angka</option>
                     </select>
                   </td>
-                  <td v-for="col in visibleInspectColumns" :key="col" class="param-td font-semibold text-[11px]">
+                  <td v-for="col in visibleInspectColumns" :key="col" class="param-td !bg-blue-50 font-semibold text-[11px]" style="box-shadow: inset 0 2px 0 #93c5fd;">
                     <template v-if="inspectCalcMode !== 'none'">
-                      <span v-if="inspectCalculations[col] !== undefined && inspectCalculations[col] !== '-'" class="inline-flex items-center gap-1 font-mono font-bold text-blue-950 bg-blue-100 px-1.5 py-0.5 rounded shadow-2xs">
+                      <!-- Kolom numerik: badge biru dengan label mode kalkulasi -->
+                      <span
+                        v-if="inspectCalculations[col] !== undefined && inspectCalculations[col] !== '-' && !inspectCalculations['_counta_' + col]"
+                        class="inline-flex items-center gap-1 font-mono font-bold text-blue-950 bg-blue-100 px-1.5 py-0.5 rounded shadow-2xs"
+                      >
                         <span class="text-[9px] font-normal text-blue-700">{{ getCalcModeLabel(inspectCalcMode) }}:</span>
                         <span>{{ inspectCalculations[col] }}</span>
                       </span>
-                      <span v-else class="text-slate-400 font-normal text-[10px]">-</span>
+                      <!-- Kolom teks / tanggal / campuran: badge slate dengan label "Sel:" (COUNTA) -->
+                      <span
+                        v-else-if="inspectCalculations[col] !== undefined && inspectCalculations['_counta_' + col]"
+                        class="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-white px-1.5 py-0.5 rounded shadow-2xs border border-slate-300"
+                        title="Jumlah sel berisi (COUNTA)"
+                      >
+                        <span class="text-[9px] font-normal text-slate-500">Sel:</span>
+                        <span>{{ inspectCalculations[col] }}</span>
+                      </span>
+                      <span v-else class="text-slate-300 font-normal text-[10px]">-</span>
                     </template>
                     <template v-else>
                       <span class="text-slate-300 font-normal text-[10px]">-</span>

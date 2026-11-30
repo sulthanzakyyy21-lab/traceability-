@@ -2,7 +2,7 @@ name: SJA Traceability CI & Production Quality Gate
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'fix/**' ]
   pull_request:
     branches: [ main, master ]
 
@@ -51,6 +51,7 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja < pa_schema.sql
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/createGbbTables.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
@@ -65,15 +66,20 @@ jobs:
           node -c server/routes/auth.js
           node -c server/routes/import.js
           node -c server/routes/trace.js
+          node -c server/routes/scanner.js
+          node -c server/routes/gsheet.js
           echo "✅ Seluruh file backend valid dan mematuhi batas arsitektur."
 
-      - name: 6. Run Automated Test Suite (15 Test Cases)
+      - name: 6. Run Automated Test Suite (System, Security & Scanner)
         env:
           DB_HOST: 127.0.0.1
           DB_USER: root
           DB_PASSWORD: ''
           DB_NAME: db_traceability_sja
-        run: npm test
+          JWT_SECRET: ci-ephemeral-jwt-secret-sja-pras-v1-test-only
+        run: |
+          npm test
+          node --test test/scanner.test.js
 
   # ══════════════════════════════════════════════════════════════
   # 2. Frontend Build & Bundle Verification
@@ -97,6 +103,8 @@ jobs:
           node -c public/flowSections.js
           node -c public/js/clusterTraceStore.js
           node -c public/js/authStore.js
+          node -c public/js/dataScannerModule.js
+          node -c public/js/app-main.js
           test -f public/index.html
           echo "✅ Script frontend dan aset HTML tervalidasi."
 

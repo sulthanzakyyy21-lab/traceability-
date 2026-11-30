@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const { saveVerification, resetVerification, getVerification } = require('../services/verificationService');
-const { verifyToken, requireRole } = require('../middleware/auth');
+const { verifyToken, optionalToken, requireRole } = require('../middleware/auth');
+const { recordAuditLog } = require('../services/auditLogService');
 
-router.post('/', verifyToken, async (req, res) => {
+router.post('/', verifyToken, requireRole('admin', 'produksi', 'pa'), async (req, res) => {
   try {
     const {
       no_batch, tahun, tower, konsentrasi_lye, helper_packing,
@@ -26,6 +27,17 @@ router.post('/', verifyToken, async (req, res) => {
       status_produksi,
       action
     });
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: action === 'unverify_pa' || action === 'unverify_produksi' ? 'UNVERIFY' : (status_pa === 'verified' && status_produksi === 'verified' ? 'VERIFY_LOCKED' : 'VERIFY_UPDATE'),
+      tableName: 'audit_manual_verifications',
+      recordId: String(no_batch).trim(),
+      reason: action ? `Aksi ${action} pada batch ${no_batch}` : `Update verifikasi batch ${no_batch} (PA: ${status_pa || '-'}, Prod: ${status_produksi || '-'})`,
+      afterData: saved,
+      ipAddress: req.ip || req.connection?.remoteAddress
+    });
     return res.json({ success: true, verification: saved });
   } catch (err) {
     console.error('POST /api/trace/verify error:', err);
@@ -40,6 +52,16 @@ router.post('/reset', verifyToken, requireRole('admin'), async (req, res) => {
       return res.status(400).json({ success: false, error: 'no_batch wajib diisi.' });
     }
     await resetVerification(no_batch, tahun || 2026, tower || '1');
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'RESET_VERIF',
+      tableName: 'audit_manual_verifications',
+      recordId: String(no_batch).trim(),
+      reason: `Reset verifikasi manual batch ${no_batch} (Tower ${tower || '1'})`,
+      ipAddress: req.ip || req.connection?.remoteAddress
+    });
     return res.json({ success: true, message: 'Verifikasi manual berhasil direset.' });
   } catch (err) {
     console.error('POST /api/trace/verify/reset error:', err);

@@ -1,124 +1,888 @@
     <!-- ══════════════════════════════════════════════════════════════
-         TAB 0: DASHBOARD UTAMA
+         TAB 0: DASHBOARD UTAMA — MONITOR INTEGRITAS & SCAN DATA ERROR
+         (SJA BENTO INDUSTRIAL REDESIGN - 100% PURE DB - ZERO HARDCODED)
     ══════════════════════════════════════════════════════════════ -->
-    <div v-show="activeTab === 'dashboard'" class="space-y-5 no-print">
+    <div id="dashboard-view-container" v-show="activeTab === 'dashboard'" class="space-y-4 no-print">
 
-      <!-- ── HERO OVERVIEW BANNER DASHBOARD (DELAY-2) ── -->
-      <div class="rounded-2xl p-6 relative overflow-hidden border border-slate-200 shadow-xs bg-white text-slate-900 luxury-reveal delay-2">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-2 mb-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
-              <span class="text-[11px] font-bold text-cyan-700 uppercase tracking-wider">Sistem Aktif &bull; PT. Santos Jaya Abadi</span>
-            </div>
-            <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-1">Traceability System Dashboard</h1>
-            <p class="text-xs text-slate-600 max-w-2xl leading-relaxed">Sistem penelusuran alur rantai pasok dan verifikasi mutu produksi kopi instan dari bahan baku mentah, penyangraian, ekstraksi, hingga pengemasan produk jadi.</p>
-          </div>
-          <div class="shrink-0 flex items-center gap-2.5">
+      <!-- ── 1. HERO TITLE & ACTION CONTROLS (STAGGER 1) ── -->
+      <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 cascade-entry delay-hero mb-2 relative z-30">
+        <div class="min-w-0">
+          <!-- Main Title -->
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-[#13201e] tracking-tight leading-tight">
+            Monitor Integritas Data Spreadsheet
+          </h1>
+        </div>
+
+        <!-- Hero Actions: Primary Scan Button + Clear -->
+        <div class="flex items-center gap-2 shrink-0 self-start sm:self-auto relative z-40">
+          <!-- Solid Primary Scan Button with Division Picker Dropdown -->
+          <div class="relative z-50" id="scanBtnWrap">
             <button
               type="button"
-              @click="activeTab = 'pipeline'"
-              class="px-5 py-2.5 bg-cyan-700 hover:bg-cyan-800 text-white font-bold rounded-xl text-xs shadow-xs transition-all flex items-center gap-2 cursor-pointer btn-action border border-cyan-700"
+              @click="toggleScanDropdown()"
+              :disabled="scanLoading || !authIsLoggedIn"
+              class="px-5 py-2.5 rounded-full bg-gradient-to-br from-[#0f5c55] to-[#197a70] hover:from-[#134e4a] hover:to-[#0f5c55] text-white font-bold text-[13px] shadow-sm hover:shadow transition-all duration-150 flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              :title="!authIsLoggedIn ? 'Silakan login terlebih dahulu untuk memindai data' : 'Pilih divisi untuk memindai baris error di Google Sheets'"
             >
-              <svg class="w-4 h-4 text-cyan-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-              <span>Buka Penelusuran Batch</span>
-              <svg class="w-3.5 h-3.5 text-cyan-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+              <svg v-if="scanLoading" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+              </svg>
+              <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>{{ scanLoading ? 'Memindai...' : (scanHasAnyScanned ? 'Scan Ulang Error' : 'Scan Data Error') }}</span>
+              <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="{ 'rotate-180': scanDropdownOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <!-- Dropdown Pilihan Divisi Sebelum Scan Berjalan -->
+            <div
+              v-show="scanDropdownOpen"
+              class="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white border border-[#e1e7e5] py-2 z-50 text-left transition-all animate-fadeIn"
+              style="box-shadow: 0 18px 42px -6px rgba(19, 32, 30, 0.22), 0 4px 14px rgba(19, 32, 30, 0.08);"
+            >
+              <div class="px-3.5 py-1.5 text-[11px] font-black text-[#637572] uppercase tracking-wider border-b border-[#e1e7e5]">
+                Pilih Divisi yang Mau Dipindai:
+              </div>
+              <div class="p-1.5 space-y-1">
+                <button
+                  type="button"
+                  @click="startScanWithScope('all')"
+                  class="w-full px-3 py-2 rounded-xl text-xs font-bold text-[#13201e] hover:bg-[#dff0ed] hover:text-[#0f5c55] flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-[#0f5c55]"></span>
+                    Semua Divisi
+                  </span>
+                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">45 Tabel</span>
+                </button>
+                <button
+                  type="button"
+                  @click="startScanWithScope('div:Produksi')"
+                  class="w-full px-3 py-2 rounded-xl text-xs font-bold text-[#13201e] hover:bg-[#dff0ed] hover:text-[#0f5c55] flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    Divisi Produksi
+                  </span>
+                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">11 Tabel</span>
+                </button>
+                <button
+                  type="button"
+                  @click="startScanWithScope('div:QC')"
+                  class="w-full px-3 py-2 rounded-xl text-xs font-bold text-[#13201e] hover:bg-[#dff0ed] hover:text-[#0f5c55] flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+                    Divisi QC
+                  </span>
+                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">22 Tabel</span>
+                </button>
+                <button
+                  type="button"
+                  @click="startScanWithScope('div:PA')"
+                  class="w-full px-3 py-2 rounded-xl text-xs font-bold text-[#13201e] hover:bg-[#dff0ed] hover:text-[#0f5c55] flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    Divisi PA
+                  </span>
+                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">8 Tabel</span>
+                </button>
+                <button
+                  type="button"
+                  @click="startScanWithScope('div:RMW')"
+                  class="w-full px-3 py-2 rounded-xl text-xs font-bold text-[#13201e] hover:bg-[#dff0ed] hover:text-[#0f5c55] flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                    Divisi RMW
+                  </span>
+                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">4 Tabel</span>
+                </button>
+              </div>
+
+              <!-- Opsi Segarkan Tampilan Saja (Ambil dari DB Lokal tanpa Scan Ulang Google Sheets) -->
+              <div class="pt-1.5 mt-1 border-t border-[#e1e7e5] px-1.5">
+                <button
+                  type="button"
+                  @click="loadScannerResults(); closeScanDropdown();"
+                  class="w-full px-3 py-2 rounded-xl text-xs font-semibold text-[#637572] hover:bg-slate-100 hover:text-[#0f5c55] flex items-center justify-between transition-colors cursor-pointer"
+                  title="Muat ulang data anomali terakhir dari database tanpa memindai ulang Google Sheets"
+                >
+                  <span class="flex items-center gap-2">
+                    <svg class="w-3.5 h-3.5 text-[#637572]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                    </svg>
+                    <span>Segarkan dari Database</span>
+                  </span>
+                  <span class="text-[10px] text-[#637572] bg-slate-100 px-1.5 py-0.5 rounded">Cepat</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Clear Icon Button (Admin Only) -->
+          <button
+            v-if="isAdmin && scanHasAnyScanned"
+            type="button"
+            @click="clearScannerResults()"
+            :disabled="scanLoading"
+            title="Bersihkan riwayat hasil pemindaian"
+            class="w-9 h-9 rounded-full bg-white border border-[#e1e7e5] text-rose-500 hover:text-rose-700 hover:border-rose-300 hover:bg-rose-50 hover:shadow-xs flex items-center justify-center cursor-pointer transition-all active:scale-95 disabled:opacity-40"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Live Progress Bar saat Scanning -->
+      <div v-if="scanLoading" class="p-4 rounded-3xl bg-white border border-[#e1e7e5] shadow-xs mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+          <span class="font-bold text-[#13201e] flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="(scanCancelling || scanProgress.cancelling) ? 'bg-amber-500 animate-pulse' : 'bg-[#0f5c55] animate-ping'"></span>
+            <span class="truncate">Memindai: <span class="text-[#0f5c55] font-mono font-bold">{{ scanProgress.currentLabel || 'Menyiapkan...' }}</span></span>
+          </span>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span class="font-mono font-bold text-[#637572]">
+              {{ scanProgress.completedCount }} / {{ scanProgress.totalCount }} tabel ({{ scanProgressPercent }}%)
+            </span>
+            <button
+              type="button"
+              @click="cancelDataScan()"
+              :disabled="scanCancelling || scanProgress.cancelling"
+              class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1"
+              title="Hentikan proses pemindaian yang sedang berjalan"
+            >
+              <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+              <span>{{ (scanCancelling || scanProgress.cancelling) ? 'Membatalkan...' : 'Batalkan' }}</span>
             </button>
           </div>
         </div>
+        <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+          <div class="h-full bg-[#0f5c55] transition-all duration-300 rounded-full" :style="{ width: Math.max(6, scanProgressPercent) + '%' }"></div>
+        </div>
       </div>
 
-      <!-- ── 4 STAT CARDS (DELAY-3) ── -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 luxury-reveal delay-3">
-        <!-- Card 1: Total Record (Warm Caramel Accent) -->
-        <div class="glass-card cascade-item rounded-xl p-4 flex items-center gap-3.5 border border-cyan-100 border-t-3 border-t-cyan-500 shadow-xs bg-white/95">
-          <div class="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 flex items-center justify-center text-cyan-600 shrink-0 shadow-2xs">
-            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Record</div>
-            <div class="text-xl font-black text-slate-900 font-mono leading-tight">{{ totalDatabaseRecords }}</div>
-            <div class="text-[9.5px] text-cyan-700 font-bold">Tower 1 &amp; Tower 2</div>
-          </div>
-        </div>
-        <!-- Card 2: Status Mutu (Espresso Accent) -->
-        <div class="glass-card cascade-item rounded-xl p-4 flex items-center gap-3.5 border border-cyan-100 border-t-3 border-t-cyan-500 shadow-xs bg-white/95">
-          <div class="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-center text-cyan-600 shrink-0 shadow-2xs">
-            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Status Mutu</div>
-            <div class="text-xl font-black text-emerald-800 leading-tight">Valid</div>
-            <div class="text-[9.5px] text-emerald-700 font-bold">22 Parameter QC Aktif</div>
-          </div>
-        </div>
-        <!-- Card 3: Cloud Sync (Slate Taupe Accent) -->
-        <div class="glass-card cascade-item rounded-xl p-4 flex items-center gap-3.5 border border-cyan-100 border-t-3 border-t-cyan-500 shadow-xs bg-white/95">
-          <div class="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 flex items-center justify-center text-cyan-600 shrink-0 shadow-2xs">
-            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"></path><polyline points="12 12 12 18 16 14"></polyline></svg>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Cloud Sync</div>
-            <div class="text-xl font-black text-slate-900 leading-tight">Aktif</div>
-            <div class="text-[9.5px] text-slate-500 font-bold">Google Drive Enterprise</div>
-          </div>
-        </div>
-        <!-- Card 4: Database MySQL (Warm Sand Accent) -->
-        <div class="glass-card cascade-item rounded-xl p-4 flex items-center gap-3.5 border border-cyan-100 border-t-3 border-t-cyan-500 shadow-xs bg-white/95">
-          <div class="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 shadow-2xs" :class="dbConnected ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-rose-50 border-rose-300 text-rose-800'">
-            <div class="w-full h-full flex items-center justify-center">
-              <span class="w-2.5 h-2.5 rounded-full inline-block" :class="dbConnected ? 'bg-emerald-500 shadow-xs' : 'bg-rose-500 animate-pulse'"></span>
+      <!-- Error Banner jika scan gagal -->
+      <div v-if="scanError" class="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between mb-3">
+        <span class="font-semibold">{{ scanError }}</span>
+        <button type="button" @click="scanError = ''" class="text-rose-500 hover:text-rose-800 font-bold ml-3 cursor-pointer">&times;</button>
+      </div>
+
+      <!-- ── 2. ROW 4 KARTU METRIK DIVISI DENGAN PHYSICAL SLIDING INDICATOR (STAGGER 2) ── -->
+      <section class="bento-kpi-grid" id="bentoKpiGrid" aria-label="Ringkasan Masalah per Divisi">
+        
+        <!-- Physical Sliding Highlight Layer (Meluncur Halus Saat Pindah Divisi) -->
+        <div class="bento-kpi-slider" id="kpiSliderIndicator"></div>
+
+        <div
+          v-for="(card, idx) in scanDivisionCards"
+          :key="card.division"
+          :data-kpi-div="card.division"
+          @click="toggleScanDivisionFilter(card.division)"
+          class="bento-kpi cascade-entry"
+          :class="[
+            'delay-kpi-' + (idx + 1),
+            (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
+          ]"
+        >
+          <!-- Card Header -->
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>{{ card.division }}</b>
+              <span>{{ card.scannedTables }}/{{ card.totalTables }} tabel dipindai</span>
+            </div>
+
+            <!-- Dynamic Division Thematic Icon -->
+            <div class="bento-kpi-icon">
+              <!-- Produksi Wave Chart Icon -->
+              <svg v-if="card.division === 'Produksi'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+              </svg>
+              <!-- QC Beaker / Flask Icon -->
+              <svg v-else-if="card.division === 'QC'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6"/><path d="M10 9h4"/><path d="M10 3v6L5 19a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3L14 9V3"/>
+              </svg>
+              <!-- PA Cube Icon -->
+              <svg v-else-if="card.division === 'PA'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+              </svg>
+              <!-- RMW Grid Icon -->
+              <svg v-else class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+                <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 4v16"/>
+              </svg>
             </div>
           </div>
-          <div>
-            <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Database MySQL</div>
-            <div class="text-xl font-black leading-tight" :class="dbConnected ? 'text-emerald-800' : 'text-rose-700'">{{ dbConnected ? 'Terhubung' : 'Offline' }}</div>
-            <div class="text-[9.5px] font-bold" :class="dbConnected ? 'text-slate-500' : 'text-rose-600'">{{ dbConnected ? 'Sukodono &bull; Live Pool' : 'Koneksi Terputus' }}</div>
+
+          <!-- Main Value Number -->
+          <div class="bento-kpi-num">
+            <span>{{ getAnimKpiNum(card) }}</span>
+            <small>
+              <template v-if="card.scannedTables === 0">belum scan</template>
+              <template v-else-if="card.errorCount > 0">error</template>
+              <template v-else-if="card.warningCount > 0">peringatan</template>
+              <template v-else>error</template>
+            </small>
+          </div>
+
+          <!-- Footer Badge -->
+          <div class="bento-kpi-foot">
+            <span
+              class="bento-chip"
+              :class="[
+                (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi'))
+                  ? ''
+                  : (card.scannedTables === 0 ? '' : (card.errorCount === 0 && card.division === 'PA' ? 'ok' : (card.warningCount > 0 ? '' : (card.errorCount > 0 ? 'err' : 'ok'))))
+              ]"
+            >
+              <template v-if="card.scannedTables === 0">Belum dipindai</template>
+              <template v-else-if="card.division === 'PA' && card.errorCount === 0">0 error</template>
+              <template v-else-if="card.warningCount > 0">+{{ card.warningCount }} peringatan</template>
+              <template v-else-if="card.errorCount > 0">{{ card.errorCount }} error</template>
+              <template v-else>0 error</template>
+            </span>
           </div>
         </div>
-      </div>
 
-      <!-- ── SHORTCUT NAVIGASI (DELAY-4) ── -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 luxury-reveal delay-4">
-        <!-- Tile 1: Penelusuran Batch -->
-        <button @click="activeTab = 'pipeline'" class="glass-card cascade-item rounded-xl p-5 flex items-start gap-3.5 border border-cyan-100 shadow-xs hover:border-cyan-400 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer text-left group btn-action bg-white/95">
-          <div class="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 flex items-center justify-center text-cyan-600 shrink-0 group-hover:bg-cyan-500 group-hover:text-white transition-all shadow-2xs">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><circle cx="6" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="12" r="3"></circle><path d="M6 9v6"></path><path d="M9 6h4a5 5 0 0 1 5 5v1"></path></svg>
-          </div>
+      </section>
+
+      <!-- ── 3. BENTO MIDDLE SECTION (BARS & GAUGE - STAGGER 3) ── -->
+      <section class="bento-mid-grid cascade-entry delay-bento">
+
+        <!-- Card Kiri: Masalah per divisi (Horizontal Progress Bars) -->
+        <div class="bento-card flex flex-col justify-between">
           <div>
-            <div class="font-bold text-sm text-slate-900 group-hover:text-cyan-600 transition-colors">Penelusuran Batch</div>
-            <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Lacak alur rantai proses produksi secara visual per stasiun</div>
+            <div class="bento-card-head">
+              <div>
+                <h2>Masalah per divisi</h2>
+                <p class="hint">
+                  Distribusi {{ animTotalErrors }} error dan {{ animTotalWarnings }} peringatan aktif
+                </p>
+              </div>
+              <!-- Legend -->
+              <div class="bento-legend">
+                <span><i style="background:#e12d4b"></i> Error</span>
+                <span><i class="bento-bar-w" style="border:1px solid #d48200"></i> Peringatan</span>
+              </div>
+            </div>
+
+            <!-- Dynamic Bar Rows -->
+            <div class="bento-bars">
+              <div
+                v-for="card in scanDivisionCards"
+                :key="'bar-' + card.division"
+                class="bento-bar-row"
+                @click="toggleScanDivisionFilter(card.division)"
+                :title="'Filter tabel divisi ' + card.division"
+              >
+                <b>{{ card.division }}</b>
+                <div class="bento-track">
+                  <!-- Red Solid Error Bar -->
+                  <span
+                    v-if="card.errorCount > 0"
+                    class="bento-bar-e"
+                    :data-target-w="Math.max(3, Math.round((card.errorCount / scanMaxDivisionIssues) * 100)) + '%'"
+                    :style="{ width: (animBarWidths[card.division + '_error'] || 0) + '%' }"
+                    :title="card.division + ': ' + card.errorCount + ' error'"
+                  ></span>
+                  <!-- Amber Striped Warning Bar -->
+                  <span
+                    v-if="card.warningCount > 0"
+                    class="bento-bar-w"
+                    :data-target-w="Math.max(3, Math.round((card.warningCount / scanMaxDivisionIssues) * 100)) + '%'"
+                    :style="{ width: (animBarWidths[card.division + '_warning'] || 0) + '%' }"
+                    :title="card.division + ': ' + card.warningCount + ' peringatan'"
+                  ></span>
+                </div>
+                <div class="v">
+                  <strong>{{ animKpiValues[card.division]?.error ?? card.errorCount }}</strong> / {{ animKpiValues[card.division]?.warning ?? card.warningCount }}
+                </div>
+              </div>
+            </div>
           </div>
-        </button>
-        <!-- Tile 2: Laporan Audit Mutu -->
-        <button @click="activeTab = 'report'" class="glass-card cascade-item rounded-xl p-5 flex items-start gap-3.5 border border-cyan-100 shadow-xs hover:border-cyan-400 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer text-left group btn-action bg-white/95">
-          <div class="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-center text-cyan-600 shrink-0 group-hover:bg-cyan-500 group-hover:text-white transition-all shadow-2xs">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-          </div>
+        </div>
+
+        <!-- Card Kanan: Progres pemindaian (Donut Ring Gauge) -->
+        <div class="bento-card flex flex-col justify-between">
           <div>
-            <div class="font-bold text-sm text-slate-900 group-hover:text-cyan-600 transition-colors">Laporan Audit Mutu</div>
-            <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Cetak dokumen resmi Form F/QC/01.030 untuk audit</div>
+            <div class="bento-card-head">
+              <div>
+                <h2>Progres pemindaian</h2>
+                <p class="hint">
+                  Terakhir dipindai {{ formatScanTimestamp(scanData?.lastScannedAt) }}
+                </p>
+              </div>
+            </div>
+
+            <!-- Ring Layout -->
+            <div class="bento-ring-layout">
+              <!-- SVG Donut Chart Ring -->
+              <div class="bento-ring-box">
+                <svg viewBox="0 0 140 140">
+                  <defs>
+                    <linearGradient id="scanRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#0f5c55"/>
+                      <stop offset="100%" stop-color="#239b8e"/>
+                    </linearGradient>
+                  </defs>
+                  <circle class="bento-ring-track-outline" cx="70" cy="70" r="54"/>
+                  <circle class="bento-ring-track" cx="70" cy="70" r="54"/>
+                  <circle
+                    id="bentoScanRing"
+                    class="bento-ring-fill"
+                    cx="70" cy="70" r="54"
+                    :style="{ strokeDashoffset: animRingStats.dashOffset }"
+                  />
+                </svg>
+
+                <div class="bento-ring-center">
+                  <div class="bento-ring-val">
+                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || 45 }}</span>
+                  </div>
+                  <div class="bento-ring-sub">
+                    {{ animRingStats.percentText || (animRingStats.percent + '%') }} bermasalah
+                  </div>
+                </div>
+              </div>
+
+              <!-- Ring Stats List -->
+              <div class="bento-ring-stats">
+                <div class="bento-stat-item">
+                  <span class="lbl">
+                    <span class="w-2 h-2 rounded-full bg-[#0f5c55] inline-block shrink-0"></span>
+                    Tabel memerlukan perbaikan
+                  </span>
+                  <b>{{ animRingStats.problem }} tabel</b>
+                </div>
+                <div class="bento-stat-item">
+                  <span class="lbl">
+                    <span class="w-2 h-2 rounded-full bg-slate-300 inline-block shrink-0"></span>
+                    Tabel bersih &amp; tervalidasi
+                  </span>
+                  <b>{{ animRingStats.clean }} tabel</b>
+                </div>
+                <div class="bento-stat-item">
+                  <span class="lbl">
+                    <span class="w-2 h-2 rounded-full bg-[#e12d4b] inline-block shrink-0"></span>
+                    Total anomali terdeteksi
+                  </span>
+                  <b>{{ animRingStats.totalAnomalies }} baris</b>
+                </div>
+              </div>
+            </div>
           </div>
-        </button>
-        <!-- Tile 3: Database Operasional -->
-        <button @click="activeTab = 'pic'" class="glass-card cascade-item rounded-xl p-5 flex items-start gap-3.5 border border-cyan-100 shadow-xs hover:border-cyan-400 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer text-left group btn-action bg-white/95">
-          <div class="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 flex items-center justify-center text-cyan-600 shrink-0 group-hover:bg-cyan-500 group-hover:text-white transition-all shadow-2xs">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+        </div>
+
+      </section>
+
+      <!-- ── 4. DETAILED TABLE & ALERT LIST (STAGGER 4) ── -->
+      <section class="bento-card cascade-entry delay-table overflow-hidden" style="padding: 20px 24px;">
+        
+        <!-- Table Card Header & Toolbar -->
+        <div>
+          <div class="bento-card-head" style="margin-bottom: 0;">
+            <div>
+              <h2>Daftar peringatan dan status tabel</h2>
+              <p class="hint">
+                Klik nama tabel untuk memeriksa detail baris, kolom, dan penyebab kesalahan di Google Sheets
+              </p>
+            </div>
           </div>
-          <div>
-            <div class="font-bold text-sm text-slate-900 group-hover:text-cyan-600 transition-colors">Database Operasional</div>
-            <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Jelajahi &amp; input data rekaman seluruh divisi pabrik</div>
+
+          <!-- Controls Toolbar: Search + Scope Dropdown + Filter Tabs -->
+          <div class="bento-tools">
+            <!-- Search Input -->
+            <div class="bento-search-wrap">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                v-model="scanSearchQuery"
+                type="search"
+                class="bento-search"
+                placeholder="Cari tabel, kolom, atau penyebab error..."
+              />
+            </div>
+
+            <!-- Scope Selector Pill Dropdown (Sinkron 100% dengan Tab, Topbar & 4 Kartu KPI) -->
+            <div class="relative">
+              <select
+                :value="scanActiveDivision"
+                @change="setScanDivision($event.target.value)"
+                class="bento-select-pill pr-8 appearance-none"
+              >
+                <option value="all">Semua Divisi (45 Tabel)</option>
+                <option value="Produksi">Divisi Produksi (11 Tabel)</option>
+                <option value="QC">Divisi QC (22 Tabel)</option>
+                <option value="PA">Divisi PA (8 Tabel)</option>
+                <option value="RMW">Divisi RMW (4 Tabel)</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-[#637572]">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Segmented Control Tabs dengan Sliding Pill Halus -->
+            <div class="bento-tabs" id="tableBentoTabs">
+              <div class="bento-tabs-pill" id="tabsPillIndicator"></div>
+              <button
+                type="button"
+                data-tab="problems"
+                @click="setScanViewFilter('problems')"
+                :class="{ 'active-text': scanViewFilter === 'problems' }"
+              >
+                Bermasalah
+              </button>
+              <button
+                type="button"
+                data-tab="error"
+                @click="setScanViewFilter('error')"
+                :class="{ 'active-text': scanViewFilter === 'error' }"
+              >
+                Error saja
+              </button>
+              <button
+                type="button"
+                data-tab="warning"
+                @click="setScanViewFilter('warning')"
+                :class="{ 'active-text': scanViewFilter === 'warning' }"
+              >
+                Peringatan
+              </button>
+            </div>
+
+            <!-- Active Division Filter Indicator -->
+            <span v-if="scanActiveDivision !== 'all'" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#dff0ed] text-[#0f5c55] border border-teal-200">
+              Divisi: {{ scanActiveDivision }}
+              <button type="button" @click="setScanDivision('all')" class="hover:text-rose-700 font-bold ml-1 cursor-pointer" title="Tampilkan semua divisi">&times;</button>
+            </span>
           </div>
-        </button>
-        <!-- Tile 4: Sinkronisasi Cloud -->
-        <button @click="activeTab = 'sync'" class="glass-card cascade-item rounded-xl p-5 flex items-start gap-3.5 border border-cyan-100 shadow-xs hover:border-cyan-400 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer text-left group btn-action bg-white/95">
-          <div class="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 flex items-center justify-center text-cyan-600 shrink-0 group-hover:bg-cyan-500 group-hover:text-white transition-all shadow-2xs">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"></path><polyline points="12 12 12 18 16 14"></polyline></svg>
+        </div>
+
+        <!-- ── TABEL ACCORDION KONTEN (SLICED DENGAN DATA ASLI DB & SMOOTH CROSSFADE) ── -->
+        <div class="mt-4 border-t border-[#e1e7e5] pt-1 bento-table-wrap" :class="{ 'is-switching': scanTableSwitching }">
+          
+          <!-- State: Belum pernah scan -->
+          <div v-if="!scanHasAnyScanned && !scanLoading" class="px-6 py-14 text-center">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </div>
+            <h3 class="text-sm font-bold text-slate-900">Siap Memindai 45 Tabel Google Sheets</h3>
+            <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
+              Pilih cakupan di atas lalu klik <strong>Scan Data Error</strong> untuk mendeteksi baris bermasalah.
+            </p>
           </div>
-          <div>
-            <div class="font-bold text-sm text-slate-900 group-hover:text-cyan-600 transition-colors">Sinkronisasi Cloud</div>
-            <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Sinkronkan data ke Google Spreadsheet &amp; Drive</div>
+
+          <!-- State: Sudah scan & bersih -->
+          <div v-else-if="scanHasAnyScanned && scanFilteredGroups.length === 0" class="px-6 py-12 text-center">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <h3 class="text-sm font-bold text-slate-900">Tidak Ada Baris Bermasalah</h3>
+            <p class="text-xs text-slate-500 mt-1">
+              Seluruh tabel pada filter ini bersih dari error data sejak tahun 2025.
+              <button type="button" @click="scanViewFilter = 'all'" class="text-[#0f5c55] font-bold hover:underline ml-1 cursor-pointer">Lihat semua tabel</button>
+            </p>
           </div>
-        </button>
-      </div>
+
+          <!-- Option C: Clean Table Row Cards (Semua Tertutup Rapi by Default) -->
+          <div v-else class="space-y-2">
+            <div v-for="grp in scanFilteredGroups" :key="grp.division">
+              <!-- Division Strip (Jika tampilkan semua) -->
+              <div v-if="scanActiveDivision === 'all'" class="px-3 py-2 bg-slate-50/70 rounded-xl mb-2 flex items-center justify-between border border-[#e1e7e5]">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-black text-[#13201e] tracking-wider uppercase">{{ grp.division }}</span>
+                  <span class="text-[11px] font-mono text-[#637572]">({{ grp.tables.length }} tabel)</span>
+                </div>
+              </div>
+
+              <!-- Tabel Row Cards (Klik untuk Buka Slide-over Drawer) -->
+              <div
+                v-for="tbl in grp.tables"
+                :key="tbl.table_name"
+                @click="openScanDrawer(tbl)"
+                class="bento-table-row-card"
+              >
+                <!-- Main Content -->
+                <div class="bento-row-content">
+                  <div class="bento-row-title">
+                    <span class="bento-table-label">{{ tbl.label }}</span>
+                    <span class="bento-pic-tag">PIC: {{ tbl.pic }}</span>
+                  </div>
+                  <div class="bento-row-meta">
+                    <template v-if="tbl.status === 'unscanned'">Belum pernah dipindai</template>
+                    <template v-else-if="tbl.status === 'failed'">
+                      <span class="text-rose-700 font-semibold">{{ tbl.scan_message }}</span>
+                    </template>
+                    <template v-else>
+                      <span>Sheet: {{ tbl.sheet_name || '-' }}</span>
+                      <span class="bento-meta-dot">&bull;</span>
+                      <span class="font-mono font-bold text-[#13201e]">{{ Number(tbl.total_rows_scanned || 0).toLocaleString('id-ID') }} baris (&ge;2025)</span>
+                      <span class="bento-meta-dot">&bull;</span>
+                      <span>{{ formatScanTimestamp(tbl.last_scanned_at) }}</span>
+                    </template>
+                  </div>
+                </div>
+
+                <!-- Row Actions -->
+                <div class="bento-row-actions" @click.stop>
+                  <!-- Badges -->
+                  <span v-if="tbl.status === 'failed'" class="bento-badge err">Gagal</span>
+                  <span v-else-if="tbl.error_count > 0" class="bento-badge err">{{ tbl.error_count }} error</span>
+                  <span v-if="tbl.warning_count > 0" class="bento-badge warn">{{ tbl.warning_count }} peringatan</span>
+                  <span v-if="countImportRejections && countImportRejections(tbl) > 0" class="bento-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #ffedd5">{{ countImportRejections(tbl) }} ditolak import</span>
+                  <span v-if="tbl.status === 'clean' && (!countImportRejections || countImportRejections(tbl) === 0)" class="bento-badge ok">Bersih</span>
+                  <span v-if="tbl.status === 'unscanned' && (!countImportRejections || countImportRejections(tbl) === 0)" class="bento-badge" style="background:#eef1f0;color:#637572">Belum Scan</span>
+
+                  <!-- Single Table Scan Button -->
+                  <button
+                    type="button"
+                    @click="runDataScan(tbl.table_name)"
+                    :disabled="scanLoading || !authIsLoggedIn"
+                    :title="'Scan ulang tabel ' + tbl.label"
+                    class="bento-icon-mini"
+                  >
+                    <svg :class="scanningSingleTable === tbl.table_name ? 'animate-spin' : ''" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                    </svg>
+                  </button>
+
+                  <!-- Open External Google Sheet Button -->
+                  <a
+                    v-if="tbl.sheet_url"
+                    :href="tbl.sheet_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :title="'Buka Google Sheet ' + tbl.label"
+                    class="bento-icon-mini"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                      <polyline points="15 3 21 3 21 9"></polyline>
+                      <line x1="10" y1="14" x2="21" y2="3"></line>
+                    </svg>
+                  </a>
+
+                  <!-- Primary CTA Button (Buka Option C Drawer) -->
+                  <button
+                    type="button"
+                    @click="openScanDrawer(tbl)"
+                    class="bento-btn-drawer-cta"
+                  >
+                    <span>Detail Anomali</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Footer -->
+        <div class="mt-4 pt-3 border-t border-[#e1e7e5] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#637572]">
+          <span v-if="scanHasAnyScanned">
+            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ scanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ scanData?.scannedTables || 45 }} tabel)
+          </span>
+          <span v-else>Belum ada data pemindaian tersimpan</span>
+          <span>Database MySQL: <strong class="text-[#13201e]">Active</strong> &bull; Mode Read-Only</span>
+        </div>
+
+      </section>
+
+      <!-- ── 5. OPTION C: SLIDE-OVER DRAWER COMPONENT (MODERN SLIDE FROM RIGHT) ── -->
+      <div
+        v-show="scanDrawerOpen"
+        class="bento-drawer-backdrop"
+        @click="closeScanDrawer"
+        aria-hidden="true"
+      ></div>
+
+      <aside
+        class="bento-slide-drawer"
+        :class="{ 'open': scanDrawerOpen }"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="scanDrawerTitle"
+      >
+        <!-- Header Drawer -->
+        <div class="bento-drawer-header">
+          <div class="bento-drawer-header-left">
+            <div class="bento-drawer-tags">
+              <span class="bento-pic-tag">PIC: {{ scanDrawerTable?.pic || '-' }}</span>
+              <span
+                v-if="scanDrawerTable?.status === 'failed' || scanDrawerTable?.error_count > 0"
+                class="bento-badge err"
+              >
+                {{ scanDrawerTable?.error_count || 0 }} error
+              </span>
+              <span
+                v-else-if="scanDrawerTable?.warning_count > 0"
+                class="bento-badge warn"
+              >
+                {{ scanDrawerTable?.warning_count }} peringatan
+              </span>
+              <span
+                v-else-if="scanDrawerTable?.status === 'clean'"
+                class="bento-badge ok"
+              >
+                Bersih
+              </span>
+              <span class="bento-pic-tag" style="background:var(--bento-brand-soft);color:var(--bento-brand);border-color:transparent">
+                Divisi {{ scanDrawerTable?.division || '-' }}
+              </span>
+            </div>
+            <h3 id="scanDrawerTitle" class="bento-drawer-title">{{ scanDrawerTable?.label || 'Detail Anomali' }}</h3>
+            <p class="bento-drawer-sheet-info">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+              </svg>
+              <span>Sheet: {{ scanDrawerTable?.sheet_name || '-' }}</span>
+              <span class="bento-meta-dot">&bull;</span>
+              <span>{{ Number(scanDrawerTable?.total_rows_scanned || 0).toLocaleString('id-ID') }} baris data (&ge;2025)</span>
+            </p>
+          </div>
+          <div class="bento-drawer-header-actions">
+            <a
+              v-if="scanDrawerTable?.sheet_url"
+              :href="scanDrawerTable?.sheet_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="bento-icon-mini"
+              title="Buka Spreadsheet Asli"
+              aria-label="Buka Spreadsheet Asli"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+              </svg>
+            </a>
+            <button
+              class="bento-btn-drawer-close"
+              type="button"
+              @click="closeScanDrawer"
+              title="Tutup Panel (Esc)"
+              aria-label="Tutup Panel"
+            >
+              <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Metric Quick Strip -->
+        <div class="bento-drawer-stat-strip">
+          <div class="bento-d-stat-box">
+            <span class="bento-d-stat-label">Total Error</span>
+            <b class="bento-d-stat-val err">{{ scanDrawerTable?.error_count || 0 }}</b>
+          </div>
+          <div class="bento-d-stat-box">
+            <span class="bento-d-stat-label">Peringatan</span>
+            <b class="bento-d-stat-val warn">{{ scanDrawerTable?.warning_count || 0 }}</b>
+          </div>
+          <div class="bento-d-stat-box">
+            <span class="bento-d-stat-label">Status Audit</span>
+            <b class="bento-d-stat-val brand">
+              {{ (scanDrawerTable?.error_count > 0 || scanDrawerTable?.warning_count > 0) ? 'Perlu Koreksi' : (scanDrawerTable?.status === 'clean' ? 'Tervalidasi' : 'Belum Scan') }}
+            </b>
+          </div>
+          <div class="bento-d-stat-box">
+            <span class="bento-d-stat-label">Waktu Scan</span>
+            <span class="bento-d-stat-val meta">{{ formatScanTimestamp(scanDrawerTable?.last_scanned_at) }}</span>
+          </div>
+        </div>
+
+        <!-- Filter & Search Toolbar Inside Drawer -->
+        <div class="bento-drawer-toolbar">
+          <div class="bento-drawer-search-box">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input
+              v-model="scanDrawerSearch"
+              type="text"
+              class="bento-drawer-search-input"
+              placeholder="Cari baris, kolom, atau penyebab..."
+            />
+          </div>
+          <div class="bento-drawer-chips" role="group" aria-label="Filter Tipe Anomali">
+            <button
+              type="button"
+              class="bento-d-chip"
+              :class="{ 'active': scanDrawerLvl === 'all' }"
+              @click="setScanDrawerLvl('all')"
+            >
+              Semua ({{ (scanDrawerTable?.issues || []).length }})
+            </button>
+            <button
+              type="button"
+              class="bento-d-chip"
+              :class="{ 'active': scanDrawerLvl === 'error' }"
+              @click="setScanDrawerLvl('error')"
+            >
+              Error ({{ (scanDrawerTable?.issues || []).filter(i => i.severity === 'error').length }})
+            </button>
+            <button
+              type="button"
+              class="bento-d-chip"
+              :class="{ 'active': scanDrawerLvl === 'warning' }"
+              @click="setScanDrawerLvl('warning')"
+            >
+              Peringatan ({{ (scanDrawerTable?.issues || []).filter(i => i.severity === 'warning').length }})
+            </button>
+            <button
+              v-if="(scanDrawerTable?.issues || []).some(i => (i.reason || '').startsWith('[IMPORT]'))"
+              type="button"
+              class="bento-d-chip"
+              :class="{ 'active': scanDrawerLvl === 'import' }"
+              @click="setScanDrawerLvl('import')"
+              style="color:#c2410c"
+            >
+              Ditolak Import ({{ (scanDrawerTable?.issues || []).filter(i => (i.reason || '').startsWith('[IMPORT]')).length }})
+            </button>
+          </div>
+        </div>
+
+        <!-- Drawer Scrollable Body (List of Anomalies) -->
+        <div class="bento-drawer-body">
+          <div v-if="!scanDrawerTable?.issues || scanDrawerTable?.issues.length === 0" class="text-center py-12 text-[#637572]">
+            <svg class="w-9 h-9 mx-auto mb-2 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <p class="font-bold text-[#13201e] mb-1">Tabel Ini Bersih &amp; Tervalidasi</p>
+            <span class="text-xs">Tidak ditemukan anomali atau kesalahan rumus pada tabel ini.</span>
+          </div>
+
+          <div v-else-if="scanDrawerIssues.length === 0" class="text-center py-12 text-[#637572]">
+            <svg class="w-9 h-9 mx-auto mb-2 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <p class="font-bold text-[#13201e] mb-1">Tidak ada anomali yang cocok</p>
+            <span class="text-xs">Coba ubah kata kunci pencarian atau chip filter di atas.</span>
+          </div>
+
+          <!-- Anomaly Items -->
+          <div
+            v-for="iss in scanDrawerIssues"
+            :key="iss.id || (iss.table_name + '-' + iss.excel_row + '-' + iss.column_name)"
+            class="bento-anomaly-item"
+          >
+            <div class="bento-anomaly-head">
+              <span class="bento-anomaly-row-num">Baris {{ iss.excel_row }}</span>
+              <span
+                v-if="(iss.reason || '').startsWith('[IMPORT]')"
+                class="bento-badge"
+                style="background:#fff7ed;color:#c2410c;border:1px solid #ffedd5"
+              >
+                Ditolak Import
+              </span>
+              <span
+                v-else
+                class="bento-badge"
+                :class="iss.severity === 'error' ? 'err' : 'warn'"
+              >
+                {{ iss.severity === 'error' ? 'Error Kritis' : 'Peringatan' }}
+              </span>
+            </div>
+
+            <div class="bento-anomaly-details-grid">
+              <span class="bento-anomaly-lbl">Kolom:</span>
+              <div><code class="bento-anomaly-val-code">{{ iss.column_name || '-' }}</code></div>
+
+              <span class="bento-anomaly-lbl">Masalah:</span>
+              <div class="bento-anomaly-reason">{{ iss.reason }}</div>
+
+              <span v-if="iss.raw_value" class="bento-anomaly-lbl">Nilai Mentah:</span>
+              <div v-if="iss.raw_value">
+                <code
+                  class="bento-anomaly-val-code"
+                  :style="{ color: iss.severity === 'error' ? 'var(--bento-err)' : 'var(--bento-warn)' }"
+                >
+                  {{ iss.raw_value }}
+                </code>
+              </div>
+            </div>
+
+            <div class="bento-anomaly-foot">
+              <button
+                type="button"
+                class="bento-btn-anomaly-action"
+                @click="copyScanAnomalyInfo(scanDrawerTable?.label, iss)"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                <span>Salin Info</span>
+              </button>
+              <a
+                v-if="resolveIssueSheetUrl(iss, scanDrawerTable)"
+                :href="resolveIssueSheetUrl(iss, scanDrawerTable)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="bento-btn-fix-sheet"
+                :title="'Buka langsung baris ' + iss.excel_row + ' di Google Sheets'"
+              >
+                <span>Perbaiki di Sheet ↗</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drawer Footer -->
+        <div class="bento-drawer-footer">
+          <div class="bento-drawer-footer-hint">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+            </svg>
+            <span>Perbaiki baris di Google Sheets, lalu klik tombol <b>Scan Ulang Error</b>.</span>
+          </div>
+          <div class="bento-drawer-footer-actions">
+            <button
+              type="button"
+              class="px-4 py-2 rounded-full border border-[#e1e7e5] bg-slate-50 hover:bg-slate-100 text-xs font-bold text-[#13201e] cursor-pointer"
+              @click="closeScanDrawer"
+            >
+              Tutup
+            </button>
+            <a
+              v-if="scanDrawerTable?.sheet_url"
+              :href="scanDrawerTable?.sheet_url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-4 py-2 rounded-full bg-gradient-to-br from-[#0f5c55] to-[#197a70] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:shadow-xs"
+            >
+              <span>Buka Spreadsheet</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+              </svg>
+            </a>
+          </div>
+        </div>
+      </aside>
+
     </div>
