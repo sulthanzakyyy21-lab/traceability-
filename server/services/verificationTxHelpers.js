@@ -72,30 +72,39 @@ function buildDivisionUpdate(actor, payload, existing) {
   return { sets, params, durSec, action };
 }
 
-async function syncRelatedStatusTx(conn, { cleanBatch, durSec, verified, isComplete, action, actorRole }) {
+function getBatchVariants(b) {
+  const clean = String(b || '').trim();
+  const numOnly = clean.replace(/^[a-zA-Z]/, '');
+  const withA = clean.startsWith('A') ? clean : `A${clean}`;
+  return [clean, numOnly, withA];
+}
+
+async function syncRelatedStatusTx(conn, { cleanBatch, cleanYear, cleanTower, durSec, verified, wasComplete, isComplete, action, actorRole }) {
+  const variants = getBatchVariants(cleanBatch);
   if (isComplete) {
     const dur = durSec || verified.duration_seconds || 1;
     await conn.query(
-      "UPDATE `audit_session_state` SET `status` = 'completed', `end_time` = NOW(), `duration_seconds` = CASE WHEN `duration_seconds` = 0 THEN ? ELSE `duration_seconds` END WHERE `no_batch` = ? OR `session_key` = ?",
-      [dur, cleanBatch, cleanBatch]
+      "UPDATE `audit_session_state` SET `status` = 'completed', `end_time` = NOW(), `duration_seconds` = CASE WHEN `duration_seconds` = 0 THEN ? ELSE `duration_seconds` END WHERE (`no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)) AND `tahun` = ? AND `tower` = ?",
+      [dur, ...variants, ...variants, cleanYear, cleanTower]
     );
     await conn.query(
-      "UPDATE `traceability_work_orders` SET `status` = 'completed', `duration` = ?, `manual_total_waktu` = ? WHERE `no_batch` = ?",
-      [`${dur} detik`, `${dur} detik`, cleanBatch]
+      "UPDATE `traceability_work_orders` SET `status` = 'completed', `duration` = ?, `manual_total_waktu` = ? WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ?",
+      [`${dur} detik`, `${dur} detik`, ...variants, cleanYear, cleanTower]
     );
-  } else if (action === 'unverify_pa' || action === 'unverify_produksi' || actorRole === 'admin') {
+  } else if ((wasComplete && !isComplete) || action === 'unverify_pa' || action === 'unverify_produksi' || actorRole === 'admin') {
     await conn.query(
-      "UPDATE `audit_session_state` SET `status` = 'running' WHERE `no_batch` = ? OR `session_key` = ?",
-      [cleanBatch, cleanBatch]
+      "UPDATE `audit_session_state` SET `status` = 'running', `end_time` = NULL WHERE (`no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)) AND `tahun` = ? AND `tower` = ?",
+      [...variants, ...variants, cleanYear, cleanTower]
     );
     await conn.query(
-      "UPDATE `traceability_work_orders` SET `status` = 'running' WHERE `no_batch` = ?",
-      [cleanBatch]
+      "UPDATE `traceability_work_orders` SET `status` = 'running', `duration` = '', `manual_total_waktu` = '' WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ?",
+      [...variants, cleanYear, cleanTower]
     );
   }
 }
 
 module.exports = {
+  getBatchVariants,
   buildDivisionUpdate,
   syncRelatedStatusTx,
 };

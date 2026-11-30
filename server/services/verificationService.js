@@ -7,7 +7,7 @@ const {
   validateDivisionRequest,
   resolveAuditActionAndReason,
 } = require('./verificationHelpers');
-const { buildDivisionUpdate, syncRelatedStatusTx } = require('./verificationTxHelpers');
+const { getBatchVariants, buildDivisionUpdate, syncRelatedStatusTx } = require('./verificationTxHelpers');
 
 async function initVerificationTable() {
   try {
@@ -55,6 +55,7 @@ async function saveVerification(payload, actor, auditMeta = {}) {
     );
     const existing = lockedRows[0];
     const beforeData = isNewRow ? null : { ...existing };
+    const wasComplete = isVerificationComplete(existing);
 
     const { sets, params, durSec, action } = buildDivisionUpdate(actor, payload, existing);
     await conn.query(
@@ -76,7 +77,17 @@ async function saveVerification(payload, actor, auditMeta = {}) {
       verified = reRead[0];
     }
 
-    await syncRelatedStatusTx(conn, { cleanBatch, durSec, verified, isComplete, action, actorRole: actor.role });
+    await syncRelatedStatusTx(conn, {
+      cleanBatch,
+      cleanYear,
+      cleanTower,
+      durSec,
+      verified,
+      wasComplete,
+      isComplete,
+      action,
+      actorRole: actor.role,
+    });
 
     const { auditAction, reason } = resolveAuditActionAndReason({
       actor,
@@ -114,8 +125,7 @@ async function saveVerification(payload, actor, auditMeta = {}) {
 
 async function resetVerification(batch, tahun, tower, actor, auditMeta = {}) {
   const { cleanBatch, cleanYear, cleanTower } = validateBatchContext(batch, tahun, tower);
-  const numOnly = cleanBatch.replace(/^[a-zA-Z]/, '');
-  const withA = cleanBatch.startsWith('A') ? cleanBatch : `A${cleanBatch}`;
+  const variants = getBatchVariants(cleanBatch);
 
   const conn = await pool.getConnection();
   try {
@@ -123,22 +133,22 @@ async function resetVerification(batch, tahun, tower, actor, auditMeta = {}) {
 
     const [beforeRows] = await conn.query(
       'SELECT * FROM `audit_manual_verifications` WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ? FOR UPDATE',
-      [cleanBatch, numOnly, withA, cleanYear, cleanTower]
+      [...variants, cleanYear, cleanTower]
     );
 
     const [delRes] = await conn.query(
       'DELETE FROM `audit_manual_verifications` WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ?',
-      [cleanBatch, numOnly, withA, cleanYear, cleanTower]
+      [...variants, cleanYear, cleanTower]
     );
 
     await conn.query(
-      "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)",
-      [cleanBatch, numOnly, withA, cleanBatch, numOnly, withA]
+      "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE (`no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)) AND `tahun` = ? AND `tower` = ?",
+      [...variants, ...variants, cleanYear, cleanTower]
     );
 
     await conn.query(
-      "UPDATE `traceability_work_orders` SET `status` = 'draft', `duration` = '', `manual_total_waktu` = '', `timer_data` = JSON_OBJECT('status', 'idle', 'elapsedSeconds', 0, 'startTime', null, 'endTime', null, 'intervalId', null) WHERE `no_batch` IN (?, ?, ?)",
-      [cleanBatch, numOnly, withA]
+      "UPDATE `traceability_work_orders` SET `status` = 'draft', `duration` = '', `manual_total_waktu` = '', `timer_data` = JSON_OBJECT('status', 'idle', 'elapsedSeconds', 0, 'startTime', null, 'endTime', null, 'intervalId', null) WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ?",
+      [...variants, cleanYear, cleanTower]
     );
 
     await recordAuditLog({
@@ -151,7 +161,7 @@ async function resetVerification(batch, tahun, tower, actor, auditMeta = {}) {
       beforeData: beforeRows,
       afterData: null,
       ipAddress: auditMeta.ipAddress || null,
-      reason: `Reset verifikasi manual batch ${cleanBatch} (Tower ${cleanTower})`,
+      reason: `Reset verifikasi manual batch ${cleanBatch} (Tahun ${cleanYear}, Tower ${cleanTower})`,
       conn,
       throwOnError: true,
     });
