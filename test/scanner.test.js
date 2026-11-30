@@ -1,0 +1,317 @@
+const { test, describe } = require('node:test');
+const assert = require('node:assert');
+const xlsx = require('xlsx');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { DIVISIONS, SCANNER_CATALOG, SCANNER_CATALOG_MAP } = require('../server/config/scannerCatalog');
+const { scanExcelTable } = require('../server/services/scannerExcelEngine');
+const { scanGbbTable } = require('../server/services/scannerGbbEngine');
+const { resolveTargetItems } = require('../server/services/scannerService');
+const { TABLE_COLUMNS_MAP } = require('../server/tableConfig');
+
+describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
+
+  test('SCAN-1: Katalog mencakup tepat 45 tabel dalam 4 divisi (Roasting bagian Produksi) dengan PIC sesuai Data Explorer', () => {
+    assert.strictEqual(SCANNER_CATALOG.length, 45, 'Katalog harus mencakup tepat 45 tabel');
+    assert.deepStrictEqual(DIVISIONS, ['Produksi', 'QC', 'PA', 'RMW']);
+
+    const byDiv = {};
+    for (const item of SCANNER_CATALOG) {
+      byDiv[item.division] = (byDiv[item.division] || 0) + 1;
+      assert.ok(item.sheetUrl && item.sheetUrl.startsWith('https://docs.google.com/spreadsheets/d/'), `sheetUrl wajib valid untuk ${item.key}`);
+    }
+
+    assert.strictEqual(byDiv.Produksi, 11);
+    assert.strictEqual(byDiv.QC, 22);
+    assert.strictEqual(byDiv.PA, 8);
+    assert.strictEqual(byDiv.RMW, 4);
+
+    assert.strictEqual(SCANNER_CATALOG_MAP.dryer_tower_1.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.roasting_probat.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.qc_dryer_t1.pic, 'QC');
+    assert.strictEqual(SCANNER_CATALOG_MAP.pa_fwt_t1.pic, 'PA');
+    assert.strictEqual(SCANNER_CATALOG_MAP.gbb_penerimaan.pic, 'RMW');
+    assert.strictEqual(SCANNER_CATALOG_MAP.upbm_data_kopi_mentah.pic, 'RMW');
+  });
+
+  test('SCAN-2: Resolve scope mendukung Semua (45), per divisi, dan per 1 tabel spesifik', () => {
+    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 45);
+    assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 22);
+    assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 11);
+    const single = resolveTargetItems({ tableName: 'packing_tower_1' });
+    assert.strictEqual(single.length, 1);
+    assert.strictEqual(single[0].key, 'packing_tower_1');
+  });
+
+  test('SCAN-3: Excel scanner menyaring tahun < 2025 & mendeteksi batch kosong, batch mundur, tanggal rusak, dan #VALUE!', () => {
+    const cols = TABLE_COLUMNS_MAP.packing_tower_1;
+    const makeRow = (stamp, tgl, shift, prod, batch, okBox) => {
+      const r = new Array(cols.length).fill('');
+      r[0] = stamp; r[1] = tgl; r[2] = shift; r[3] = prod;
+      r[6] = batch; r[9] = okBox;
+      return r;
+    };
+
+    const aoa = [
+      cols,
+      makeRow('2024-12-01 08:00:00', '2024-12-01', '1', 'SIC 18', '', '100'),          // Row 2: 2024 -> harus diabaikan
+      makeRow('2025-01-10 08:00:00', '2025-01-10', '1', 'SIC 18', '10', '100'),        // Row 3: 2025 valid
+      makeRow('2025-01-11 08:00:00', '2025-01-11', '1', 'SIC 18', '15', '120'),        // Row 4: Batch melompat 10 -> 15 (warning)
+      makeRow('2025-01-12 08:00:00', '2025-01-12', '1', 'SIC 18', '12', '120'),        // Row 5: Batch mundur 15 -> 12 (error)
+      makeRow('2026-02-01 08:00:00', '1/0/00', '1', 'SIC 18', '', 'abc'),              // Row 6: Tanggal rusak + batch kosong + non-numeric okBox
+      makeRow('#VALUE!', '2026-02-02', '1', 'SIC 18', '20', '100'),                    // Row 7: Formula error #VALUE!
+    ];
+
+    const wb = xlsx.utils.book_new();
+    const ws = xlsx.utils.aoa_to_sheet(aoa);
+    xlsx.utils.book_append_sheet(wb, ws, 'Laporan Hasil Produksi - T1');
+
+    const res = scanExcelTable(SCANNER_CATALOG_MAP.packing_tower_1, wb);
+    assert.strictEqual(res.totalRowsScanned, 5, 'Baris 2024 harus diabaikan, 5 baris >= 2025 dipindai');
+    assert.ok(!res.issues.some((i) => i.excel_row === 2), 'Baris 2024 tidak boleh dilaporkan');
+    assert.ok(res.issues.some((i) => i.excel_row === 4 && i.severity === 'warning' && i.reason.includes('melompat')));
+    assert.ok(res.issues.some((i) => i.excel_row === 5 && i.severity === 'error' && i.reason.includes('mundur')));
+    assert.ok(res.issues.some((i) => i.excel_row === 6 && i.severity === 'error' && i.reason.includes('tanggal')));
+    assert.ok(res.issues.some((i) => i.excel_row === 6 && i.severity === 'error' && i.reason.includes('Batch kosong')));
+    assert.ok(res.issues.some((i) => i.excel_row === 7 && i.severity === 'error' && i.reason.includes('#VALUE!')));
+  });
+
+  test('SCAN-4: GBB scanner mendeteksi ID Lot kosong & tanggal rusak pada data >= 2025', () => {
+    const aoa = [
+      ['id_lot', 'tanggal_masuk', 'gudang', 'id_lokasi', 'no_lot', 'jenis_kopi', 'kadar_air', 'no_pol', 'supplier', 'no_palet', 'unused', 'karung', 'bruto', 'netto'],
+      ['LOT-24', '2024-05-01', 'G1', 'L1', '1', 'Robusta', '12', 'L1234', 'SupA', 'P1', '', '50', '3000', '2950'],
+      ['LOT-25', '2025-06-01', 'G1', 'L1', '2', 'Robusta', '12', 'L1234', 'SupA', 'P2', '', '50', '3000', '2950'],
+      ['', '2026-01-15', 'G1', 'L1', '3', 'Arabica', '11', 'L9999', 'SupB', 'P3', '', '40', '2400', 'bukan_angka'],
+    ];
+    const wb = xlsx.utils.book_new();
+    const ws = xlsx.utils.aoa_to_sheet(aoa);
+    xlsx.utils.book_append_sheet(wb, ws, 'INPUT_PENERIMAAN_KOPI');
+
+    const res = scanGbbTable(SCANNER_CATALOG_MAP.gbb_penerimaan, wb);
+    assert.strictEqual(res.totalRowsScanned, 2);
+    assert.ok(res.issues.some((i) => i.excel_row === 4 && i.severity === 'error' && i.reason.includes('ID Lot')));
+    assert.ok(res.issues.some((i) => i.excel_row === 4 && i.severity === 'warning' && i.reason.includes('Berat Netto')));
+  });
+
+  test('SCAN-5: Jaminan Isolasi Read-Only (file scanner tidak pernah menulis ke tabel operasional/produksi)', () => {
+    const scannerFiles = [
+      '../server/services/scannerService.js',
+      '../server/services/scannerExcelEngine.js',
+      '../server/services/scannerRoastingUpbmEngine.js',
+      '../server/services/scannerGbbEngine.js',
+      '../server/services/scannerStorageService.js',
+    ];
+    for (const rel of scannerFiles) {
+      const src = fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
+      assert.strictEqual(src.includes('bulkInsertExcelData'), false, `${rel} dilarang memanggil bulkInsertExcelData`);
+      assert.strictEqual(src.includes('syncRoasting'), false, `${rel} dilarang memanggil syncRoasting`);
+      assert.strictEqual(src.includes('syncGbbData'), false, `${rel} dilarang memanggil syncGbbData`);
+      assert.strictEqual(src.includes('syncAllUpbm'), false, `${rel} dilarang memanggil syncAllUpbm`);
+    }
+  });
+
+  test('SCAN-6: Cut-Off H-1 Otomatis (baris bertanggal Hari Ini atau Masa Depan otomatis dilewati)', () => {
+    const { getTodayWibDateString, isRowFromTodayOrFuture, parseNormalizedDate } = require('../server/services/scannerHelpers');
+    const today = getTodayWibDateString();
+    assert.match(today, /^\d{4}-\d{2}-\d{2}$/, 'Today WIB harus berformat YYYY-MM-DD');
+
+    assert.strictEqual(isRowFromTodayOrFuture(today, today), true, 'Tanggal hari ini wajib di-skip');
+    assert.strictEqual(isRowFromTodayOrFuture('2026-11-18', '2026-11-19'), false, 'Tanggal H-1 tidak boleh di-skip');
+    assert.strictEqual(isRowFromTodayOrFuture('18/11/2026', '2026-11-19'), false, 'Tanggal H-1 format DMY tidak boleh di-skip');
+    assert.strictEqual(isRowFromTodayOrFuture('19/11/2026', '2026-11-19'), true, 'Tanggal hari ini format DMY wajib di-skip');
+    assert.strictEqual(isRowFromTodayOrFuture('1102026', today), false, 'Format tanggal rusak tidak boleh di-skip (harus tetap tertangkap)');
+  });
+
+  test('SCAN-7: Parsing Alphanumeric Batch & Trial Remarks (Sub-batch 276A/276B, 493 trial, Prefix Tower)', () => {
+    const { parseBatchNumber } = require('../server/services/scannerHelpers');
+    assert.strictEqual(parseBatchNumber('275'), 275);
+    assert.strictEqual(parseBatchNumber('276A'), 276);
+    assert.strictEqual(parseBatchNumber('276B'), 276);
+    assert.strictEqual(parseBatchNumber('276-A'), 276);
+    assert.strictEqual(parseBatchNumber('276 A'), 276);
+    assert.strictEqual(parseBatchNumber('B276'), 276);
+    assert.strictEqual(parseBatchNumber('A334/26'), 334);
+    assert.strictEqual(parseBatchNumber('276A/25'), 276);
+    assert.strictEqual(parseBatchNumber('277'), 277);
+    assert.strictEqual(parseBatchNumber('488 trial'), 488);
+    assert.strictEqual(parseBatchNumber('493 trial'), 493);
+    assert.strictEqual(parseBatchNumber('493-trial'), 493);
+    assert.strictEqual(parseBatchNumber('493 (trial)'), 493);
+    assert.strictEqual(parseBatchNumber('trial 493'), 493);
+    assert.strictEqual(parseBatchNumber('SIC 18'), null);
+    assert.strictEqual(parseBatchNumber('abc'), null);
+    assert.strictEqual(parseBatchNumber('-'), null);
+    assert.strictEqual(parseBatchNumber('30/12/1899'), null);
+    assert.strictEqual(parseBatchNumber('19/11/2026'), null);
+  });
+
+  test('SCAN-8: Baris template kosong di ekor sheet dan baris kerja hari ini tidak bocor ke hasil scan', () => {
+    const { scanExcelTable } = require('../server/services/scannerExcelEngine');
+    const cols = TABLE_COLUMNS_MAP.extraction_tower_2;
+    const makeRow = (id, stamp, tgl, shift, team, batch, perc) => {
+      const r = new Array(cols.length).fill('');
+      r[0] = id; r[1] = stamp; r[2] = tgl; r[3] = shift; r[4] = team; r[5] = batch; r[8] = perc;
+      return r;
+    };
+
+    const aoa = [
+      cols,
+      makeRow('15862', '2026-11-18', '2026-11-18', 'Shift 1', 'Team A', '570', '1'),
+      makeRow('15863', '2026-11-19', '2026-11-19', 'Shift 2', 'Team B', '571', '1'), // Hari ini -> skip
+      makeRow('15864', '30/12/1899', '', '', '', '', '4'), // Baris template lanjutan hari ini -> skip
+      makeRow('15865', '30/12/1899', '', '', '', '', '5'), // Baris template lanjutan hari ini -> skip
+    ];
+
+    const wb = xlsx.utils.book_new();
+    const ws = xlsx.utils.aoa_to_sheet(aoa);
+    xlsx.utils.book_append_sheet(wb, ws, 'Checklist Tower 2 (Ekstraksi)');
+
+    const res = scanExcelTable(SCANNER_CATALOG_MAP.extraction_tower_2, wb);
+    assert.strictEqual(res.issues.length, 0, 'Baris template kosong lanjutan hari ini tidak boleh menghasilkan error/warning');
+  });
+
+  test('SCAN-9: Import rejection logger menerapkan filter baris template kosong & Cut-Off H-1 konsisten', () => {
+    const { parseSheetRowsWithRejections } = require('../server/utils/importRejectionLogger');
+    const { getTodayWibDateString } = require('../server/services/scannerHelpers');
+    const today = getTodayWibDateString();
+
+    const cols = TABLE_COLUMNS_MAP.dryer_tower_1;
+    const makeRow = (stamp, tgl, waktu, nama, shift, team, batch) => {
+      const r = new Array(cols.length).fill('');
+      r[0] = stamp; r[1] = tgl; r[2] = waktu; r[3] = nama; r[4] = shift; r[5] = team; r[6] = batch;
+      return r;
+    };
+
+    const aoa = [
+      cols,
+      makeRow('2026-11-20 08:00:00', '2026-11-20', '08:00', 'Budi', 'Shift 1', 'Team A', '500-A'), // Valid H-1 -> masuk incoming
+      makeRow('1/0/1900 0:00:00', '2026-11-20', '10:00', 'Andi', 'Shift 1', 'Team A', '501-A'),    // Corrupt stamp pd data aktif -> masuk rejected
+      makeRow(`${today} 07:00:00`, today, '07:00', 'Candra', 'Shift 1', 'Team B', '502-A'),        // Valid Hari Ini -> masuk incoming (sync normal)
+      makeRow(`${today} 08:00:00`, today, '', '', '', '', ''),                                     // Incomplete Hari Ini (sedang diisi) -> tidak di-log
+      makeRow('30/12/1899 0:00:00', '', '', '', '', '', ''),                                       // Template kosong -> silent skip
+      makeRow('1/0/1900 0:00:00', '', '', '', '', '', ''),                                         // Template kosong -> silent skip
+    ];
+
+    const wb = xlsx.utils.book_new();
+    const ws = xlsx.utils.aoa_to_sheet(aoa);
+    const colMapping = cols.map((_, i) => i);
+
+    const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
+      ws, cols, colMapping, 1, 6,
+      {
+        xlsx,
+        isPacking: false,
+        isExtraction: false,
+        isEvap: false,
+        sanitizePackingRow: (r) => r,
+        excelCellToString: (c) => (c ? String(c.v ?? '') : null),
+      }
+    );
+
+    assert.strictEqual(incomingRows.length, 3, 'Opsi A: 3 baris aktif masuk incoming (termasuk Andi dgn stamp corrupt agar pelacakan utuh)');
+    assert.deepStrictEqual(sheetRowNumbers, [2, 3, 4], 'Nomor sheet_row harus identik dengan baris sheet (header=1, data=2,3,4)');
+    assert.strictEqual(rejectedRows.length, 1, 'Tetap catat 1 peringatan anomali untuk baris 3 Andi');
+    assert.strictEqual(rejectedRows[0].rowIndex, 3, 'Baris 3 (data aktif dengan stamp corrupt) yang di-log');
+    assert.ok(rejectedRows[0].reason.includes('Stamp tidak valid'), 'Alasan harus menyebut stamp tidak valid');
+  });
+
+  test('SCAN-10: Opsi A Carry-Forward Tanggal pd Batch Sama & Smart Diff Sync (332->322, sheet_row, arsip lama aman)', async () => {
+    const { parseSheetRowsWithRejections } = require('../server/utils/importRejectionLogger');
+    const { computeExcelDiff } = require('../server/services/excelDiffSync');
+    const pool = require('../server/db');
+
+    // A. Opsi A: Baris Batch 431 tanpa Tanggal + Stamp 30/12/1899 tetap ditarik memakai tanggal baris atasnya + tetap muncul warning
+    const cols = TABLE_COLUMNS_MAP.packing_tower_1;
+    const makePack = (stamp, tgl, waktu, nama, batch, pin, okBox) => {
+      const r = new Array(cols.length).fill('');
+      r[0] = stamp; r[1] = tgl; r[2] = waktu; r[3] = nama; r[4] = 'Shift 2'; r[5] = 'Team C';
+      r[6] = batch; r[7] = pin; r[8] = 'SIC 25 BR'; r[9] = okBox;
+      return r;
+    };
+    const aoa = [
+      cols,
+      makePack('2025-10-22 16:00:00', '2025-10-22', '16:00:00', 'SUPANDI', '431', '121', '11'),
+      makePack('30/12/1899 17:00:00', '', '17:00:00', 'SUPANDI', '431', '121', '12'),
+      makePack('30/12/1899 18:00:00', '', '18:00:00', 'SUPANDI', '431', '121', '12'),
+    ];
+    const ws = xlsx.utils.aoa_to_sheet(aoa);
+    const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
+      ws, cols, cols.map((_, i) => i), 1, 3,
+      { xlsx, isPacking: true, isExtraction: false, isEvap: false, sanitizePackingRow: (r) => r, excelCellToString: (c) => (c ? String(c.v ?? '') : null) }
+    );
+    assert.strictEqual(incomingRows.length, 3, 'Semua 3 baris Batch 431 wajib ditarik agar 11+12+12 box terlacak utuh');
+    assert.strictEqual(incomingRows[1][1], '2025-10-22', 'Tanggal baris 3 mewarisi konteks baris atasnya (Batch 431)');
+    assert.strictEqual(incomingRows[2][0], '2025-10-22 18:00:00', 'Stamp baris 4 terbentuk valid untuk MySQL DATETIME');
+    assert.deepStrictEqual(sheetRowNumbers, [2, 3, 4]);
+    assert.strictEqual(rejectedRows.length, 2, 'Baris 3 & 4 wajib tetap memunculkan peringatan di Scanner');
+
+    // B. Smart Diff Sync: Ganti batch 332 -> 322, update sheet_row, tapi lindungi arsip lama (< minSheetDate)
+    const origQuery = pool.query;
+    pool.query = async () => [[
+      { id: 1, sheet_row: 99, Tanggal: '2023-05-01', Waktu: '08:00', Batch: '10', Nama: 'Arsip' },      // Arsip lama < minDate -> AMAN
+      { id: 2, sheet_row: null, Tanggal: '2025-10-20', Waktu: '08:00', Batch: '321', Nama: 'Budi' },   // Sama, sheet_row berubah
+      { id: 3, sheet_row: 3, Tanggal: '2025-10-20', Waktu: '09:00', Batch: '332', Nama: 'Andi' },      // Salah ketik 332 -> hapus & ganti
+    ]];
+    try {
+      const diffCols = ['Tanggal', 'Waktu', 'Batch', 'Nama'];
+      const sheetRows = [
+        ['2025-10-20', '08:00', '321', 'Budi'],
+        ['2025-10-20', '09:00', '322', 'Andi'],
+      ];
+      const diff = await computeExcelDiff('dummy_tbl', diffCols, sheetRows, [2, 3], { fullSheetSync: true });
+      assert.strictEqual(diff.toInsert.length, 1);
+      assert.strictEqual(diff.toInsert[0].values[2], '322');
+      assert.strictEqual(diff.toInsert[0].sheetRow, 3);
+      assert.deepStrictEqual(diff.toDeleteIds, [3], 'Hanya ID 3 (332 lama) yg dihapus; arsip 2023 (ID 1) wajib terlindungi');
+      assert.deepStrictEqual(diff.sheetRowUpdates, [{ id: 2, sheetRow: 2 }], 'ID 2 harus diperbarui sheet_row-nya menjadi 2');
+    } finally {
+      pool.query = origQuery;
+    }
+  });
+
+  test('SCAN-11: Roasting carry-forward tanggal & specialSyncHelper reconcile sheet_row + hapus key usang', async () => {
+    const { mapProbatRow } = require('../server/services/roastingDataMapper');
+    const { reconcileAndUpsertRows } = require('../server/services/specialSyncHelper');
+    const pool = require('../server/db');
+
+    const ctx = { pDate: null, pBatch: null };
+    const r1 = mapProbatRow(['2026-11-20 08:00:00', '2026-11-20', 'Shift 1', 'A', '401', 'IC1', '1', '08:00:00'], ctx);
+    const r2 = mapProbatRow(['', '', 'Shift 1', 'A', '401', 'IC1', '1', '08:30:00'], ctx); // Tanggal kosong, batch sama 401
+    assert.ok(r1 && r2, 'Baris roasting bertanggal kosong pd batch sama wajib terpetakan (Opsi A)');
+    assert.strictEqual(r2[1], '2026-11-20', 'Tanggal r2 wajib mewarisi 2026-11-20');
+
+    const executedSql = [];
+    const origQuery = pool.query;
+    const origGetConn = pool.getConnection;
+    pool.query = async () => [[
+      { id: 10, sheet_row: null, Tanggal: '2026-11-20', Batch: '401', Start: '08:00:00', Warna: 'OK' }, // Sama -> update sheet_row
+      { id: 11, sheet_row: 3, Tanggal: '2026-11-20', Batch: '999', Start: '08:30:00', Warna: 'OK' },    // Salah batch 999 -> hapus
+    ]];
+    pool.getConnection = async () => ({
+      beginTransaction: async () => {},
+      execute: async (sql, params) => { executedSql.push({ sql, params }); return [{ affectedRows: 1 }]; },
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+    });
+    try {
+      const cols = ['Tanggal', 'Batch', 'Start', 'Warna'];
+      const res = await reconcileAndUpsertRows(
+        'roasting_probat',
+        cols,
+        [['2026-11-20', '401', '08:00:00', 'OK'], ['2026-11-20', '402', '08:30:00', 'OK']],
+        [2, 3],
+        { keyCols: ['Tanggal', 'Batch', 'Start'], dateColName: 'Tanggal', fullSheetSync: true }
+      );
+      assert.strictEqual(res.deleted, 1, 'Batch lama 999 wajib terhapus');
+      assert.strictEqual(res.inserted, 1, 'Batch baru 402 wajib ter-insert');
+      assert.ok(executedSql.some((e) => e.sql.includes('DELETE FROM `roasting_probat`')), 'Harus eksekusi DELETE baris usang');
+      assert.ok(executedSql.some((e) => e.sql.includes('SET `sheet_row` = CASE id')), 'Harus eksekusi update sheet_row utk ID 10');
+    } finally {
+      pool.query = origQuery;
+      pool.getConnection = origGetConn;
+    }
+  });
+
+});

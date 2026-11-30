@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { getTableSheetUrl } = require('../config/sheetConfig');
 
 async function getTableEquipments(tableName) {
   const [cols] = await pool.query(
@@ -6,7 +7,11 @@ async function getTableEquipments(tableName) {
     [tableName]
   );
   const colNames = cols.map(c => c.COLUMN_NAME);
-  const eqCol = colNames.find(c => ['peralatan', 'titik uji'].includes(c.toLowerCase()));
+  const isRoast = tableName.toLowerCase().startsWith('roasting');
+  let eqCol = colNames.find(c => ['peralatan', 'titik uji'].includes(c.toLowerCase()));
+  if (!eqCol && isRoast) {
+    eqCol = colNames.find(c => c.toLowerCase() === 'jenis kopi mentah' || (c.toLowerCase().includes('jenis') && c.toLowerCase().includes('kopi')));
+  }
 
   if (!eqCol) {
     return { tableName, hasEquipment: false, equipmentCol: null, equipments: [] };
@@ -25,11 +30,11 @@ async function getTableEquipments(tableName) {
 }
 
 async function getTableRows(tableName, queryParams) {
-  const { page, limit, search, year, month, date, bean, equipment } = queryParams;
+  const { page, limit, search, year, month, date, startDate, endDate, bean, equipment } = queryParams;
   const offset = (page - 1) * limit;
 
   const [cols] = await pool.query(
-    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME != 'id' ORDER BY ORDINAL_POSITION`,
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME NOT IN ('id', 'sheet_row') ORDER BY ORDINAL_POSITION`,
     [tableName]
   );
   const columns = cols.map(c => c.COLUMN_NAME);
@@ -42,7 +47,10 @@ async function getTableRows(tableName, queryParams) {
   const isAbe = tableName.toLowerCase().includes('_abe_');
   const isFwt = tableName.toLowerCase().includes('_fwt_');
 
-  const eqCol = columns.find(c => ['peralatan', 'titik uji'].includes(c.toLowerCase()));
+  let eqCol = columns.find(c => ['peralatan', 'titik uji'].includes(c.toLowerCase()));
+  if (!eqCol && isRoast) {
+    eqCol = columns.find(c => c.toLowerCase() === 'jenis kopi mentah' || (c.toLowerCase().includes('jenis') && c.toLowerCase().includes('kopi')));
+  }
   const hasEquipmentFilter = Boolean(equipment && equipment.trim() && eqCol);
   if (hasEquipmentFilter) {
     whereClauses.push(`\`${eqCol}\` = ?`);
@@ -95,7 +103,35 @@ async function getTableRows(tableName, queryParams) {
   const shouldApplyDateCutoff = (hasEquipmentFilter || isCipOrPaSearch) && Boolean(date && date.includes('-'));
 
   if (dateCol) {
-    if (shouldApplyDateCutoff) {
+    if (startDate && endDate) {
+      const start = `${startDate.trim()} 00:00:00`;
+      const end = `${endDate.trim()} 23:59:59`;
+      if (stampCol) {
+        whereClauses.push(`((COALESCE(\`${stampCol}\`, \`${dateCol}\`) >= ? AND COALESCE(\`${stampCol}\`, \`${dateCol}\`) <= ?) OR (\`${dateCol}\` >= ? AND \`${dateCol}\` <= ?))`);
+        params.push(start, end, start, end);
+      } else {
+        whereClauses.push(`(\`${dateCol}\` >= ? AND \`${dateCol}\` <= ?)`);
+        params.push(start, end);
+      }
+    } else if (startDate) {
+      const start = `${startDate.trim()} 00:00:00`;
+      if (stampCol) {
+        whereClauses.push(`(COALESCE(\`${stampCol}\`, \`${dateCol}\`) >= ? OR \`${dateCol}\` >= ?)`);
+        params.push(start, start);
+      } else {
+        whereClauses.push(`\`${dateCol}\` >= ?`);
+        params.push(start);
+      }
+    } else if (endDate) {
+      const end = `${endDate.trim()} 23:59:59`;
+      if (stampCol) {
+        whereClauses.push(`(COALESCE(\`${stampCol}\`, \`${dateCol}\`) <= ? OR \`${dateCol}\` <= ?)`);
+        params.push(end, end);
+      } else {
+        whereClauses.push(`\`${dateCol}\` <= ?`);
+        params.push(end);
+      }
+    } else if (shouldApplyDateCutoff) {
       const cutoff = `${date.trim()} 23:59:59`;
       if (stampCol) {
         whereClauses.push(`(COALESCE(\`${stampCol}\`, \`${dateCol}\`) <= ? OR \`${dateCol}\` <= ?)`);
@@ -120,8 +156,8 @@ async function getTableRows(tableName, queryParams) {
     }
   }
 
-  let orderClause = 'ORDER BY id ASC';
-  if (hasEquipmentFilter || isCipOrPaSearch) {
+  let orderClause = 'ORDER BY (sheet_row IS NULL) ASC, sheet_row ASC, id ASC';
+  if (hasEquipmentFilter || isCipOrPaSearch || startDate || endDate) {
     if (stampCol && dateCol) {
       orderClause = `ORDER BY COALESCE(\`${stampCol}\`, \`${dateCol}\`) DESC, id DESC`;
     } else if (dateCol) {
@@ -136,7 +172,7 @@ async function getTableRows(tableName, queryParams) {
   const totalRows = countRows[0].cnt;
   const [rows] = await pool.execute(`SELECT * FROM \`${tableName}\` ${where} ${orderClause} LIMIT ${limit} OFFSET ${offset}`, params);
 
-  return { table: tableName, columns, totalRows, page, limit, totalPages: Math.ceil(totalRows / limit) || 1, rows };
+  return { table: tableName, columns, totalRows, page, limit, totalPages: Math.ceil(totalRows / limit) || 1, rows, sheetUrl: getTableSheetUrl(tableName) };
 }
 
 module.exports = {

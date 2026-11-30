@@ -1,0 +1,186 @@
+    <!-- ── AUTHENTICATION / LOGIN MODAL (CLEAN INDUSTRIAL LIGHT - SJA STANDARD) ── -->
+    <div
+      v-if="loginModalOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs no-print"
+      @click.self="loginModalOpen = false"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-md overflow-hidden animate-scale-in">
+        <!-- Modal Header -->
+        <div class="px-6 py-4.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center p-1.5 shrink-0">
+              <picture>
+                <source srcset="images/logo-kapal-api.webp?v=5" type="image/webp">
+                <img
+                  src="images/logo-kapal-api.png?v=5"
+                  alt="Logo Kapal Api"
+                  class="w-full h-full object-contain"
+                  width="44"
+                  height="44"
+                />
+              </picture>
+            </div>
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-sm tracking-tight">Autentikasi Pengguna</h3>
+              <p class="text-[11px] text-slate-500 font-medium">Sistem Traceability PT. Santos Jaya Abadi</p>
+            </div>
+          </div>
+
+          <!-- Close Button (Interactive Icon Standard) -->
+          <div class="relative group">
+            <button
+              type="button"
+              @click="loginModalOpen = false"
+              class="h-8 w-8 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-100 hover:scale-105 active:scale-95 transition-all shadow-2xs cursor-pointer"
+              title="Tutup dialog"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+            <span class="pointer-events-none absolute -bottom-8.5 right-0 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+              Tutup dialog
+            </span>
+          </div>
+        </div>
+
+        <!-- Modal Body -->
+        <form @submit.prevent="submitLogin" class="p-6 space-y-4 bg-white" autocomplete="off">
+          <!-- Field 1: Username -->
+          <div>
+            <label for="modal-login-username" class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+              <span>Username Pengguna</span>
+              <span class="text-[10px] text-slate-400 font-normal">Wajib diisi</span>
+            </label>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+              </div>
+              <input
+                id="modal-login-username"
+                ref="modalUsernameRef"
+                v-model="loginForm.username"
+                type="text"
+                name="sja_user_credential"
+                required
+                autocomplete="off"
+                data-lpignore="true"
+                data-form-type="other"
+                placeholder="Masukkan username akun..."
+                class="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 hover:bg-slate-100/50 focus:bg-white border border-slate-300 focus:border-[#0f625c] focus:ring-3 focus:ring-[#0f625c]/15 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition-all shadow-2xs"
+              />
+            </div>
+          </div>
+
+          <!-- Field 2: Password -->
+          <div>
+            <label for="modal-login-password" class="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+              <span>Kata Sandi (Password)</span>
+              <span class="text-[10px] text-slate-400 font-normal">Wajib diisi</span>
+            </label>
+            <div class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </div>
+              <input
+                id="modal-login-password"
+                v-model="loginForm.password"
+                :type="showModalPassword ? 'text' : 'password'"
+                name="sja_user_secret"
+                required
+                autocomplete="new-password"
+                data-lpignore="true"
+                data-form-type="other"
+                placeholder="Masukkan kata sandi..."
+                class="w-full pl-10 pr-11 py-2.5 bg-slate-50 hover:bg-slate-100/50 focus:bg-white border border-slate-300 focus:border-[#0f625c] focus:ring-3 focus:ring-[#0f625c]/15 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition-all shadow-2xs font-mono"
+              />
+              <!-- Password Visibility Toggle -->
+              <button
+                type="button"
+                @click="showModalPassword = !showModalPassword"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
+                :title="showModalPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                tabindex="-1"
+              >
+                <svg v-if="!showModalPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <svg v-else class="w-4 h-4 text-[#0f625c]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Error Feedback -->
+          <div v-if="loginError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5 animate-scale-in">
+            <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <div class="font-medium leading-relaxed">{{ loginError }}</div>
+          </div>
+
+          <!-- Footer Actions -->
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+              <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+              <span>SJA Secure Auth</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="loginModalOpen = false"
+                class="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 hover:text-slate-900 rounded-xl text-xs font-semibold cursor-pointer active:scale-95 transition-all shadow-2xs"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="loginState !== 'idle'"
+                class="px-5 py-2 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                :class="{
+                  'bg-[#0f625c] hover:bg-[#0c4e49] hover:shadow-md cursor-pointer': loginState === 'idle',
+                  'bg-[#0f625c]/80 cursor-wait': loginState === 'loading',
+                  'bg-emerald-600 hover:bg-emerald-600 cursor-default': loginState === 'success'
+                }"
+              >
+                <div v-if="loginState === 'idle'" class="flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-white/90" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                    <polyline points="10 17 15 12 10 7"></polyline>
+                    <line x1="15" y1="12" x2="3" y2="12"></line>
+                  </svg>
+                  <span>Masuk ke Sistem</span>
+                </div>
+                <div v-else-if="loginState === 'loading'" class="flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" stroke-width="4" stroke="currentColor" class="opacity-25"></circle>
+                    <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" class="opacity-75"></path>
+                  </svg>
+                  <span>Memverifikasi...</span>
+                </div>
+                <div v-else-if="loginState === 'success'" class="flex items-center gap-1.5 animate-scale-in">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <span>Terverifikasi!</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>

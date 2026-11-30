@@ -8,11 +8,13 @@ createApp({
     const authIsLoggedIn = computed(() => (window.sjaAuth && window.sjaAuth.isAuthenticated.value) || false);
     const isAdmin = computed(() => authRole.value === 'admin');
     const isProduksi = computed(() => authRole.value === 'produksi');
+    const isPa = computed(() => authRole.value === 'pa');
     const isQc = computed(() => authRole.value === 'qc');
     const isViewer = computed(() => authRole.value === 'viewer');
 
     // ── High-Performance Interactive Tactile Tools ──
     const copiedToast = ref('');
+    const scannerModule = window.useDataScanner ? window.useDataScanner({ copiedToast }) : {};
     function copyToClipboard(text, label) {
       if (!text) return;
       navigator.clipboard.writeText(String(text)).then(() => {
@@ -20,10 +22,10 @@ createApp({
         setTimeout(() => { copiedToast.value = ''; }, 1800);
       }).catch(() => {});
     }
-    const paramFilter = ref('all'); // 'all' | 'filled' | 'empty'
 
     const portalRevealed = ref(false);
     const loginModalOpen = ref(false);
+    const userMenuOpen = ref(false);
     const loginForm = reactive({
       username: '',
       password: '',
@@ -31,12 +33,451 @@ createApp({
     const loginLoading = ref(false);
     const loginError = ref('');
     const loginState = ref('idle'); // 'idle' | 'loading' | 'success'
+
+    // ── Audit Trail Log (NIST SSDF v1.1 / SJA-PRAS - Khusus Super Admin) ──
+    const isAuditLogModalOpen = ref(false);
+    const auditLogs = ref([]);
+    const auditLogsLoading = ref(false);
+    let auditLogPollTimer = null;
+
+    function formatLogTime(isoStr) {
+      if (!isoStr) return '-';
+      try {
+        const d = new Date(isoStr);
+        if (isNaN(d.getTime())) return String(isoStr);
+        return d.toLocaleString('id-ID', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        });
+      } catch {
+        return String(isoStr);
+      }
+    }
+
+    async function fetchAuditLogs(silent = false) {
+      if (!isAdmin.value) return;
+      if (!silent) auditLogsLoading.value = true;
+      try {
+        const res = await fetch('/api/audit-logs?limit=50', {
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.logs)) {
+          auditLogs.value = data.logs;
+        } else {
+          if (!silent) auditLogs.value = [];
+        }
+      } catch (err) {
+        console.error('[AuditLogs] Fetch error:', err);
+      } finally {
+        if (!silent) auditLogsLoading.value = false;
+      }
+    }
+
+    function openAuditLogModal() {
+      if (!isAdmin.value) return;
+      isAuditLogModalOpen.value = true;
+      fetchAuditLogs(false);
+      if (auditLogPollTimer) clearInterval(auditLogPollTimer);
+      auditLogPollTimer = setInterval(() => {
+        if (isAuditLogModalOpen.value && isAdmin.value) {
+          if (typeof document !== 'undefined' && document.hidden) return;
+          fetchAuditLogs(true);
+        } else {
+          clearInterval(auditLogPollTimer);
+          auditLogPollTimer = null;
+        }
+      }, 2500);
+    }
+
+    function closeAuditLogModal() {
+      isAuditLogModalOpen.value = false;
+      if (auditLogPollTimer) {
+        clearInterval(auditLogPollTimer);
+        auditLogPollTimer = null;
+      }
+    }
+
+    watch(isAuditLogModalOpen, (isOpen) => {
+      if (!isOpen && auditLogPollTimer) {
+        clearInterval(auditLogPollTimer);
+        auditLogPollTimer = null;
+      }
+    });
+
+    const isBackupModalOpen = ref(false);
+    const backupList = ref([]);
+    const backupHasRecent = ref(false);
+    const backupLoading = ref(false);
+    const backupCreating = ref(false);
+    const backupMessage = ref('');
+    const backupError = ref('');
+    const restoreTarget = ref(null);
+    const restoreConfirmText = ref('');
+    const restoreInProgress = ref(false);
+
+    const isUsersModalOpen = ref(false);
+    const usersTab = ref('list');
+    const usersList = ref([]);
+    const usersLoading = ref(false);
+    const userCreateLoading = ref(false);
+    const userFormShowPass = ref(false);
+    const userMsg = ref('');
+    const userErr = ref('');
+    const userForm = reactive({ username: '', full_name: '', role: 'produksi', department: '', password: '' });
+
+    async function fetchBackups() {
+      if (!isAdmin.value) return;
+      backupLoading.value = true;
+      backupError.value = '';
+      try {
+        const res = await fetch('/api/backup', {
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
+        const data = await res.json();
+        if (data.success) {
+          backupList.value = data.backups || [];
+          backupHasRecent.value = Boolean(data.hasRecentBackup);
+        } else {
+          backupError.value = data.error || 'Gagal memuat daftar backup.';
+        }
+      } catch (err) {
+        backupError.value = 'Gagal menghubungi server backup.';
+      } finally {
+        backupLoading.value = false;
+      }
+    }
+
+    function openBackupModal() {
+      if (!isAdmin.value) return;
+      backupMessage.value = '';
+      backupError.value = '';
+      isBackupModalOpen.value = true;
+      fetchBackups();
+    }
+
+    function closeBackupModal() {
+      isBackupModalOpen.value = false;
+    }
+
+    async function createManualBackup() {
+      if (!isAdmin.value || backupCreating.value) return;
+      backupCreating.value = true;
+      backupMessage.value = '';
+      backupError.value = '';
+      try {
+        const res = await fetch('/api/backup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+          body: JSON.stringify({ reason: 'Manual backup via Profile Menu' }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          backupMessage.value = data.message || 'Backup berhasil dibuat.';
+          await fetchBackups();
+        } else {
+          backupError.value = data.error || data.message || 'Gagal membuat backup.';
+        }
+      } catch (err) {
+        backupError.value = 'Gagal membuat backup database.';
+      } finally {
+        backupCreating.value = false;
+      }
+    }
+
+    async function downloadBackupFile(filename) {
+      if (!isAdmin.value || !filename) return;
+      try {
+        const res = await fetch(`/api/backup/download/${encodeURIComponent(filename)}`, {
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
+        if (!res.ok) throw new Error('Gagal mengunduh file backup.');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        backupError.value = err.message || 'Gagal mengunduh file backup.';
+      }
+    }
+
+    function requestRestoreFromList(filename) {
+      backupMessage.value = '';
+      backupError.value = '';
+      restoreConfirmText.value = '';
+      restoreTarget.value = { type: 'server', filename, label: filename };
+    }
+
+    function triggerRestoreUpload() {
+      const el = document.getElementById('restore-json-file-input');
+      if (el) { el.value = ''; el.click(); }
+    }
+
+    function onRestoreFileSelected(e) {
+      const f = e?.target?.files?.[0];
+      if (!f) return;
+      backupMessage.value = '';
+      backupError.value = '';
+      restoreConfirmText.value = '';
+      restoreTarget.value = { type: 'upload', file: f, label: `${f.name} (${(f.size / (1024 * 1024)).toFixed(2)} MB)` };
+    }
+
+    function cancelRestore() {
+      restoreTarget.value = null;
+      restoreConfirmText.value = '';
+    }
+
+    async function executeRestore() {
+      if (!isAdmin.value || !restoreTarget.value || restoreInProgress.value) return;
+      restoreInProgress.value = true;
+      backupMessage.value = '';
+      backupError.value = '';
+      try {
+        let res;
+        const headers = { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) };
+        if (restoreTarget.value.type === 'server') {
+          res = await fetch('/api/backup/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify({ filename: restoreTarget.value.filename, confirmText: restoreConfirmText.value }),
+          });
+        } else {
+          const fd = new FormData();
+          fd.append('file', restoreTarget.value.file);
+          fd.append('confirmText', restoreConfirmText.value);
+          res = await fetch('/api/backup/restore-upload', { method: 'POST', headers, body: fd });
+        }
+        const data = await res.json();
+        if (data.success) {
+          backupMessage.value = data.message || 'Database berhasil direstore.';
+          restoreTarget.value = null;
+          restoreConfirmText.value = '';
+          await fetchBackups();
+        } else {
+          backupError.value = data.error || 'Gagal melakukan restore database.';
+        }
+      } catch (err) {
+        backupError.value = 'Gagal menghubungi server restore.';
+      } finally {
+        restoreInProgress.value = false;
+      }
+    }
+
+    async function fetchUsers() {
+      if (!isAdmin.value) return;
+      usersLoading.value = true;
+      try {
+        const res = await fetch('/api/auth/users', { headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) } });
+        const data = await res.json();
+        if (data.success) usersList.value = data.users || [];
+        else userErr.value = data.message || 'Gagal memuat daftar akun.';
+      } catch {
+        userErr.value = 'Gagal menghubungi server pengguna.';
+      } finally {
+        usersLoading.value = false;
+      }
+    }
+
+    function openUsersModal() {
+      if (!isAdmin.value) return;
+      userMsg.value = '';
+      userErr.value = '';
+      usersTab.value = 'list';
+      isUsersModalOpen.value = true;
+      fetchUsers();
+    }
+
+    function closeUsersModal() {
+      isUsersModalOpen.value = false;
+    }
+
+    function generateReadablePassphrase() {
+      const words = ['Kopi', 'Santos', 'Jaya', 'Arabica', 'Robusta', 'Tower', 'Roast', 'Plant'];
+      const w1 = words[Math.floor(Math.random() * words.length)];
+      const w2 = words[Math.floor(Math.random() * words.length)];
+      const num = Math.floor(1000 + Math.random() * 9000);
+      userForm.password = `${w1}-${w2}-${num}!Sja`;
+      userFormShowPass.value = true;
+    }
+
+    async function submitCreateUser() {
+      if (!isAdmin.value || userCreateLoading.value) return;
+      userCreateLoading.value = true;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch('/api/auth/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+          body: JSON.stringify(userForm),
+        });
+        const data = await res.json();
+        if (data.success) {
+          userMsg.value = data.message || 'Akun berhasil dibuat.';
+          userForm.username = ''; userForm.full_name = ''; userForm.department = ''; userForm.password = '';
+          usersTab.value = 'list';
+          await fetchUsers();
+        } else {
+          userErr.value = data.message || 'Gagal membuat akun.';
+        }
+      } catch {
+        userErr.value = 'Gagal menyimpan akun ke server.';
+      } finally {
+        userCreateLoading.value = false;
+      }
+    }
+
+    async function toggleUserActive(u) {
+      if (!isAdmin.value || !u?.id) return;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch(`/api/auth/users/${u.id}/toggle`, {
+          method: 'PATCH',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+        });
+        const data = await res.json();
+        if (data.success) {
+          userMsg.value = data.message;
+          await fetchUsers();
+        } else {
+          userErr.value = data.message || 'Gagal mengubah status akun.';
+        }
+      } catch {
+        userErr.value = 'Gagal menghubungi server.';
+      }
+    }
     const showPassword = ref(false);
     const showModalPassword = ref(false);
     const usernameInputRef = ref(null);
     const modalUsernameRef = ref(null);
     const rememberMe = ref(false);
     const showDemoTraceModal = ref(false);
+    const loginPortalReady = ref(false);
+    const loginTypedSubheading = ref('');
+    const loginTypeDone = ref(false);
+    const LOGIN_SUBHEADING_TEXT = 'Masuk untuk mengelola & memverifikasi batch produksi Anda.';
+    let loginTypeStartTimer = null;
+    let loginTypeStepTimer = null;
+    let loginTypeDoneTimer = null;
+    let loginEntranceRaf1 = null;
+    let loginEntranceRaf2 = null;
+
+    function stopLoginTypewriter() {
+      clearTimeout(loginTypeStartTimer);
+      clearTimeout(loginTypeStepTimer);
+      clearTimeout(loginTypeDoneTimer);
+      cancelAnimationFrame(loginEntranceRaf1);
+      cancelAnimationFrame(loginEntranceRaf2);
+    }
+
+    function startLoginTypewriter() {
+      stopLoginTypewriter();
+      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        loginTypedSubheading.value = LOGIN_SUBHEADING_TEXT;
+        loginTypeDone.value = true;
+        return;
+      }
+      loginTypedSubheading.value = '';
+      loginTypeDone.value = false;
+      let idx = 0;
+      const step = () => {
+        if (idx <= LOGIN_SUBHEADING_TEXT.length) {
+          loginTypedSubheading.value = LOGIN_SUBHEADING_TEXT.slice(0, idx);
+          idx++;
+          loginTypeStepTimer = setTimeout(step, 26);
+        } else {
+          loginTypeDoneTimer = setTimeout(() => { loginTypeDone.value = true; }, 1100);
+        }
+      };
+      loginTypeStartTimer = setTimeout(step, 540);
+    }
+
+    function attachLoginParallax() {
+      nextTick(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        if (!window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const hero = document.getElementById('loginHero');
+        const photoStage = document.getElementById('heroPhotoStage');
+        if (!hero || !photoStage || hero._parallaxBound) return;
+        hero._parallaxBound = true;
+        let tx = 0, ty = 0, cx = 0, cy = 0, raf = null;
+        const step = () => {
+          cx += (tx - cx) * 0.12;
+          cy += (ty - cy) * 0.12;
+          photoStage.style.setProperty('--px', `${cx.toFixed(2)}px`);
+          photoStage.style.setProperty('--py', `${cy.toFixed(2)}px`);
+          if (Math.abs(tx - cx) > 0.05 || Math.abs(ty - cy) > 0.05) {
+            raf = requestAnimationFrame(step);
+          } else {
+            raf = null;
+          }
+        };
+        hero.addEventListener('mousemove', (e) => {
+          if (!loginPortalReady.value) return;
+          const r = hero.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          tx = -(((e.clientX - r.left) / r.width) - 0.5) * 10;
+          ty = -(((e.clientY - r.top) / r.height) - 0.5) * 8;
+          if (!raf) raf = requestAnimationFrame(step);
+        }, { passive: true });
+        hero.addEventListener('mouseleave', () => {
+          tx = 0;
+          ty = 0;
+          if (!raf) raf = requestAnimationFrame(step);
+        });
+      });
+    }
+
+    function startLoginPortalEntrance() {
+      stopLoginTypewriter();
+      loginPortalReady.value = false;
+      nextTick(() => {
+        attachLoginParallax();
+        loginEntranceRaf1 = requestAnimationFrame(() => {
+          loginEntranceRaf2 = requestAnimationFrame(() => {
+            loginPortalReady.value = true;
+            startLoginTypewriter();
+          });
+        });
+      });
+    }
+
+    function triggerLoginConfetti() {
+      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const layer = document.getElementById('loginConfettiLayer');
+      if (!layer) return;
+      layer.innerHTML = '';
+      const colors = ['#facc15', '#22c55e', '#3b82f6', '#f472b6', '#f97316'];
+      for (let i = 0; i < 30; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'login-confetti-dot';
+        dot.style.backgroundColor = colors[i % colors.length];
+        layer.appendChild(dot);
+        const dx = (Math.random() - 0.5) * 260;
+        const dy = -(60 + Math.random() * 220);
+        const rot = Math.random() * 360;
+        if (typeof dot.animate === 'function') {
+          const anim = dot.animate([
+            { transform: `translate3d(-50%, -50%, 0) scale(1) rotate(${rot}deg)`, opacity: 1 },
+            { transform: `translate3d(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px), 0) scale(0) rotate(${(rot + 320).toFixed(0)}deg)`, opacity: 0 }
+          ], { duration: 920, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' });
+          anim.onfinish = () => dot.remove();
+        } else {
+          setTimeout(() => dot.remove(), 920);
+        }
+      }
+    }
 
     function toggleDemoTraceModal() {
       showDemoTraceModal.value = !showDemoTraceModal.value;
@@ -85,17 +526,21 @@ createApp({
           loginError.value = res.error || 'Username atau kata sandi tidak valid.';
           loginState.value = 'idle';
         } else {
-          if (rememberMe.value) {
-            localStorage.setItem('sja_saved_username', loginForm.username);
-          } else {
-            localStorage.removeItem('sja_saved_username');
-          }
+          try {
+            if (rememberMe.value) {
+              localStorage.setItem('sja_saved_username', loginForm.username);
+            } else {
+              localStorage.removeItem('sja_saved_username');
+            }
+          } catch {}
           loginState.value = 'success';
-          // Tampilkan animasi tombol sukses sejenak sebelum beralih ke dashboard
-          await new Promise((r) => setTimeout(r, 650));
+          triggerLoginConfetti();
+          // Tampilkan selebrasi confetti & status Logged In! sebelum beralih ke dashboard
+          await new Promise((r) => setTimeout(r, 850));
           if (typeof res.commit === 'function') res.commit();
           loginModalOpen.value = false;
           loginState.value = 'idle';
+          refreshAllCounts();
         }
       } catch (err) {
         loginError.value = err.message || 'Terjadi kesalahan sistem.';
@@ -123,6 +568,7 @@ createApp({
           loginError.value = res.error || 'Gagal masuk sebagai tamu.';
         } else {
           loginModalOpen.value = false;
+          refreshAllCounts();
         }
       } catch (err) {
         loginError.value = err.message || 'Terjadi kesalahan sistem.';
@@ -131,7 +577,24 @@ createApp({
       }
     }
 
-    const sidebarOpen = ref(true);
+    const sidebarOpen = ref(false);
+    const isScrolledPastHeader = ref(typeof window !== 'undefined' ? (window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0) >= 56 : false);
+    function handleScrollHeader() {
+      const mainEl = document.querySelector('main');
+      const mainScroll = (mainEl && mainEl.scrollTop) || 0;
+      const windowScroll = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+      const scrollY = Math.max(mainScroll, windowScroll);
+      isScrolledPastHeader.value = scrollY >= 56;
+      // Sticky topbar shadow on scroll
+      const topbar = document.getElementById('app-topbar');
+      if (topbar) {
+        if (scrollY > 10) {
+          topbar.classList.add('is-scrolled');
+        } else {
+          topbar.classList.remove('is-scrolled');
+        }
+      }
+    }
     const validTabs = ['dashboard', 'pipeline', 'report', 'sync', 'pic'];
     function getInitialTab() {
       try {
@@ -151,65 +614,149 @@ createApp({
         const nav = document.getElementById('sidebar-nav-container');
         const pill = document.getElementById('sidebar-active-pill');
         if (!nav || !pill) return;
-        const targetGroup = nav.querySelector(`[data-tab="${activeTab.value}"]`);
+        const tabKey = (activeTab.value === 'report') ? 'pipeline' : activeTab.value;
+        const targetGroup = nav.querySelector(`[data-tab="${tabKey}"]`);
         if (!targetGroup) return;
-        const targetBtn = targetGroup.querySelector('.sidebar-item');
-        if (!targetBtn) return;
 
-        const isCollapsed = !sidebarOpen.value;
-        const offsetY = targetGroup.offsetTop + targetBtn.offsetTop;
-        const targetHeight = isCollapsed ? 42 : 48;
-
-        pill.style.height = `${targetHeight}px`;
-        if (isCollapsed) {
-          pill.style.left = '50%';
-          pill.style.right = 'auto';
-          pill.style.width = '42px';
-          pill.style.marginLeft = '-21px';
-          pill.style.transform = `translate3d(0, ${offsetY}px, 0)`;
-        } else {
-          pill.style.left = '8px';
-          pill.style.right = '8px';
-          pill.style.width = 'calc(100% - 16px)';
-          pill.style.marginLeft = '0';
-          pill.style.transform = `translate3d(0, ${offsetY}px, 0)`;
-        }
+        pill.style.transform = `translate3d(0, ${targetGroup.offsetTop}px, 0)`;
         pill.style.opacity = '1';
       });
     }
-
-    watch([activeTab, sidebarOpen], () => {
-      const fn = typeof updateAllPills === 'function' ? updateAllPills : updateSlidingPill;
-      fn();
-      setTimeout(fn, 60);
-      setTimeout(fn, 160);
-      setTimeout(fn, 300);
-    });
     const tracing = ref(false);
     const traceError = ref('');
     const traceResult = ref(null);
     const dbConnected = ref(true);
 
+    // ── Industrial Operations Clock & Rolling Odometer State ──
+    const currentTimeStr = ref('');
+    const currentDateStr = ref('');
+    const clockSlots = ref(Array.from({ length: 8 }, () => ({ cur: '0', next: '0', rolling: false })));
+    let lastClockDigits = '';
+    const slotRollTimers = [];
+    const slotRaf1 = [];
+    const slotRaf2 = [];
+    const currentShift = computed(() => {
+      const now = new Date();
+      const h = now.getHours();
+      if (h >= 7 && h < 15) {
+        return {
+          name: 'Shift 1',
+          timeRange: '07:00 - 15:00',
+          badgeClass: 'bg-amber-100 text-amber-900 border-amber-300'
+        };
+      } else if (h >= 15 && h < 23) {
+        return {
+          name: 'Shift 2',
+          timeRange: '15:00 - 23:00',
+          badgeClass: 'bg-cyan-600 text-white border-cyan-700/60'
+        };
+      } else {
+        return {
+          name: 'Shift 3',
+          timeRange: '23:00 - 07:00',
+          badgeClass: 'bg-stone-800 text-stone-200 border-stone-600'
+        };
+      }
+    });
+
+    function updateClock(immediate = false) {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      currentTimeStr.value = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      currentDateStr.value = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+
+      const digits = `${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      if (digits === lastClockDigits) return;
+
+      for (let idx = 0; idx < 8; idx++) {
+        const nextVal = digits[idx] || '0';
+        const curVal = lastClockDigits[idx];
+        const slot = clockSlots.value[idx];
+        if (!slot) continue;
+
+        if (immediate || !curVal || curVal === nextVal) {
+          clearTimeout(slotRollTimers[idx]);
+          cancelAnimationFrame(slotRaf1[idx]);
+          cancelAnimationFrame(slotRaf2[idx]);
+          slot.rolling = false;
+          slot.cur = nextVal;
+          slot.next = nextVal;
+          continue;
+        }
+
+        clearTimeout(slotRollTimers[idx]);
+        cancelAnimationFrame(slotRaf1[idx]);
+        cancelAnimationFrame(slotRaf2[idx]);
+        slot.rolling = false;
+        slot.cur = curVal;
+        slot.next = nextVal;
+
+        slotRaf1[idx] = requestAnimationFrame(() => {
+          slotRaf2[idx] = requestAnimationFrame(() => {
+            slot.rolling = true;
+            slotRollTimers[idx] = setTimeout(() => {
+              slot.cur = nextVal;
+              slot.rolling = false;
+            }, 370);
+          });
+        });
+      }
+      lastClockDigits = digits;
+    }
+
     // ── Clean Data Ingestion State & Stepper Workflow ──
-    const ingestionTab = ref('file'); // 'file' | 'sheet' | 'manual'
+    const savedIngestionTab = (() => {
+      try { return localStorage.getItem('traceability_ingestion_tab'); } catch { return null; }
+    })();
+    const ingestionTab = ref(savedIngestionTab || 'file'); // 'file' | 'sheet' | 'manual'
+
+    watch(ingestionTab, (v) => {
+      try { localStorage.setItem('traceability_ingestion_tab', v); } catch {}
+    });
     const ingestionStep = ref(1); // 1: Pilih Sumber, 2: Periksa Data, 3: Kirim Selesai
     const ingestionConfirmed = ref(false);
     const ingestionSubmitting = ref(false);
 
-    // Live Sync (Google Sheets) Controls
-    const sheetSyncMode = ref('all'); // 'all' (Tarik Sekaligus) | 'single' (Pilih Satu-Satu)
-    const sheetTower = ref('Semua Tower'); // 'Semua Tower' | 'Tower 1' | 'Tower 2'
-    const sheetDivision = ref('Semua Divisi'); // 'Semua Divisi' | 'Produksi' | 'QC'
+    // Live Sync (Google Sheets) Controls — Cascading Hierarchy
+    const liveSyncScope = ref('all'); // 'all' | '1' | '2' | 'non-tower'
+    const liveSyncTarget = ref('all'); // 'all' | 'all_t1' | 'all_t2' | 'all_nontower' | specific table key
+
+    const liveSyncScopeHint = computed(() => {
+      if (liveSyncScope.value === '1') return 'Mencakup seluruh unit ekstraksi, evaporasi, dryer, packing, 11 tabel QC, dan 4 tabel PA di Tower 1.';
+      if (liveSyncScope.value === '2') return 'Mencakup seluruh unit ekstraksi, evaporasi, dryer, packing, 11 tabel QC, dan 4 tabel PA di Tower 2.';
+      if (liveSyncScope.value === 'non-tower') return 'Mencakup proses Roasting (Probat & Scolari) dan Gudang Bahan Baku (GBB & UPBM). Bebas dari QC dan PA.';
+      return 'Mencakup sinkronisasi menyeluruh ke seluruh 45 tabel operasional di pabrik PT. Santos Jaya Abadi.';
+    });
+
+    function tablesByScope(scope, pic) {
+      return tables.filter(t => {
+        if (pic && t.pic !== pic) return false;
+        if (scope === '1') return t.tower === 'Tower 1';
+        if (scope === '2') return t.tower === 'Tower 2';
+        if (scope === 'non-tower') return t.tower === 'Non-Tower';
+        return true;
+      });
+    }
+
+    function onLiveSyncScopeChange() {
+      if (liveSyncScope.value === 'all') liveSyncTarget.value = 'all';
+      else if (liveSyncScope.value === '1') liveSyncTarget.value = 'all_t1';
+      else if (liveSyncScope.value === '2') liveSyncTarget.value = 'all_t2';
+      else if (liveSyncScope.value === 'non-tower') liveSyncTarget.value = 'all_nontower';
+    }
+
+    // Legacy compatibility references
+    const sheetSyncMode = ref('all');
+    const sheetTower = ref('Semua Tower');
+    const sheetDivision = ref('Semua Divisi');
     const sheetSinglePic = ref('Produksi');
     const sheetSingleTower = ref('Tower 1');
     const sheetSingleTable = ref('dryer_tower_1');
-
-    const sheetSingleAvailableTables = computed(() => {
-      return tables.filter(t => {
-        if (t.pic !== sheetSinglePic.value) return false;
-        return t.tower === sheetSingleTower.value;
-      });
-    });
+    const sheetSingleAvailablePics = computed(() => ['Produksi', 'QC', 'PA']);
+    const sheetSingleAvailableTables = computed(() => tables);
 
     // Manual Entry Controls — Hierarchical: Tower ➔ PIC ➔ Filtered Table
     const manualTower = ref('Tower 1');
@@ -221,9 +768,9 @@ createApp({
 
     const manualAvailablePics = computed(() => {
       if (manualTower.value === 'Non-Tower') {
-        return ['Produksi', 'PA', 'RMW', 'FGW'];
+        return ['Produksi', 'RMW'];
       }
-      return ['Produksi', 'QC'];
+      return ['Produksi', 'QC', 'PA'];
     });
 
     const manualFilteredTables = computed(() => {
@@ -307,6 +854,10 @@ createApp({
 
     function onSheetSingleTowerChange(tow) {
       sheetSingleTower.value = tow;
+      const pics = sheetSingleAvailablePics.value;
+      if (!pics.includes(sheetSinglePic.value)) {
+        sheetSinglePic.value = pics[0] || 'Produksi';
+      }
       const avail = sheetSingleAvailableTables.value;
       if (avail.length > 0 && !avail.some(t => t.key === sheetSingleTable.value)) {
         sheetSingleTable.value = avail[0].key;
@@ -321,12 +872,17 @@ createApp({
       }
     }
 
+    function downloadTemplate(tableName) {
+      if (!tableName) return;
+      window.open(`/api/import/${tableName}/template`, '_blank');
+    }
+
     // Preview and Summary Data for Step 2
     const previewSummary = reactive({ newCount: 0, dupCount: 0, errCount: 0 });
     const previewColumns = ref([]);
     const previewRows = ref([]);
     const previewTargetInfo = ref('');
-    const lastIngestionSuccess = reactive({ newCount: 0, dupCount: 0, target: '' });
+    const lastIngestionSuccess = reactive({ newCount: 0, dupCount: 0, target: '', results: [] });
 
     function setIngestionTab(tab) {
       ingestionTab.value = tab;
@@ -340,32 +896,45 @@ createApp({
     function goToInspectPreview() {
       if (!inspectState.data) return;
       const t = inspectState.data.table;
-      previewTargetInfo.value = t;
-      previewColumns.value = inspectState.data.columns || ['No Batch', 'Tanggal', 'Parameter'];
+      previewTargetInfo.value = `${t} (${inspectState.data.label || ''})`;
+      previewColumns.value = (inspectState.data.columns && inspectState.data.columns.length > 0)
+        ? inspectState.data.columns.slice(0, 8)
+        : ['No Batch', 'Tanggal', 'Parameter'];
       const total = Number(inspectState.data.totalRows) || 1;
       previewSummary.newCount = total;
       previewSummary.dupCount = 0;
       previewSummary.errCount = 0;
-      previewRows.value = [
-        { 'No Batch': 'Contoh Baris 1', 'Tanggal': today.value, _status: 'new' },
-        { 'No Batch': 'Contoh Baris 2', 'Tanggal': today.value, _status: 'new' },
-      ];
+      if (Array.isArray(inspectState.data.sampleRows) && inspectState.data.sampleRows.length > 0) {
+        previewRows.value = inspectState.data.sampleRows;
+      } else {
+        previewRows.value = [
+          { 'Nama Tabel': inspectState.data.label || t, 'Baris Dideteksi': `${total} baris`, 'Kesesuaian': `${inspectState.data.matchPercentage || 100}%`, _status: 'new' }
+        ];
+      }
       ingestionConfirmed.value = false;
       ingestionStep.value = 2;
     }
 
     function goToSheetPreview() {
-      if (sheetSyncMode.value === 'all') {
-        const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : 'all';
-        const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : 'all';
-        const targetList = tables.filter(t => {
-          if (divCode !== 'all' && t.pic.toLowerCase() !== divCode) return false;
-          if (towCode !== 'all' && t.tower !== `Tower ${towCode}` && t.tower !== 'Non-Tower') return false;
-          return true;
-        });
-        previewTargetInfo.value = `${targetList.length} Tabel MySQL (${sheetTower.value} • ${sheetDivision.value})`;
+      if (liveSyncTarget.value.startsWith('all')) {
+        let targetList = [];
+        let targetLabel = '';
+        if (liveSyncTarget.value === 'all') {
+          targetList = tables;
+          targetLabel = 'Seluruh 45 Tabel Pabrik (Semua Area)';
+        } else if (liveSyncTarget.value === 'all_t1') {
+          targetList = tables.filter(t => t.tower === 'Tower 1');
+          targetLabel = '19 Tabel Tower 1 (Produksi, QC, PA)';
+        } else if (liveSyncTarget.value === 'all_t2') {
+          targetList = tables.filter(t => t.tower === 'Tower 2');
+          targetLabel = '19 Tabel Tower 2 (Produksi, QC, PA)';
+        } else if (liveSyncTarget.value === 'all_nontower') {
+          targetList = tables.filter(t => t.tower === 'Non-Tower');
+          targetLabel = '7 Tabel Non-Tower (Roasting & RMW GBB/UPBM)';
+        }
+        previewTargetInfo.value = `${targetList.length} Tabel MySQL (${targetLabel})`;
         previewColumns.value = ['Nama Tabel', 'PIC / Divisi', 'Tower', 'Status'];
-        previewRows.value = targetList.slice(0, 8).map(t => ({
+        previewRows.value = targetList.slice(0, 12).map(t => ({
           'Nama Tabel': t.label,
           'PIC / Divisi': t.pic,
           'Tower': t.tower,
@@ -376,14 +945,14 @@ createApp({
         previewSummary.dupCount = 0;
         previewSummary.errCount = 0;
       } else {
-        const tObj = getTable(sheetSingleTable.value);
-        previewTargetInfo.value = `${sheetSingleTable.value} (${tObj?.label || ''})`;
+        const tObj = tables.find(t => t.key === liveSyncTarget.value);
+        previewTargetInfo.value = `${liveSyncTarget.value} (${tObj?.label || ''})`;
         previewColumns.value = ['Nama Tabel', 'PIC', 'Tower', 'Status'];
         previewRows.value = [
           {
-            'Nama Tabel': tObj?.label || sheetSingleTable.value,
-            'PIC': sheetSinglePic.value,
-            'Tower': sheetSingleTower.value,
+            'Nama Tabel': tObj?.label || liveSyncTarget.value,
+            'PIC': tObj?.pic || 'Produksi',
+            'Tower': tObj?.tower || 'Non-Tower',
             'Status': 'Siap Tarik',
             _status: 'new',
           }
@@ -425,43 +994,73 @@ createApp({
       ingestionSubmitting.value = true;
       try {
         if (ingestionTab.value === 'file') {
-          await executeAutoImport();
-          lastIngestionSuccess.newCount = previewSummary.newCount;
-          lastIngestionSuccess.dupCount = previewSummary.dupCount;
+          const importRes = await executeAutoImport();
+          lastIngestionSuccess.newCount = importRes?.imported !== undefined ? importRes.imported : previewSummary.newCount;
+          lastIngestionSuccess.dupCount = importRes?.duplicates !== undefined ? importRes.duplicates : previewSummary.dupCount;
           lastIngestionSuccess.target = previewTargetInfo.value;
+          lastIngestionSuccess.results = [{
+            table: inspectState.data?.table || previewTargetInfo.value,
+            label: inspectState.data?.label || previewTargetInfo.value,
+            imported: lastIngestionSuccess.newCount,
+            duplicates: lastIngestionSuccess.dupCount,
+            success: true,
+            message: importRes?.message || 'Impor file Excel berhasil'
+          }];
           ingestionStep.value = 3;
         } else if (ingestionTab.value === 'sheet') {
-          if (sheetSyncMode.value === 'all') {
-            const towCode = sheetTower.value === 'Tower 1' ? '1' : sheetTower.value === 'Tower 2' ? '2' : 'all';
-            const divCode = sheetDivision.value === 'Produksi' ? 'produksi' : sheetDivision.value === 'QC' ? 'qc' : 'all';
-            const res = await fetch('/api/gsheet/sync-unified', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tower: towCode, division: divCode, force: true }),
-            });
-            const d = await res.json();
-            if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi');
-            lastIngestionSuccess.newCount = d.totalImported || 0;
-            lastIngestionSuccess.dupCount = d.totalDuplicates || 0;
-            lastIngestionSuccess.target = `${d.totalTables || 0} Tabel MySQL`;
-          } else {
-            const res = await fetch(`/api/gsheet/sync/${sheetSingleTable.value}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ force: true }),
-            });
-            const d = await res.json();
-            if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi tabel');
-            lastIngestionSuccess.newCount = d.imported || 0;
-            lastIngestionSuccess.dupCount = d.duplicates || 0;
-            lastIngestionSuccess.target = sheetSingleTable.value;
+          startSyncPolling();
+          try {
+            if (liveSyncTarget.value.startsWith('all')) {
+              const towCode = liveSyncScope.value === '1' ? '1' : liveSyncScope.value === '2' ? '2' : liveSyncScope.value === 'non-tower' ? 'non-tower' : 'all';
+              const res = await fetch('/api/gsheet/sync-unified', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+                body: JSON.stringify({ tower: towCode, division: 'all', force: true }),
+              });
+              const d = await res.json();
+              if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi');
+              if (d.cancelled) {
+                await refreshAllCounts();
+                copiedToast.value = `Tarik data dibatalkan (${d.totalTables || 0} tabel sempat diproses).`;
+                setTimeout(() => { if (copiedToast.value.includes('dibatalkan')) copiedToast.value = ''; }, 4000);
+                return;
+              }
+              lastIngestionSuccess.newCount = d.totalImported || 0;
+              lastIngestionSuccess.dupCount = d.totalDuplicates || 0;
+              lastIngestionSuccess.target = `${d.totalTables || 0} Tabel MySQL`;
+              lastIngestionSuccess.results = Array.isArray(d.results) ? d.results : [];
+            } else {
+              const res = await fetch(`/api/gsheet/sync/${liveSyncTarget.value}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+                body: JSON.stringify({ force: true }),
+              });
+              const d = await res.json();
+              if (!res.ok) throw new Error(d.error || 'Gagal sinkronisasi tabel');
+              lastIngestionSuccess.newCount = d.imported || 0;
+              lastIngestionSuccess.dupCount = d.duplicates || 0;
+              lastIngestionSuccess.target = liveSyncTarget.value;
+              lastIngestionSuccess.results = [{
+                table: liveSyncTarget.value,
+                label: d.label || liveSyncTarget.value,
+                imported: d.imported || 0,
+                duplicates: d.duplicates || 0,
+                success: d.success !== false,
+                message: d.message || 'Sinkronisasi berhasil'
+              }];
+            }
+          } finally {
+            stopSyncPolling();
+            if (scannerModule.loadScannerResults) {
+              scannerModule.loadScannerResults().catch(() => {});
+            }
           }
           await refreshAllCounts();
           ingestionStep.value = 3;
         } else if (ingestionTab.value === 'manual') {
           const res = await fetch(`/api/import/${manualTableKey.value}/row`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
             body: JSON.stringify(manualFormValues),
           });
           const d = await res.json();
@@ -469,6 +1068,14 @@ createApp({
           lastIngestionSuccess.newCount = 1;
           lastIngestionSuccess.dupCount = 0;
           lastIngestionSuccess.target = manualTableKey.value;
+          lastIngestionSuccess.results = [{
+            table: manualTableKey.value,
+            label: manualTableKey.value,
+            imported: 1,
+            duplicates: 0,
+            success: true,
+            message: '1 baris manual berhasil ditambahkan'
+          }];
           await fetchCount(manualTableKey.value);
           ingestionStep.value = 3;
         }
@@ -489,9 +1096,7 @@ createApp({
     }
 
 
-    // ── Pipeline & Data Preview State ──
-    const selectedPipelineStage = ref('PACKING');
-    const pipelineStages = ref(window.PIPELINE_STAGES || []);
+    // ── Data Preview State ──
     const previewDrawerOpen = ref(false);
     const previewTableData = reactive({
       tableName: '',
@@ -565,7 +1170,20 @@ createApp({
     function triggerCounters() {
       const d = traceResult.value;
       const targetKg = Number(d?.packing?.total_output_kg) || 0;
-      const targetBox = d?.packing?.ok_box ? Math.round(Number(d.packing.ok_box)) : 0;
+      let targetBox = 0;
+      if (d?.packing?.output_status === 'HOLD') {
+        targetBox = Math.round(Number(d?.packing?.hold_box || 0));
+      } else if (d?.packing?.output_status === 'BO') {
+        targetBox = Math.round(Number(d?.packing?.bo_box || 0));
+      } else if (d?.packing?.output_status === 'HOLD_BO') {
+        targetBox = Math.round(Number(d?.packing?.hold_box || 0) + Number(d?.packing?.bo_box || 0));
+      } else if (d?.packing?.ok_box && Number(d.packing.ok_box) > 0) {
+        targetBox = Math.round(Number(d.packing.ok_box));
+      } else if (d?.packing?.bo_box && Number(d.packing.bo_box) > 0) {
+        targetBox = Math.round(Number(d.packing.bo_box));
+      } else if (d?.packing?.hold_box && Number(d.packing.hold_box) > 0) {
+        targetBox = Math.round(Number(d.packing.hold_box));
+      }
       const rawYieldVal = d?.roasting?.yield_roasting_num ?? d?.mass_balance?.yield;
       const rawYieldStr = (rawYieldVal !== undefined && rawYieldVal !== null)
         ? String(rawYieldVal).replace(',', '.').replace('%', '').trim()
@@ -727,17 +1345,7 @@ createApp({
       selectedClusterKey.value = key;
       updateFlowStagePill();
       setTimeout(updateFlowStagePill, 40);
-    }
-
-    function selectPipelineStage(key) {
-      selectedPipelineStage.value = key;
-    }
-
-    function getStageMetrics(key) {
-      if (typeof window.extractStageMetrics === 'function') {
-        return window.extractStageMetrics(key, traceResult.value);
-      }
-      return { status: 'idle', label: '-', metrics: [] };
+      setTimeout(updateFlowStagePill, 120);
     }
 
     async function openTablePreview(tableName, label) {
@@ -817,12 +1425,31 @@ createApp({
       activeInspectModal.value = {
         type: isExt ? 'emp_external' : 'emp_internal',
         title: customTitle || (isExt ? 'Checklist Environmental Swab Eksternal (Pathogen)' : 'Checklist Environmental Swab Internal (Non Pathogen)'),
-        subtitle: isExt ? 'Hasil pengujian mikroba patogen eksternal (Salmonella & S.Aureus) dari database MySQL.' : 'Hasil monitoring mikrobiologi internal (Non-Pathogen) dari database MySQL.',
+        subtitle: isExt ? 'Hasil monitoring area sampling eksternal dari database MySQL (Kolom spesifik Salmonella & S.Aureus belum tersedia di tabel DB).' : 'Hasil monitoring mikrobiologi internal (Non-Pathogen) dari database MySQL.',
         tableName: checklistData.tableName || 'pa_emp_t1',
         refForm: checklistData.refForm || (isExt ? 'Form Patogen Eksternal' : 'Form F/QC.2.35'),
         plantName: checklistData.plantName || 'Plant 1',
         totalItems: checklistData.items?.length || 0,
         sessionDate: checklistData.sessionDate || '-',
+        items: checklistData.items || []
+      };
+    }
+
+    function openInspectAbe(checklistData, customTitle) {
+      if (!checklistData) return;
+      inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      activeInspectModal.value = {
+        type: 'abe',
+        title: customTitle || 'Checklist Air Bacteria Exposed',
+        subtitle: `Hasil monitoring paparan mikrobiologi udara dari database MySQL ${checklistData.tableName || 'pa_abe_t1'}.`,
+        tableName: checklistData.tableName || 'pa_abe_t1',
+        refForm: checklistData.refForm || 'Form F/QC.2.5',
+        plantName: checklistData.plantName || checklistData.tower || 'Tower 1',
+        totalItems: checklistData.items?.length || 0,
+        sessionDate: checklistData.sessionDate || '-',
+        sessionTime: checklistData.sessionTime || '-',
+        team: checklistData.team || '-',
+        waktuTeam: checklistData.waktuTeam || '-',
         items: checklistData.items || []
       };
     }
@@ -855,14 +1482,18 @@ createApp({
     function openInspectProd(flow) {
       if (!flow || !flow.prodTable) return;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      const isWater = String(flow.prodTable.tableName || '').includes('fwt');
       activeInspectModal.value = {
-        type: 'prod',
-        title: `Tabel Data Produksi • ${flow.prodTable.title || flow.flowTitle}`,
-        subtitle: `Data transaksi proses produksi batch ${traceResult.value?.input?.noBatchFull || ''} tersimpan di database MySQL.`,
+        type: isWater ? 'pa_water' : 'prod',
+        title: flow.prodTable.title ? flow.prodTable.title : `Tabel Data Produksi • ${flow.flowTitle}`,
+        subtitle: isWater
+          ? `Data pengujian air proses (WTP) batch ${traceResult.value?.input?.noBatchFull || ''} dari database MySQL (Uji Mingguan Lab & Harian Ekstraksi).`
+          : `Data transaksi proses produksi batch ${traceResult.value?.input?.noBatchFull || ''} tersimpan di database MySQL.`,
         tableName: flow.prodTable.tableName,
-        refForm: 'PROD LOG',
+        refForm: isWater ? 'Form Water Process WTP' : 'PROD LOG',
         columns: flow.prodTable.columns || [],
-        rows: flow.prodTable.rows || []
+        rows: flow.prodTable.rows || [],
+        averages: flow.prodTable.averages || null
       };
     }
 
@@ -875,7 +1506,7 @@ createApp({
         'produk', 'product', 'bahan', 'percolator', 'silo', 'tank', 'shift',
         'transfer', 'masakan', 'verifikasi', 'status', 'screening', 'ttd',
         'pic', 'operator', 'analisa', 'formula', 'keterangan', 'lokasi', 'action',
-        'aksi', 'disposisi', 'note', 'catatan', 'mesin', 'line'
+        'aksi', 'disposisi', 'note', 'catatan', 'mesin', 'line', 'kategori'
       ];
       if (excludeKeywords.some(kw => lower.includes(kw))) return true;
       if (['fm', 'vis', 'visual', 'fluidity', 'floating', 'floating particles'].includes(lower)) return true;
@@ -929,21 +1560,44 @@ createApp({
       return avgs;
     }
 
-    function openInspectQc(flow) {
-      if (!flow || !flow.qcTable) return;
+    function openInspectQc(flowOrTable) {
+      const table = flowOrTable?.qcTable || (flowOrTable?.rows ? flowOrTable : null);
+      if (!table || !table.rows) return;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
-      const cols = flow.qcTable.columns || [];
-      const rows = flow.qcTable.rows || [];
-      const avgs = computeTableAverages(rows, cols, flow.qcTable.averages);
+      const cols = table.columns || (table.rows[0] ? Object.keys(table.rows[0]) : []);
+      const rows = table.rows || [];
+      const avgs = computeTableAverages(rows, cols, table.averages);
       activeInspectModal.value = {
         type: 'qc',
-        title: `Tabel Pengujian Mutu (QC) • ${flow.qcTable.title || flow.flowTitle}`,
+        title: table.title || `Tabel Pengujian Mutu (QC) • ${flowOrTable?.flowTitle || table.tableName}`,
         subtitle: 'Hasil analisa laboratorium Quality Control untuk parameter mutu batch terkait.',
-        tableName: flow.qcTable.tableName,
-        refForm: 'QC LAB',
+        tableName: table.tableName,
+        refForm: table.refForm || 'QC LAB',
         columns: cols,
         rows: rows,
         averages: avgs
+      };
+    }
+
+    const inspectQcMode = ref('checklist'); // 'checklist' | 'raw'
+
+    function openInspectQcChecklist(param, customTitle) {
+      const checklist = param?.qcChecklist || param;
+      if (!checklist || !checklist.items) return;
+      inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      inspectQcMode.value = 'checklist';
+      activeInspectModal.value = {
+        type: 'qc_checklist',
+        title: customTitle || checklist.title || 'Checklist Pengujian Mutu (QC)',
+        subtitle: checklist.subtitle || 'Hasil evaluasi pengujian mutu laboratorium Quality Control dari tabel MySQL.',
+        tableName: checklist.tableName || 'qc_table',
+        refForm: checklist.refForm || 'Form QF/PDQC/QC/016',
+        totalItems: checklist.totalItems || (checklist.items?.length || 0),
+        sessionDate: checklist.sessionDate || '-',
+        analisQc: checklist.analisQc || 'Data tidak ditemukan di database',
+        items: checklist.items || [],
+        rawRows: checklist.rawRows || [],
+        rawColumns: checklist.rawColumns || (checklist.rawRows?.[0] ? Object.keys(checklist.rawRows[0]) : [])
       };
     }
 
@@ -967,6 +1621,7 @@ createApp({
       activeInspectModal.value = null;
       activeModalProcess.value = null;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      inspectCalcMode.value = 'none';
     }
 
     const shouldShowInspectAverages = computed(() => {
@@ -987,6 +1642,90 @@ createApp({
       const pre = activeInspectModal.value.averages;
       if (rows.length === 0) return pre || {};
       return computeTableAverages(rows, cols, pre);
+    });
+
+    const inspectCalcMode = ref('none'); // 'none' | 'avg' | 'sum' | 'min' | 'max' | 'count' | 'count_num'
+
+    function parseStrictInspectNumber(rawVal, colName) {
+      const disp = colName === 'Kategori'
+        ? ''
+        : formatParamCell(rawVal, colName);
+      if (disp === '' || disp === '-') return { isEmpty: true, num: null };
+      const normalized = disp.replace(',', '.').trim();
+      if (/^-?\d+(?:\.\d+)?$/.test(normalized)) {
+        const n = Number(normalized);
+        if (!isNaN(n) && isFinite(n)) return { isEmpty: false, num: n };
+      }
+      return { isEmpty: false, num: null };
+    }
+
+    const inspectCalculations = computed(() => {
+      const mode = inspectCalcMode.value;
+      if (mode === 'none' || !activeInspectModal.value) return {};
+      const rows = filteredInspectTableRows.value || [];
+      const cols = activeInspectModal.value.columns || [];
+      if (cols.length === 0) return {};
+
+      const res = {};
+      for (const col of cols) {
+        let nonEmptyCount = 0;
+        const nums = [];
+        for (const r of rows) {
+          if (col === 'Kategori') {
+            nonEmptyCount++;
+            continue;
+          }
+          const parsed = parseStrictInspectNumber(r[col], col);
+          if (!parsed.isEmpty) {
+            nonEmptyCount++;
+            if (parsed.num !== null) nums.push(parsed.num);
+          }
+        }
+
+        if (mode === 'count') {
+          res[col] = String(nonEmptyCount);
+          res['_counta_' + col] = true;
+          continue;
+        }
+
+        if (mode === 'count_num') {
+          res[col] = String(nums.length);
+          continue;
+        }
+
+        // Persis seperti Google Sheets:
+        // Jika seluruh sel berisi di kolom ini adalah angka -> hitung Avg / Sum / Min / Max.
+        // Jika ada teks/tanggal/jam/campuran atau kolom kosong -> hitung jumlah sel berisi (COUNTA).
+        if (nonEmptyCount === 0 || nums.length < nonEmptyCount) {
+          res[col] = String(nonEmptyCount);
+          res['_counta_' + col] = true;
+          continue;
+        }
+
+        if (mode === 'sum') {
+          const sum = nums.reduce((a, b) => a + b, 0);
+          res[col] = sum % 1 === 0
+            ? sum.toLocaleString('id-ID')
+            : sum.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        } else if (mode === 'avg') {
+          const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+          const isPh = col.toLowerCase().includes('ph');
+          res[col] = avg % 1 === 0
+            ? String(avg)
+            : avg.toLocaleString('id-ID', { minimumFractionDigits: isPh ? 3 : 2, maximumFractionDigits: isPh ? 3 : 2 });
+        } else if (mode === 'min') {
+          const min = Math.min(...nums);
+          res[col] = min % 1 === 0
+            ? min.toLocaleString('id-ID')
+            : min.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        } else if (mode === 'max') {
+          const max = Math.max(...nums);
+          res[col] = max % 1 === 0
+            ? max.toLocaleString('id-ID')
+            : max.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+      }
+      return res;
     });
 
     const explorerCalcMode = ref('none'); // 'none' | 'sum' | 'avg' | 'min' | 'max' | 'count' | 'count_num'
@@ -1111,6 +1850,22 @@ createApp({
       );
     });
 
+    const filteredInspectAbeItems = computed(() => {
+      if (!activeInspectModal.value || activeInspectModal.value.type !== 'abe') return [];
+      const items = activeInspectModal.value.items || [];
+      const q = String(inspectSearchQuery.value || '').trim().toLowerCase();
+      if (!q) return items;
+      return items.filter(i =>
+        String(i.room || '').toLowerCase().includes(q) ||
+        String(i.titikUji || '').toLowerCase().includes(q) ||
+        String(i.code || '').toLowerCase().includes(q) ||
+        String(i.team || '').toLowerCase().includes(q) ||
+        String(i.waktu || '').toLowerCase().includes(q) ||
+        String(i.tpc || '').toLowerCase().includes(q) ||
+        String(i.ym || '').toLowerCase().includes(q)
+      );
+    });
+
     const filteredInspectTableRows = computed(() => {
       if (!activeInspectModal.value || !activeInspectModal.value.rows) return [];
       const rows = activeInspectModal.value.rows;
@@ -1119,6 +1874,38 @@ createApp({
       return rows.filter(r => {
         return Object.values(r).some(v => String(v || '').toLowerCase().includes(q));
       });
+    });
+
+    const filteredInspectQcItems = computed(() => {
+      if (!activeInspectModal.value || activeInspectModal.value.type !== 'qc_checklist') return [];
+      const items = activeInspectModal.value.items || [];
+      const q = String(inspectSearchQuery.value || '').trim().toLowerCase();
+      if (!q) return items;
+      return items.filter(it =>
+        String(it.parameter || '').toLowerCase().includes(q) ||
+        String(it.category || '').toLowerCase().includes(q) ||
+        String(it.standar || '').toLowerCase().includes(q) ||
+        String(it.hasil || '').toLowerCase().includes(q) ||
+        String(it.status || '').toLowerCase().includes(q)
+      );
+    });
+
+    const filteredInspectQcRawRows = computed(() => {
+      if (!activeInspectModal.value || activeInspectModal.value.type !== 'qc_checklist') return [];
+      const rows = activeInspectModal.value.rawRows || [];
+      const q = String(inspectSearchQuery.value || '').trim().toLowerCase();
+      if (!q) return rows;
+      return rows.filter(r => Object.values(r).some(v => String(v || '').toLowerCase().includes(q)));
+    });
+
+    const visibleInspectColumns = computed(() => {
+      const cols = activeInspectModal.value?.columns || [];
+      return cols.filter(c => String(c).trim().toLowerCase() !== 'id');
+    });
+
+    const visibleInspectQcRawColumns = computed(() => {
+      const cols = activeInspectModal.value?.rawColumns || [];
+      return cols.filter(c => String(c).trim().toLowerCase() !== 'id');
     });
 
     function toggleFlowCipChecklist(flow) {
@@ -1174,7 +1961,17 @@ createApp({
     function formatMetricVal(val) {
       if (val === null || val === undefined || val === '') return '';
       const s = String(val).trim();
-      if (s === '-' || s === 'Data tidak ditemukan' || s.toLowerCase() === 'tidak ditemukan' || s === '(-)') return '';
+      const lower = s.toLowerCase();
+      if (
+        s === '-' ||
+        s === '(-)' ||
+        lower.includes('tidak ditemukan') ||
+        lower.includes('belum ada di database') ||
+        lower === 'null' ||
+        lower === 'undefined'
+      ) {
+        return '';
+      }
       return s;
     }
 
@@ -1248,7 +2045,99 @@ createApp({
       }
     }
 
-    const flowSections = ref(window.FLOW_SECTIONS || []);
+    const flowSections = computed(() => {
+      const baseSections = window.FLOW_SECTIONS || [];
+      const d = traceResult.value;
+      const deliveries = d?.rmw?.deliveries;
+
+      if (!Array.isArray(deliveries) || deliveries.length === 0) {
+        return baseSections;
+      }
+
+      return baseSections.map(sec => {
+        if (sec.name !== 'INCOMING BAHAN') {
+          return sec;
+        }
+
+        const rmwBlock = sec.blocks ? sec.blocks[0] : null;
+        const qcBlock = sec.blocks ? sec.blocks[1] : null;
+
+        if (!rmwBlock) return sec;
+
+        const newRmwItems = [];
+        deliveries.forEach((del, dIdx) => {
+          const batchNum = dIdx + 1;
+          const isSingle = deliveries.length === 1;
+          const badgeText = isSingle ? '' : `Armada #${batchNum}`;
+
+          newRmwItems.push(
+            {
+              label: 'Tanggal kedatangan',
+              isHeader: false,
+              directValue: del.tgl || '-',
+              batchBadge: badgeText,
+              batchNumber: batchNum,
+              isFirstOfBatch: true,
+            },
+            {
+              label: 'Jenis bahan',
+              isHeader: false,
+              directValue: del.jenis_bahan || '-',
+            },
+            {
+              label: 'Nama supplier',
+              isHeader: false,
+              directValue: del.supplier || '-',
+            },
+            {
+              label: 'Nomor truk',
+              isHeader: false,
+              directValue: del.no_pol || '-',
+            },
+            {
+              label: 'Nomor Surat Jalan',
+              isHeader: false,
+              directValue: del.surat_jalan || '-',
+            },
+            {
+              label: 'Jumlah (kg)',
+              isHeader: false,
+              directValue: del.jumlah_kg ? `${del.jumlah_kg_formatted || del.jumlah_kg} KG` : '-',
+            },
+            {
+              label: 'Verifikasi kondisi truk',
+              isHeader: false,
+              directValue: del.status_mutu || 'OK',
+            },
+            {
+              label: 'Tanggal serah terima ke UPBM',
+              isHeader: false,
+              directValue: del.tgl_serah_terima || '-',
+            },
+            {
+              label: 'PIC RMW',
+              isHeader: false,
+              directValue: del.pic || 'Data tidak ditemukan',
+              isLastOfBatch: dIdx < deliveries.length - 1,
+            }
+          );
+        });
+
+        const updatedRmwBlock = {
+          ...rmwBlock,
+          items: newRmwItems,
+        };
+
+        const qcItems = qcBlock ? qcBlock.items : [];
+        const totalRows = newRmwItems.length + qcItems.length;
+
+        return {
+          ...sec,
+          totalRows,
+          blocks: [updatedRmwBlock, qcBlock].filter(Boolean),
+        };
+      });
+    });
 
     const today = computed(() => {
       const d = new Date();
@@ -1271,7 +2160,20 @@ createApp({
     // SISTEM WORK ORDER TRACEABILITY MULTI-SESI (FORM F/QC/01.030)
     // ══════════════════════════════════════════════════════════════
     const traceabilitySessions = reactive([]);
-    const activeSessionId = ref(null); // null = tampilkan Hub Daftar Work Order
+    const savedActiveSessionId = (() => {
+      try { return localStorage.getItem('traceability_active_session_id'); } catch { return null; }
+    })();
+    const activeSessionId = ref(savedActiveSessionId); // null = tampilkan Hub Daftar Work Order
+
+    watch(activeSessionId, (newId) => {
+      try {
+        if (newId) {
+          localStorage.setItem('traceability_active_session_id', newId);
+        } else {
+          localStorage.removeItem('traceability_active_session_id');
+        }
+      } catch {}
+    });
     const showNewSessionModal = ref(false);
     const newSessionStep = ref(1); // 1 = Info Pelaksanaan (Gambar 2), 2 = Konfigurasi Penelusuran (Gambar 3)
     const newSessionMode = ref('create'); // 'create' | 'edit'
@@ -1291,7 +2193,9 @@ createApp({
       catatan: 'Data penarikan traceability divalidasi dan diambil langsung dari database sistem operasional SCADA PIC Produksi PT. Santos Jaya Abadi.',
       jenis: 'Backward', // 'Backward' | 'Forward'
       noBatch: '',
+      batchNumber: '',
       tower: '1',
+      tahun: 2026,
       forward: {
         kategoriProduk: 'Instant Coffee',
         namaBahan: '',
@@ -1329,8 +2233,61 @@ createApp({
       }
     }
 
+    async function syncSessionToDB(session) {
+      if (!session || !session.id) return;
+      try {
+        const clone = JSON.parse(JSON.stringify(session));
+        if (clone.timer) clone.timer.intervalId = null;
+        await fetch('/api/trace/work-orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify(clone)
+        });
+      } catch (e) {
+        console.warn('[WorkOrder] Gagal sync ke database:', e);
+      }
+    }
+
+    async function fetchWorkOrdersFromDB() {
+      try {
+        const res = await fetch('/api/trace/work-orders');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.workOrders) && data.workOrders.length > 0) {
+            const now = Date.now();
+            data.workOrders.forEach(s => {
+              if (s.status === 'running' || s.timer?.status === 'running') {
+                const start = s.timer?.startTime ? new Date(s.timer.startTime).getTime() : null;
+                if (start && !isNaN(start)) {
+                  if (!s.timer) s.timer = {};
+                  s.timer.status = 'running';
+                  s.status = 'running';
+                  s.timer.elapsedSeconds = Math.max(0, Math.floor((now - start) / 1000));
+                }
+              }
+            });
+            traceabilitySessions.splice(0, traceabilitySessions.length, ...data.workOrders);
+            try {
+              localStorage.setItem('traceability_work_orders', JSON.stringify(data.workOrders));
+            } catch (_) {}
+            if (activeSessionId.value) {
+              const matched = traceabilitySessions.find(x => x.id === activeSessionId.value);
+              if (matched) openSession(matched);
+            }
+            return true;
+          }
+        }
+      } catch (err) {
+        console.warn('[WorkOrder] Gagal memuat dari DB, fallback ke localStorage:', err);
+      }
+      return false;
+    }
+
     function createDefaultFSSCSession() {
-      const def = {
+      const s1 = {
         id: 'WO-20261013-001',
         code: 'WO-001',
         createdAt: '2026-10-13T08:06:00.000Z',
@@ -1346,15 +2303,17 @@ createApp({
         jenis: 'Backward',
         noBatch: 'A370/26',
         tower: '1',
+        tahun: '2026',
         status: 'completed',
         manualWaktuStart: '08:06',
-        manualWaktuEnd: '11:36',
-        manualTotalWaktu: '3 jam 30 menit',
+        manualWaktuEnd: '11:05',
+        manualTotalWaktu: '2 jam 59 menit',
+        duration: '2 jam 59 menit',
         timer: {
           status: 'completed',
           startTime: '2026-10-13T08:06:00.000Z',
-          endTime: '2026-10-13T11:36:00.000Z',
-          elapsedSeconds: 12600,
+          endTime: '2026-10-13T11:05:00.000Z',
+          elapsedSeconds: 10740,
           intervalId: null
         },
         forward: {
@@ -1366,8 +2325,54 @@ createApp({
         },
         traceResult: null,
       };
-      traceabilitySessions.push(def);
+
+      const s2 = {
+        id: 'WO-20261018-002',
+        code: 'WO-002',
+        createdAt: '2026-10-18T08:30:00.000Z',
+        area: 'SJA Sukodono',
+        tanggalPelaksanaan: '18 Oktober 2026',
+        picPelaksana: 'Aditya Pratama',
+        fstl: 'Suhendar Adikusuma',
+        auditor: 'Tim Internal Audit SJA',
+        auditee: 'Budi, Rina, Hendra',
+        scenario: 'Audit verifikasi rutin traceability batch A371/26',
+        gambarProduk: 'Terlampir pada berkas sistem',
+        catatan: 'Verifikasi batch Tower 1.',
+        jenis: 'Backward',
+        noBatch: 'A371/26',
+        tower: '1',
+        tahun: '2026',
+        status: 'completed',
+        manualWaktuStart: '08:30',
+        manualWaktuEnd: '10:45',
+        manualTotalWaktu: '2 jam 15 menit',
+        duration: '2 jam 15 menit',
+        timer: {
+          status: 'completed',
+          startTime: '2026-10-18T08:30:00.000Z',
+          endTime: '2026-10-18T10:45:00.000Z',
+          elapsedSeconds: 8100,
+          intervalId: null
+        },
+        forward: {
+          kategoriProduk: 'Instant Coffee',
+          namaBahan: 'Biji Kopi Arabika Mentah',
+          supplierBahan: 'PT. Santos Jaya Abadi Rekanan',
+          tglKedatangan: '20 Agustus 2026',
+          lokasiBahan: 'Gudang GBJ / Silo UPBM',
+        },
+        traceResult: null,
+      };
+
+      traceabilitySessions.push(s1, s2);
       saveSessionsToStorage();
+    }
+
+    function extractBatchNum(str) {
+      if (!str) return null;
+      const match = String(str).match(/([a-zA-Z]?)\s*(\d+)/);
+      return match ? parseInt(match[2], 10) : null;
     }
 
     function syncSessionToGlobal(s) {
@@ -1392,12 +2397,18 @@ createApp({
 
       traceForm.noBatch = s.noBatch || '';
       traceForm.tower = s.tower || '1';
+      traceForm.tahun = s.tahun || 2026;
 
       if (s.timer) {
-        auditTimer.status = s.timer.status || 'idle';
+        auditTimer.status = s.timer.status || s.status || 'idle';
         auditTimer.startTime = s.timer.startTime ? new Date(s.timer.startTime) : null;
         auditTimer.endTime = s.timer.endTime ? new Date(s.timer.endTime) : null;
         auditTimer.elapsedSeconds = s.timer.elapsedSeconds || 0;
+      } else {
+        auditTimer.status = s.status || 'idle';
+        auditTimer.startTime = null;
+        auditTimer.endTime = null;
+        auditTimer.elapsedSeconds = 0;
       }
     }
 
@@ -1407,9 +2418,32 @@ createApp({
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0) {
+            const now = Date.now();
+            parsed.forEach(s => {
+              // Hitung ulang durasi berjalan dari waktu nyata (wall-clock startTime)
+              // Timer tidak akan pernah berhenti meski pengguna keluar halaman, refresh, atau berpindah tab!
+              if (s.status === 'running' || s.timer?.status === 'running') {
+                const start = s.timer?.startTime ? new Date(s.timer.startTime).getTime() : null;
+                if (start && !isNaN(start)) {
+                  if (!s.timer) s.timer = {};
+                  s.timer.status = 'running';
+                  s.status = 'running';
+                  s.timer.elapsedSeconds = Math.max(0, Math.floor((now - start) / 1000));
+                }
+              }
+              if (s.id !== 'WO-20261013-001' && s.manualTotalWaktu === '2 jam 59 menit') {
+                s.manualTotalWaktu = s.timer?.elapsedSeconds ? formatElapsedDuration(s.timer.elapsedSeconds) : '';
+                s.duration = s.manualTotalWaktu;
+              }
+              if (s.status === 'running' || s.status === 'draft') {
+                s.manualTotalWaktu = '';
+                s.duration = '';
+              }
+            });
             traceabilitySessions.splice(0, traceabilitySessions.length, ...parsed);
-            if (!activeSessionId.value) {
-              openSession(traceabilitySessions[0]);
+            if (activeSessionId.value) {
+              const matched = traceabilitySessions.find(x => x.id === activeSessionId.value);
+              if (matched) openSession(matched);
             }
             return;
           }
@@ -1418,9 +2452,6 @@ createApp({
         console.error('Failed to load sessions:', err);
       }
       createDefaultFSSCSession();
-      if (!activeSessionId.value && traceabilitySessions.length > 0) {
-        openSession(traceabilitySessions[0]);
-      }
     }
 
     function openSession(sessionOrId) {
@@ -1438,10 +2469,48 @@ createApp({
       activeSessionId.value = s.id;
       syncSessionToGlobal(s);
 
-      if (s.traceResult) {
+      // Scoped verification per sesi - cegah kebocoran data antar batch
+      auditVerification.value = s.verification || null;
+      if (s.noBatch) {
+        fetchVerificationForBatch(s.noBatch, s.tahun || 2026, s.tower || '1');
+      }
+
+      nextTick(() => {
+        updateFlowStagePill();
+      });
+
+      // Sinkronisasi status timer berjalan / selesai secara presisi
+      if (s.status === 'completed' || s.timer?.status === 'completed') {
+        auditTimer.status = 'completed';
+        auditTimer.elapsedSeconds = s.timer?.elapsedSeconds || s.durationSeconds || auditTimer.elapsedSeconds;
+        if (s.timer?.endTime) auditTimer.endTime = new Date(s.timer.endTime);
+      } else if (s.status === 'running' || s.timer?.status === 'running') {
+        const start = s.timer?.startTime ? new Date(s.timer.startTime).getTime() : null;
+        if (start && !isNaN(start)) {
+          auditTimer.status = 'running';
+          auditTimer.startTime = new Date(s.timer.startTime);
+          auditTimer.elapsedSeconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
+        }
+      } else {
+        auditTimer.status = 'idle';
+        auditTimer.startTime = null;
+        auditTimer.endTime = null;
+        auditTimer.elapsedSeconds = 0;
+      }
+
+      // Verify whether cached traceResult strictly belongs to s.noBatch
+      const sessionBatchNum = extractBatchNum(s.noBatch);
+      const resultBatchNum = extractBatchNum(s.traceResult?.input?.batch || s.traceResult?.input?.noBatchFull);
+      const isMatch = Boolean(sessionBatchNum && resultBatchNum && sessionBatchNum === resultBatchNum);
+
+      if (s.traceResult && isMatch && (s.status === 'running' || s.status === 'completed')) {
         traceResult.value = s.traceResult;
-      } else if (s.jenis === 'Backward' && s.noBatch) {
-        doTrace();
+      } else {
+        s.traceResult = null;
+        traceResult.value = null;
+        if (s.jenis === 'Backward' && s.noBatch && (s.status === 'running' || s.status === 'completed')) {
+          doTrace(false);
+        }
       }
     }
 
@@ -1460,6 +2529,7 @@ createApp({
       activeTab.value = 'pipeline';
       if (resetToDirectory) {
         activeSessionId.value = null;
+        fetchWorkOrdersFromDB();
       }
     }
 
@@ -1472,9 +2542,15 @@ createApp({
 
     function backToWorkOrderList() {
       activeSessionId.value = null;
+      fetchWorkOrdersFromDB();
     }
 
     function openCreateSessionModal() {
+      if (!isAdmin.value) {
+        copiedToast.value = 'Akses Ditolak: Hanya Super Admin yang berwenang membuat sesi Work Order.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
+      }
       const now = new Date();
       const pad = (n) => String(n).padStart(2, '0');
       const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -1493,8 +2569,10 @@ createApp({
       draftSession.gambarProduk = 'Terlampir pada berkas sistem';
       draftSession.catatan = 'Data penarikan traceability divalidasi dan diambil langsung dari database sistem operasional SCADA PIC Produksi PT. Santos Jaya Abadi.';
       draftSession.jenis = 'Backward';
-      draftSession.noBatch = '';
       draftSession.tower = '1';
+      draftSession.tahun = (availableYears.value && availableYears.value[0]) || 2026;
+      draftSession.batchNumber = '';
+      draftSession.noBatch = '';
       draftSession.forward = {
         kategoriProduk: 'Instant Coffee',
         namaBahan: '',
@@ -1505,9 +2583,36 @@ createApp({
       newSessionMode.value = 'create';
       newSessionStep.value = 1;
       showNewSessionModal.value = true;
+      loadAvailableYears();
+    }
+
+    function applyParsedBatchToDraft(rawNoBatch, fallbackTower = '1', fallbackTahun = 2026) {
+      const str = String(rawNoBatch || '').trim().toUpperCase();
+      const match = str.match(/^([AB])?\s*(\d+)(?:\/(\d{2,4}))?$/);
+      let tw = String(fallbackTower || '1') === '2' ? '2' : '1';
+      let yr = Number(fallbackTahun || 2026);
+      let num = '';
+      if (match) {
+        if (match[1] === 'A') tw = '1';
+        else if (match[1] === 'B') tw = '2';
+        num = String(parseInt(match[2], 10) || '');
+        if (num && num !== '0') num = num.padStart(3, '0');
+        else num = '';
+        if (match[3]) {
+          yr = match[3].length === 2 ? 2000 + parseInt(match[3], 10) : parseInt(match[3], 10);
+        }
+      }
+      draftSession.tower = tw;
+      draftSession.tahun = yr;
+      draftSession.batchNumber = num;
     }
 
     function openEditSessionModal(s) {
+      if (!isAdmin.value) {
+        copiedToast.value = 'Akses Ditolak: Hanya Super Admin yang berwenang mengedit sesi Work Order.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
+      }
       if (!s) return;
       draftSession.id = s.id;
       draftSession.code = s.code || s.id;
@@ -1521,8 +2626,8 @@ createApp({
       draftSession.gambarProduk = s.gambarProduk || 'Terlampir pada berkas sistem';
       draftSession.catatan = s.catatan || '';
       draftSession.jenis = s.jenis || 'Backward';
-      draftSession.noBatch = s.noBatch || '';
-      draftSession.tower = s.tower || '1';
+      applyParsedBatchToDraft(s.noBatch, s.tower || '1', s.tahun || 2026);
+      draftSession.noBatch = draftFormattedBatch.value || s.noBatch || '';
       draftSession.forward = { ...(s.forward || {}) };
       newSessionMode.value = 'edit';
       newSessionStep.value = 1;
@@ -1538,20 +2643,213 @@ createApp({
       draftSession.auditee = 'Meisy, Dini, Udin, Yolanda';
       draftSession.scenario = 'Simulasi traceability untuk audit eksternal FSSC';
       draftSession.jenis = 'Backward';
-      draftSession.noBatch = 'A370/26';
       draftSession.tower = '1';
+      draftSession.tahun = 2026;
+      draftSession.batchNumber = '370';
+      draftSession.noBatch = 'A370/26';
     }
 
-    function saveDraftSession(startImmediately = false) {
+    const draftPrefix = computed(() => (String(draftSession.tower) === '2' ? 'B' : 'A'));
+    const draftYearSuffix = computed(() => String(draftSession.tahun || 2026).slice(-2));
+    const draftBatchDigits = computed(() => {
+      const digits = String(draftSession.batchNumber || '').replace(/\D+/g, '');
+      if (!digits) return null;
+      const parsed = parseInt(digits, 10);
+      return parsed > 0 ? parsed : null;
+    });
+    const draftFormattedBatch = computed(() => {
+      if (!draftBatchDigits.value) return '';
+      return `${draftPrefix.value}${String(draftBatchDigits.value).padStart(3, '0')}/${draftYearSuffix.value}`;
+    });
+    const currentBatchCheckKey = computed(() => {
+      if (!draftBatchDigits.value) return '';
+      return `${draftSession.tower}:${draftSession.tahun}:${draftBatchDigits.value}`;
+    });
+
+    const batchVerifyState = reactive({
+      status: 'idle', // 'idle' | 'checking' | 'found' | 'not_found' | 'error'
+      key: '',
+      data: null,
+      message: '',
+    });
+    const suggestedBatches = ref([]);
+    const loadingSuggestedBatches = ref(false);
+    let _batchVerifyTimer = null;
+
+    const canSaveDraftSession = computed(() => {
+      if (draftSession.jenis !== 'Backward') {
+        return Boolean(draftSession.forward?.namaBahan?.trim());
+      }
+      return Boolean(
+        draftFormattedBatch.value &&
+        batchVerifyState.status === 'found' &&
+        batchVerifyState.key === currentBatchCheckKey.value
+      );
+    });
+
+    const duplicateDraftSession = computed(() => {
+      if (draftSession.jenis !== 'Backward' || !draftFormattedBatch.value) return null;
+      return traceabilitySessions.find(
+        (s) =>
+          s.id !== draftSession.id &&
+          s.jenis === 'Backward' &&
+          String(s.noBatch || '').toUpperCase() === draftFormattedBatch.value &&
+          String(s.tower || '1') === String(draftSession.tower) &&
+          Number(s.tahun || 2026) === Number(draftSession.tahun)
+      ) || null;
+    });
+
+    function normalizeDraftBatchNumber() {
+      if (draftBatchDigits.value) {
+        draftSession.batchNumber = String(draftBatchDigits.value).padStart(3, '0');
+      } else {
+        draftSession.batchNumber = '';
+      }
+      draftSession.noBatch = draftFormattedBatch.value;
+    }
+
+    function onDraftBatchInput(e) {
+      const raw = String(e?.target?.value ?? draftSession.batchNumber ?? '');
+      const applyYearIfAvailable = (yrStr) => {
+        const yr = yrStr.length === 2 ? 2000 + parseInt(yrStr, 10) : parseInt(yrStr, 10);
+        if (availableYears.value && availableYears.value.includes(yr)) {
+          draftSession.tahun = yr;
+        }
+      };
+      const fullMatch = raw.trim().toUpperCase().match(/^([AB])\s*(\d*)(?:\/(\d{2,4}))?$/);
+      if (fullMatch) {
+        draftSession.tower = fullMatch[1] === 'B' ? '2' : '1';
+        if (fullMatch[3]) applyYearIfAvailable(fullMatch[3]);
+        draftSession.batchNumber = fullMatch[2] || '';
+        return;
+      }
+      const slashMatch = raw.trim().match(/^(\d+)\/(\d{2,4})$/);
+      if (slashMatch) {
+        applyYearIfAvailable(slashMatch[2]);
+        draftSession.batchNumber = slashMatch[1];
+        return;
+      }
+      draftSession.batchNumber = raw.replace(/\D+/g, '');
+    }
+
+    function selectSuggestedBatch(item) {
+      if (!item) return;
+      draftSession.batchNumber = String(item.batch).padStart(3, '0');
+      draftSession.noBatch = item.formattedBatch || draftFormattedBatch.value;
+    }
+
+    async function fetchSuggestedBatches() {
+      if (!showNewSessionModal.value || draftSession.jenis !== 'Backward') return;
+      const tower = String(draftSession.tower || '1');
+      const tahun = Number(draftSession.tahun || 2026);
+      const q = String(draftSession.batchNumber || '').replace(/\D+/g, '');
+      loadingSuggestedBatches.value = true;
+      try {
+        const params = new URLSearchParams({ tower, tahun: String(tahun), q, limit: '6' });
+        const res = await fetch(`/api/trace/batches?${params.toString()}`);
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) throw new Error('Endpoint API belum aktif');
+        const data = await res.json();
+        if (String(draftSession.tower) === tower && Number(draftSession.tahun) === tahun) {
+          suggestedBatches.value = Array.isArray(data.batches) ? data.batches : [];
+        }
+      } catch {
+        suggestedBatches.value = [];
+      } finally {
+        loadingSuggestedBatches.value = false;
+      }
+    }
+
+    async function verifyDraftBatchNow() {
+      const batchInt = draftBatchDigits.value;
+      if (!batchInt) {
+        batchVerifyState.status = 'idle';
+        batchVerifyState.key = '';
+        batchVerifyState.data = null;
+        batchVerifyState.message = '';
+        return false;
+      }
+      const tower = String(draftSession.tower || '1');
+      const tahun = Number(draftSession.tahun || 2026);
+      const key = `${tower}:${tahun}:${batchInt}`;
+      batchVerifyState.status = 'checking';
+      batchVerifyState.key = key;
+      try {
+        const params = new URLSearchParams({ tower, tahun: String(tahun), batch: String(batchInt) });
+        const res = await fetch(`/api/trace/batch-check?${params.toString()}`);
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) {
+          throw new Error('Endpoint verifikasi batch belum aktif pada server. Silakan restart server terlebih dahulu.');
+        }
+        const data = await res.json();
+        if (key !== currentBatchCheckKey.value) return false;
+        if (res.ok && data.exists) {
+          batchVerifyState.status = 'found';
+          batchVerifyState.data = data;
+          batchVerifyState.message = '';
+          return true;
+        }
+        batchVerifyState.status = res.ok ? 'not_found' : 'error';
+        batchVerifyState.data = data;
+        batchVerifyState.message = data.error || `Data batch ${draftFormattedBatch.value} tidak ditemukan di database MySQL.`;
+        return false;
+      } catch (err) {
+        if (key !== currentBatchCheckKey.value) return false;
+        batchVerifyState.status = 'error';
+        batchVerifyState.data = null;
+        batchVerifyState.message = err.message || 'Gagal memeriksa database MySQL.';
+        return false;
+      }
+    }
+
+    watch(
+      [() => showNewSessionModal.value, () => draftSession.jenis, () => draftSession.tower, () => draftSession.tahun, () => draftSession.batchNumber],
+      () => {
+        draftSession.noBatch = draftFormattedBatch.value;
+        if (_batchVerifyTimer) {
+          clearTimeout(_batchVerifyTimer);
+          _batchVerifyTimer = null;
+        }
+        if (!showNewSessionModal.value || draftSession.jenis !== 'Backward') return;
+        if (!draftBatchDigits.value) {
+          batchVerifyState.status = 'idle';
+          batchVerifyState.key = '';
+          batchVerifyState.data = null;
+          batchVerifyState.message = '';
+          fetchSuggestedBatches();
+          return;
+        }
+        batchVerifyState.status = 'checking';
+        _batchVerifyTimer = setTimeout(() => {
+          verifyDraftBatchNow();
+          fetchSuggestedBatches();
+        }, 200);
+      }
+    );
+
+    async function saveDraftSession(startImmediately = false) {
+      if (!isAdmin.value) {
+        alert('Akses Ditolak: Hanya Super Admin yang berwenang menyimpan konfigurasi Work Order.');
+        return;
+      }
       if (!draftSession.area || !draftSession.tanggalPelaksanaan || !draftSession.picPelaksana) {
         alert('Mohon lengkapi field wajib pada Informasi Pelaksanaan (Area, Tanggal, PIC Pelaksana).');
         newSessionStep.value = 1;
         return;
       }
-      if (draftSession.jenis === 'Backward' && !draftSession.noBatch.trim()) {
-        alert('Mohon masukkan Nomor Batch Finished Good untuk penelusuran Backward.');
-        newSessionStep.value = 2;
-        return;
+      if (draftSession.jenis === 'Backward') {
+        normalizeDraftBatchNumber();
+        if (!draftFormattedBatch.value) {
+          alert('Mohon masukkan angka Nomor Batch Finished Good untuk penelusuran Backward.');
+          newSessionStep.value = 2;
+          return;
+        }
+        const isReady = batchVerifyState.status === 'found' && batchVerifyState.key === currentBatchCheckKey.value;
+        const ok = isReady ? true : await verifyDraftBatchNow();
+        if (!ok) {
+          newSessionStep.value = 2;
+          return;
+        }
       }
       if (draftSession.jenis === 'Forward' && !draftSession.forward.namaBahan.trim()) {
         alert('Mohon masukkan Nama Bahan / Kode Lot untuk penelusuran Forward.');
@@ -1574,8 +2872,9 @@ createApp({
           gambarProduk: draftSession.gambarProduk,
           catatan: draftSession.catatan,
           jenis: draftSession.jenis,
-          noBatch: draftSession.jenis === 'Backward' ? draftSession.noBatch.trim().toUpperCase() : '',
+          noBatch: draftSession.jenis === 'Backward' ? draftFormattedBatch.value : '',
           tower: draftSession.tower,
+          tahun: Number(draftSession.tahun || 2026),
           status: startImmediately ? 'running' : 'draft',
           manualWaktuStart: '',
           manualWaktuEnd: '',
@@ -1593,6 +2892,7 @@ createApp({
 
         traceabilitySessions.unshift(newSession);
         saveSessionsToStorage();
+        syncSessionToDB(newSession);
         showNewSessionModal.value = false;
 
         if (startImmediately) {
@@ -1614,10 +2914,12 @@ createApp({
           existing.gambarProduk = draftSession.gambarProduk;
           existing.catatan = draftSession.catatan;
           existing.jenis = draftSession.jenis;
-          existing.noBatch = draftSession.jenis === 'Backward' ? draftSession.noBatch.trim().toUpperCase() : '';
+          existing.noBatch = draftSession.jenis === 'Backward' ? draftFormattedBatch.value : '';
           existing.tower = draftSession.tower;
+          existing.tahun = Number(draftSession.tahun || 2026);
           existing.forward = { ...draftSession.forward };
           saveSessionsToStorage();
+          syncSessionToDB(existing);
           if (activeSessionId.value === existing.id) {
             syncSessionToGlobal(existing);
           }
@@ -1643,6 +2945,10 @@ createApp({
       }
       traceabilitySessions.splice(idx, 1);
       saveSessionsToStorage();
+      fetch(`/api/trace/work-orders/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+      }).catch(e => console.warn('[WorkOrder] Delete error:', e));
       if (activeSessionId.value === sessionId) {
         activeSessionId.value = null;
       }
@@ -1689,6 +2995,110 @@ createApp({
       return `${pad2(mins)}:${pad2(secs)}`;
     }
 
+    function getSessionVerification(s) {
+      if (!s) return null;
+      if (s.verification) return s.verification;
+      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+      if (auditVerification.value && s.noBatch && extractBatchNum(auditVerification.value.no_batch) === extractBatchNum(s.noBatch)) {
+        return auditVerification.value;
+      }
+      return null;
+    }
+
+    function isVerificationConsensusComplete(v) {
+      return Boolean(
+        v &&
+        v.konsentrasi_lye &&
+        v.helper_packing &&
+        v.status_pa === 'verified' &&
+        v.status_produksi === 'verified' &&
+        v.verified_by_pa_username &&
+        v.verified_by_produksi_username &&
+        v.verified_by_pa_username !== v.verified_by_produksi_username &&
+        v.verified_at_pa &&
+        v.verified_at_produksi
+      );
+    }
+
+    function isSessionRunning(s) {
+      if (!s) return false;
+      const v = getSessionVerification(s);
+      // Auto-stop: jika kedua PIC telah mengonfirmasi secara resmi, sesi selesai (bukan running)
+      if (isVerificationConsensusComplete(v)) {
+        return false;
+      }
+      if (s.status === 'completed' || s.timer?.status === 'completed') return false;
+      if (s.status === 'running' || s.timer?.status === 'running') return true;
+      if (activeSessionId.value === s.id && auditTimer.status === 'running') return true;
+      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+      if (auditTimer.status === 'running' && activeBatch && s.noBatch && extractBatchNum(activeBatch) === extractBatchNum(s.noBatch)) {
+        return true;
+      }
+      return false;
+    }
+
+    function isSessionCompleted(s) {
+      if (!s) return false;
+      const v = getSessionVerification(s);
+      if (isVerificationConsensusComplete(v)) return true;
+      if (isSessionRunning(s)) return false;
+      return s.status === 'completed' || s.timer?.status === 'completed';
+    }
+
+    const isAuditStarted = computed(() => {
+      if (isSessionRunning(activeSession.value) || isSessionCompleted(activeSession.value)) {
+        return true;
+      }
+      if (auditTimer.status === 'running' || auditTimer.status === 'completed') {
+        return true;
+      }
+      if (activeSession.value?.status === 'running' || activeSession.value?.status === 'completed') {
+        return true;
+      }
+      return false;
+    });
+
+    const isAuditRunning = computed(() => {
+      return isSessionRunning(activeSession.value) || auditTimer.status === 'running';
+    });
+
+    function getSessionRunningTimer(s) {
+      if (!s) return '00:00:00';
+      const sStart = s.timer?.startTime ? new Date(s.timer.startTime).getTime() : null;
+      if (sStart && !isNaN(sStart) && (s.status === 'running' || s.timer?.status === 'running')) {
+        const sec = Math.max(0, Math.floor((Date.now() - sStart) / 1000));
+        return formatStopwatch(sec);
+      }
+      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+      const isBatchMatch = Boolean(activeBatch && s.noBatch && extractBatchNum(activeBatch) === extractBatchNum(s.noBatch));
+      if ((activeSessionId.value === s.id || isBatchMatch) && auditTimer.status === 'running') {
+        if (auditTimer.startTime) {
+          const t0 = new Date(auditTimer.startTime).getTime();
+          if (!isNaN(t0)) {
+            return formatStopwatch(Math.max(0, Math.floor((Date.now() - t0) / 1000)));
+          }
+        }
+        return formatStopwatch(auditTimer.elapsedSeconds);
+      }
+      return formatStopwatch(s.timer?.elapsedSeconds || 0);
+    }
+
+    function getSessionDurationText(s) {
+      if (!s) return '-';
+      const v = getSessionVerification(s);
+      const sec = s?.timer?.elapsedSeconds || s?.durationSeconds || v?.duration_seconds || (activeSessionId.value === s.id ? auditTimer.elapsedSeconds : 0);
+      if (sec && sec > 0) {
+        return formatElapsedDuration(sec);
+      }
+      if (s?.manualTotalWaktu && !s.manualTotalWaktu.includes('2 jam 59')) {
+        return s.manualTotalWaktu;
+      }
+      if (s?.duration && !s.duration.includes('2 jam 59')) {
+        return s.duration;
+      }
+      return 'Selesai';
+    }
+
     const auditSessionWaktuStart = computed(() => {
       if (auditSession.manualWaktuStart) return auditSession.manualWaktuStart;
       if (auditTimer.startTime) return formatTimeHHMM(auditTimer.startTime);
@@ -1705,125 +3115,1035 @@ createApp({
     const auditSessionTotalWaktu = computed(() => {
       if (auditSession.manualTotalWaktu) return auditSession.manualTotalWaktu;
       if (auditTimer.status === 'running') {
-        return `${formatElapsedDuration(auditTimer.elapsedSeconds)} (Sedang Dihitung)`;
+        return `${formatElapsedDuration(auditTimer.elapsedSeconds)} (Sedang Berjalan)`;
       }
       if (auditTimer.status === 'completed' && auditTimer.elapsedSeconds > 0) {
-        const hrs = Math.floor(auditTimer.elapsedSeconds / 3600);
-        const mins = Math.floor((auditTimer.elapsedSeconds % 3600) / 60);
-        if (hrs > 0) return `${hrs} jam ${mins} menit`;
-        return `${mins} menit`;
+        return formatElapsedDuration(auditTimer.elapsedSeconds);
       }
-      return '3 jam 30 menit';
+      return '-';
     });
 
-    function startTraceabilityAudit() {
-      if (auditTimer.intervalId) {
-        clearInterval(auditTimer.intervalId);
+    async function fetchVerificationForBatch(batch, tahun = 2026, tower = '1') {
+      if (!batch) return null;
+      try {
+        const res = await fetch(`/api/trace/verify/${encodeURIComponent(batch)}?tahun=${tahun}&tower=${tower}`);
+        const data = await res.json();
+        if (data.success && data.verification) {
+          const v = data.verification;
+          const sess = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+          if (sess) {
+            sess.verification = v;
+            if (isVerificationConsensusComplete(v)) {
+              sess.status = 'completed';
+              if (!sess.timer) sess.timer = {};
+              sess.timer.status = 'completed';
+              if (v.duration_seconds > 0) sess.timer.elapsedSeconds = v.duration_seconds;
+              sess.duration = formatElapsedDuration(sess.timer.elapsedSeconds || v.duration_seconds || 1);
+              sess.manualTotalWaktu = sess.duration;
+              saveSessionsToStorage();
+            }
+          }
+          const currActive = traceForm.noBatch || activeSession.value?.noBatch;
+          if (currActive && extractBatchNum(currActive) === extractBatchNum(batch)) {
+            auditVerification.value = v;
+            if (isVerificationConsensusComplete(v)) {
+              auditTimer.status = 'completed';
+              if (v.duration_seconds > 0) auditTimer.elapsedSeconds = v.duration_seconds;
+              auditTimer.endTime = auditTimer.endTime || new Date();
+            }
+          }
+          return v;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    let syncWorkOrderTick = 0;
+    async function syncActiveAuditSession() {
+      try {
+        const batch = traceForm.noBatch || activeSession.value?.noBatch;
+        const url = batch ? `/api/trace/session/active?no_batch=${encodeURIComponent(batch)}` : '/api/trace/session/active';
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.success && data.session) {
+          applyServerSession(data.session);
+        }
+        syncWorkOrderTick++;
+        if (!activeSessionId.value && syncWorkOrderTick % 2 === 0) {
+          fetchWorkOrdersFromDB();
+        }
+      } catch (_) {}
+    }
+
+    function applyServerSession(s) {
+      if (!s) return;
+
+      // Proteksi Mutlak: Jangan terapkan sesi server jika nomor batch tidak cocok dengan sesi yang sedang aktif!
+      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+      if (s.no_batch && activeBatch) {
+        const activeNum = extractBatchNum(activeBatch);
+        const serverNum = extractBatchNum(s.no_batch);
+        if (activeNum && serverNum && activeNum !== serverNum) {
+          return;
+        }
       }
-      const now = new Date();
-      auditTimer.startTime = now;
+
+      // 1. Jika sesi server berada dalam status 'idle', prioritaskan reset total ke draft/idle!
+      if (s.status === 'idle') {
+        auditVerification.value = null;
+        const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(s.no_batch));
+        if (matchedWo) {
+          matchedWo.status = 'draft';
+          if (!matchedWo.timer) matchedWo.timer = {};
+          matchedWo.timer.status = 'idle';
+          matchedWo.timer.startTime = null;
+          matchedWo.timer.endTime = null;
+          matchedWo.timer.elapsedSeconds = 0;
+          matchedWo.manualTotalWaktu = '';
+          matchedWo.duration = '';
+        }
+        if (activeSession.value) {
+          activeSession.value.verification = null;
+          activeSession.value.status = 'draft';
+          if (!activeSession.value.timer) activeSession.value.timer = {};
+          activeSession.value.timer.status = 'idle';
+          activeSession.value.timer.startTime = null;
+          activeSession.value.timer.endTime = null;
+          activeSession.value.timer.elapsedSeconds = 0;
+          activeSession.value.manualTotalWaktu = '';
+          activeSession.value.duration = '';
+        }
+        auditTimer.status = 'idle';
+        auditTimer.startTime = null;
+        auditTimer.endTime = null;
+        auditTimer.elapsedSeconds = 0;
+        auditSession.manualTotalWaktu = '';
+        traceResult.value = null;
+        saveSessionsToStorage();
+        return;
+      }
+
+      // 2. Sync verification from server session jika ada
+      if (s.verification) {
+        auditVerification.value = s.verification;
+        if (activeSession.value) {
+          activeSession.value.verification = s.verification;
+        }
+        if (traceResult.value?.packing && s.verification.helper_packing) {
+          traceResult.value.packing.helper_packing = s.verification.helper_packing;
+        }
+        if (traceResult.value?.pa?.cip && s.verification.konsentrasi_lye) {
+          ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
+            if (traceResult.value.pa.cip[k]) traceResult.value.pa.cip[k].konsentrasi_lye = s.verification.konsentrasi_lye;
+          });
+        }
+      }
+
+      // Auto-stop mutlak: hanya jika KEDUA PIC telah mengonfirmasi atau status server resmi 'completed'
+      const isVerifDone = Boolean(
+        isVerificationConsensusComplete(s.verification) ||
+        isVerificationConsensusComplete(auditVerification.value)
+      );
+
+      if (isVerifDone || s.status === 'completed') {
+        auditTimer.status = 'completed';
+        auditTimer.elapsedSeconds = s.duration_seconds || s.elapsed_seconds || auditTimer.elapsedSeconds || 0;
+        if (s.end_time) auditTimer.endTime = new Date(s.end_time);
+        auditSession.manualWaktuEnd = formatTimeHHMM(auditTimer.endTime || new Date());
+        auditSession.manualTotalWaktu = formatElapsedDuration(auditTimer.elapsedSeconds);
+
+        const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(s.no_batch));
+        if (matchedWo) {
+          matchedWo.status = 'completed';
+          if (!matchedWo.timer) matchedWo.timer = {};
+          matchedWo.timer.status = 'completed';
+          matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+          matchedWo.duration = auditSession.manualTotalWaktu;
+          matchedWo.manualTotalWaktu = auditSession.manualTotalWaktu;
+        }
+
+        if (activeSession.value) {
+          activeSession.value.status = 'completed';
+          if (!activeSession.value.timer) activeSession.value.timer = {};
+          activeSession.value.timer.status = 'completed';
+          activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+          activeSession.value.duration = auditSession.manualTotalWaktu;
+          activeSession.value.manualTotalWaktu = auditSession.manualTotalWaktu;
+        }
+        saveSessionsToStorage();
+        return;
+      }
+
+      // Proteksi mutlak: Jangan biarkan polling server menimpa sesi Work Order yang sedang dibuka pengguna!
+      if (activeSession.value && activeSession.value.noBatch) {
+        const activeBatchNum = extractBatchNum(activeSession.value.noBatch);
+        const serverBatchNum = extractBatchNum(s.no_batch);
+        if (activeBatchNum && serverBatchNum && activeBatchNum !== serverBatchNum) {
+          return;
+        }
+
+        // Jika sesi lokal pengguna sedang berjalan dan memiliki waktu mulai yang valid,
+        // sinkronkan waktu mulai lokal ke auditTimer agar durasi di tabel dan detail 100% konsisten!
+        if (s.status === 'running' && activeSession.value.timer?.startTime && (activeSession.value.status === 'running' || activeSession.value.timer.status === 'running')) {
+          const clientStart = new Date(activeSession.value.timer.startTime).getTime();
+          const serverStart = s.start_time ? new Date(s.start_time).getTime() : 0;
+          // Jika waktu lokal jauh lebih baru (>10 detik) daripada waktu server lama, prioritaskan sesi aktif lokal
+          if (clientStart > serverStart + 10000) {
+            auditTimer.status = 'running';
+            auditTimer.startTime = new Date(activeSession.value.timer.startTime);
+            auditTimer.elapsedSeconds = Math.max(0, Math.floor((Date.now() - clientStart) / 1000));
+            return;
+          }
+        }
+      }
+
+      auditTimer.status = s.status || 'idle';
+
+      if (s.status === 'running') {
+        auditTimer.elapsedSeconds = s.elapsed_seconds || 0;
+        if (s.start_time) {
+          auditTimer.startTime = new Date(s.start_time);
+          if (activeSession.value) {
+            if (!activeSession.value.timer) activeSession.value.timer = {};
+            activeSession.value.timer.startTime = s.start_time;
+          }
+        }
+        auditSession.manualWaktuStart = formatTimeHHMM(auditTimer.startTime || new Date());
+
+        const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(s.no_batch));
+        if (matchedWo) {
+          matchedWo.status = 'running';
+          if (!matchedWo.timer) matchedWo.timer = {};
+          matchedWo.timer.status = 'running';
+          if (s.start_time) matchedWo.timer.startTime = s.start_time;
+          matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+        }
+
+        if (activeSession.value) {
+          activeSession.value.status = 'running';
+          if (!activeSession.value.timer) activeSession.value.timer = {};
+          activeSession.value.timer.status = 'running';
+          activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+        }
+        saveSessionsToStorage();
+
+        // Otomatis arahkan tab ke alur penelusuran jika batch belum dimuat
+        const targetBatch = s.no_batch || 'A370/26';
+        if (!traceResult.value || traceResult.value?.input?.noBatchFull !== targetBatch) {
+          traceForm.noBatch = targetBatch;
+          traceForm.tahun = s.tahun || 2026;
+          traceForm.tower = s.tower || '1';
+          if (activeTab.value !== 'pipeline' && activeTab.value !== 'dashboard' && !activeSessionId.value) {
+            activeTab.value = 'pipeline';
+          }
+          doTrace(false);
+        }
+      } else if (s.status === 'idle') {
+        auditTimer.elapsedSeconds = 0;
+        auditTimer.startTime = null;
+        auditTimer.endTime = null;
+      }
+    }
+
+    async function startTraceabilityAudit() {
+      if (!isAdmin.value) {
+        copiedToast.value = 'Hanya Super Admin yang berwenang memulai simulasi audit.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
+      }
+
+      if (auditSession.jenis === 'Backward' && !traceForm.noBatch) {
+        traceForm.noBatch = activeSession.value?.noBatch || 'A370/26';
+      }
+      applyBatchFormatting();
+
+      const startTimeIso = new Date().toISOString();
+      auditTimer.status = 'running';
+      auditTimer.startTime = new Date(startTimeIso);
       auditTimer.endTime = null;
       auditTimer.elapsedSeconds = 0;
-      auditTimer.status = 'running';
-      auditSession.manualWaktuStart = formatTimeHHMM(now);
-      auditSession.manualWaktuEnd = '';
-      auditSession.manualTotalWaktu = '';
+
+      const targetBatch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+      const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(targetBatch));
+      if (matchedWo) {
+        matchedWo.status = 'running';
+        if (!matchedWo.timer) matchedWo.timer = {};
+        matchedWo.timer.status = 'running';
+        matchedWo.timer.startTime = startTimeIso;
+        matchedWo.timer.endTime = null;
+        matchedWo.timer.elapsedSeconds = 0;
+        matchedWo.manualTotalWaktu = '';
+        matchedWo.duration = '';
+      }
 
       if (activeSession.value) {
         activeSession.value.status = 'running';
         if (!activeSession.value.timer) activeSession.value.timer = {};
         activeSession.value.timer.status = 'running';
-        activeSession.value.timer.startTime = now.toISOString();
+        activeSession.value.timer.startTime = startTimeIso;
         activeSession.value.timer.endTime = null;
         activeSession.value.timer.elapsedSeconds = 0;
-        activeSession.value.manualWaktuStart = formatTimeHHMM(now);
-        activeSession.value.manualWaktuEnd = '';
         activeSession.value.manualTotalWaktu = '';
+        activeSession.value.duration = '';
       }
+      saveSessionsToStorage();
 
-      auditTimer.intervalId = setInterval(() => {
-        auditTimer.elapsedSeconds++;
-        if (activeSession.value && activeSession.value.timer) {
-          activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+      try {
+        const res = await fetch('/api/trace/session/start', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({
+            no_batch: traceForm.noBatch || activeSession.value?.noBatch || 'A370/26',
+            tahun: traceForm.tahun || 2026,
+            tower: traceForm.tower || '1'
+          })
+        });
+        const data = await res.json();
+        if (data.success && data.session) {
+          applyServerSession(data.session);
+          doTrace();
+        } else {
+          copiedToast.value = data.error || data.message || 'Gagal memulai sesi audit.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
         }
-      }, 1000);
-
-      const batchToTrace = traceForm.noBatch || activeSession.value?.noBatch;
-      if (auditSession.jenis === 'Backward' && batchToTrace) {
-        traceForm.noBatch = batchToTrace;
-        doTrace();
-      } else if (auditSession.jenis === 'Forward' && auditSession.forward?.namaBahan) {
-        setTimeout(() => {
-          if (auditTimer.status === 'running') {
-            stopTraceabilityAudit();
-          }
-        }, 1200);
+      } catch (err) {
+        console.error('startTraceabilityAudit error:', err);
       }
     }
 
-    function stopTraceabilityAudit() {
-      if (auditTimer.intervalId) {
-        clearInterval(auditTimer.intervalId);
-        auditTimer.intervalId = null;
+    async function stopTraceabilityAudit() {
+      const isVerifDone = Boolean(auditVerification.value?.konsentrasi_lye && auditVerification.value?.helper_packing);
+      if (!isAdmin.value && !isVerifDone) {
+        copiedToast.value = 'Waktu hanya dapat dihentikan oleh Admin atau saat verifikasi lengkap.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
       }
-      const now = new Date();
-      auditTimer.endTime = now;
+      // Hentikan timer lokal segera secara responsif
       auditTimer.status = 'completed';
-      auditSession.manualWaktuEnd = formatTimeHHMM(now);
-
-      const hrs = Math.floor(auditTimer.elapsedSeconds / 3600);
-      const mins = Math.floor((auditTimer.elapsedSeconds % 3600) / 60);
-      const secs = auditTimer.elapsedSeconds % 60;
-      let durText = '';
-      if (hrs > 0) durText = `${hrs} jam ${mins} menit`;
-      else if (mins > 0) durText = `${mins} menit ${secs} detik`;
-      else if (secs > 0) durText = `${secs} detik`;
-      else durText = '< 1 detik';
-      auditSession.manualTotalWaktu = durText;
-
+      auditTimer.endTime = new Date();
+      const targetBatch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+      const durationFormatted = formatElapsedDuration(auditTimer.elapsedSeconds);
+      const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(targetBatch));
+      if (matchedWo) {
+        matchedWo.status = 'completed';
+        if (!matchedWo.timer) matchedWo.timer = {};
+        matchedWo.timer.status = 'completed';
+        matchedWo.timer.endTime = new Date().toISOString();
+        matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+        matchedWo.duration = durationFormatted;
+        matchedWo.manualTotalWaktu = durationFormatted;
+      }
       if (activeSession.value) {
         activeSession.value.status = 'completed';
         if (!activeSession.value.timer) activeSession.value.timer = {};
         activeSession.value.timer.status = 'completed';
-        activeSession.value.timer.endTime = now.toISOString();
+        activeSession.value.timer.endTime = new Date().toISOString();
         activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-        activeSession.value.manualWaktuEnd = auditSession.manualWaktuEnd;
-        activeSession.value.manualTotalWaktu = durText;
-        saveSessionsToStorage();
+        activeSession.value.duration = durationFormatted;
+        activeSession.value.manualTotalWaktu = durationFormatted;
+      }
+      saveSessionsToStorage();
+      try {
+        const res = await fetch('/api/trace/session/stop', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({
+            no_batch: traceForm.noBatch || activeSession.value?.noBatch || 'A370/26',
+            tahun: traceForm.tahun || 2026,
+            tower: traceForm.tower || '1'
+          })
+        });
+        const data = await res.json();
+        if (data.success && data.session) {
+          applyServerSession(data.session);
+        }
+      } catch (err) {
+        console.error('stopTraceabilityAudit error:', err);
       }
     }
 
-    function resetTraceabilityAudit() {
-      if (auditTimer.intervalId) {
-        clearInterval(auditTimer.intervalId);
-        auditTimer.intervalId = null;
+    async function resetTraceabilityAudit() {
+      if (!isAdmin.value) {
+        copiedToast.value = 'Hanya Super Admin yang berwenang me-reset simulasi audit.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
       }
-      auditTimer.status = 'idle';
-      auditTimer.startTime = null;
-      auditTimer.endTime = null;
-      auditTimer.elapsedSeconds = 0;
-      auditSession.manualWaktuStart = '08:06';
-      auditSession.manualWaktuEnd = '11:36';
-      auditSession.manualTotalWaktu = '3 jam 30 menit';
+      if (!confirm('Apakah Anda yakin ingin me-reset data penelusuran & timer audit ini kembali ke awal?')) {
+        return;
+      }
+      try {
+        const batch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+        const tahun = traceForm.tahun || activeSession.value?.tahun || 2026;
+        const tower = traceForm.tower || activeSession.value?.tower || '1';
 
-      if (activeSession.value) {
-        activeSession.value.status = 'draft';
-        if (!activeSession.value.timer) activeSession.value.timer = {};
-        activeSession.value.timer.status = 'idle';
-        activeSession.value.timer.startTime = null;
-        activeSession.value.timer.endTime = null;
-        activeSession.value.timer.elapsedSeconds = 0;
-        activeSession.value.manualWaktuStart = '08:06';
-        activeSession.value.manualWaktuEnd = '11:36';
-        activeSession.value.manualTotalWaktu = '3 jam 30 menit';
-        saveSessionsToStorage();
+        const res = await fetch('/api/trace/session/reset', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({ no_batch: batch, tahun, tower })
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || errData.message || 'Gagal mereset sesi di server.');
+        }
+        await resetAuditVerification();
+
+        auditTimer.status = 'idle';
+        auditTimer.startTime = null;
+        auditTimer.endTime = null;
+        auditTimer.elapsedSeconds = 0;
+        auditSession.manualTotalWaktu = '';
+        auditSession.manualWaktuStart = '';
+        auditSession.manualWaktuEnd = '';
+        auditVerification.value = null;
+
+        const cleanNum = extractBatchNum(batch);
+        traceabilitySessions.forEach(s => {
+          if (cleanNum && extractBatchNum(s.noBatch) === cleanNum) {
+            s.status = 'draft';
+            if (!s.timer) s.timer = {};
+            s.timer.status = 'idle';
+            s.timer.startTime = null;
+            s.timer.endTime = null;
+            s.timer.elapsedSeconds = 0;
+            s.manualTotalWaktu = '';
+            s.duration = '';
+            s.traceResult = null;
+            s.verification = null;
+          }
+        });
+
+        if (activeSession.value) {
+          activeSession.value.status = 'draft';
+          if (!activeSession.value.timer) activeSession.value.timer = {};
+          activeSession.value.timer.status = 'idle';
+          activeSession.value.timer.startTime = null;
+          activeSession.value.timer.endTime = null;
+          activeSession.value.timer.elapsedSeconds = 0;
+          activeSession.value.manualTotalWaktu = '';
+          activeSession.value.duration = '';
+          activeSession.value.traceResult = null;
+          activeSession.value.verification = null;
+          saveSessionsToStorage();
+          await syncSessionToDB(activeSession.value);
+        }
+
+        traceResult.value = null;
+        copiedToast.value = 'Data penelusuran & timer audit berhasil di-reset ke status awal.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } catch (err) {
+        console.error('resetTraceabilityAudit error:', err);
+        copiedToast.value = 'Gagal me-reset sesi audit: ' + (err.message || err);
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      }
+    }
+
+    async function resetSessionWorkOrder(sessionId) {
+      if (!isAdmin.value) {
+        copiedToast.value = 'Hanya Super Admin yang berwenang me-reset sesi Work Order.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
+      }
+      const s = traceabilitySessions.find(x => x.id === sessionId);
+      if (!s) return;
+      const name = s.code || s.id;
+      if (!confirm(`Reset data penelusuran & timer Work Order ${name} (${s.noBatch || s.forward?.namaBahan}) ke status awal?`)) {
+        return;
+      }
+
+      s.status = 'draft';
+      if (!s.timer) s.timer = {};
+      s.timer.status = 'idle';
+      s.timer.startTime = null;
+      s.timer.endTime = null;
+      s.timer.elapsedSeconds = 0;
+      s.manualTotalWaktu = '';
+      s.duration = '';
+      s.traceResult = null;
+      s.verification = null;
+      saveSessionsToStorage();
+
+      if (activeSessionId.value === sessionId) {
+        auditTimer.status = 'idle';
+        auditTimer.startTime = null;
+        auditTimer.endTime = null;
+        auditTimer.elapsedSeconds = 0;
+        auditSession.manualTotalWaktu = '';
+        auditVerification.value = null;
+        traceResult.value = null;
+      }
+
+      try {
+        const batch = s.noBatch || 'A370/26';
+        const yr = s.tahun || 2026;
+        const tw = s.tower || '1';
+        await fetch('/api/trace/session/reset', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({ no_batch: batch, tahun: yr, tower: tw })
+        });
+        await fetch('/api/trace/verify/reset', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({ no_batch: batch, tahun: yr, tower: tw })
+        });
+      } catch (_) {}
+
+      await syncSessionToDB(s);
+
+      copiedToast.value = `Work Order ${name} berhasil di-reset ke status awal.`;
+      setTimeout(() => { copiedToast.value = ''; }, 3000);
+    }
+
+    // ── Human-in-the-Loop Verifikasi Lapangan (Konsentrasi Lye & Helper Packing) ──
+    const auditVerification = ref(null);
+    const isVerificationModalOpen = ref(false);
+    const verifSubmitting = ref(false);
+    const verifForm = reactive({
+      konsentrasi_lye: '3%',
+      helper_packing: '',
+      pic_pa: '',
+      pic_produksi: ''
+    });
+
+    function openVerificationModal() {
+      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+      const v = activeSession.value?.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(activeBatch) ? auditVerification.value : null);
+      verifForm.konsentrasi_lye = v?.konsentrasi_lye || '3%';
+      verifForm.helper_packing = v?.helper_packing || '';
+      const userFullName = authUser.value?.full_name || authUser.value?.username || '';
+      verifForm.pic_pa = v?.pic_pa || (authRole.value === 'pa' ? userFullName : '');
+      verifForm.pic_produksi = v?.pic_produksi || (authRole.value === 'produksi' ? userFullName : '');
+      isVerificationModalOpen.value = true;
+    }
+
+    function closeVerificationModal() {
+      isVerificationModalOpen.value = false;
+    }
+
+    let verificationPollInterval = null;
+
+    function startVerificationSync() {
+      if (verificationPollInterval) clearInterval(verificationPollInterval);
+      verificationPollInterval = setInterval(async () => {
+        if (auditTimer.status !== 'running') {
+          clearInterval(verificationPollInterval);
+          verificationPollInterval = null;
+          return;
+        }
+        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch;
+        if (!batch) return;
+        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || 2026;
+        const tower = traceResult.value?.input?.tower || traceForm.tower || '1';
+        try {
+          const res = await fetch(`/api/trace/verify/${encodeURIComponent(batch)}?tahun=${tahun}&tower=${tower}`);
+          const data = await res.json();
+          if (data.success && data.verification) {
+            auditVerification.value = data.verification;
+            if (data.verification.helper_packing && traceResult.value?.packing) {
+              traceResult.value.packing.helper_packing = data.verification.helper_packing;
+            }
+            if (data.verification.konsentrasi_lye && traceResult.value?.pa?.cip) {
+              ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
+                if (traceResult.value.pa.cip[k]) traceResult.value.pa.cip[k].konsentrasi_lye = data.verification.konsentrasi_lye;
+              });
+            }
+            if (isVerificationConsensusComplete(data.verification)) {
+              if (data.verification.duration_seconds > 0) {
+                auditTimer.elapsedSeconds = data.verification.duration_seconds;
+              }
+              auditTimer.status = 'completed';
+              auditTimer.endTime = new Date();
+              if (activeSession.value) {
+                activeSession.value.status = 'completed';
+                if (!activeSession.value.timer) activeSession.value.timer = {};
+                activeSession.value.timer.status = 'completed';
+                activeSession.value.timer.endTime = new Date().toISOString();
+                activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+                activeSession.value.duration = formatElapsedDuration(auditTimer.elapsedSeconds);
+                activeSession.value.manualTotalWaktu = activeSession.value.duration;
+                saveSessionsToStorage();
+              }
+              stopTraceabilityAudit();
+              if (isVerificationModalOpen.value) {
+                isVerificationModalOpen.value = false;
+              }
+              copiedToast.value = `Seluruh PIC telah menyepakati! Simulasi audit selesai dalam ${formatElapsedDuration(auditTimer.elapsedSeconds)}.`;
+              setTimeout(() => { copiedToast.value = ''; }, 4000);
+            }
+          }
+        } catch (_) {}
+      }, 3000);
+    }
+
+    function stopVerificationSync() {
+      if (verificationPollInterval) {
+        clearInterval(verificationPollInterval);
+        verificationPollInterval = null;
+      }
+    }
+
+    async function submitVerificationDraft(role) {
+      verifSubmitting.value = true;
+      try {
+        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
+        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+
+        const payload = {
+          no_batch: batch,
+          tahun,
+          tower,
+          duration_seconds: auditTimer.elapsedSeconds
+        };
+
+        if (role === 'pa' && isPa.value) {
+          payload.konsentrasi_lye = verifForm.konsentrasi_lye;
+          payload.status_pa = 'draft';
+          payload.action = 'save_draft_pa';
+        } else if (role === 'produksi' && isProduksi.value) {
+          payload.helper_packing = verifForm.helper_packing;
+          payload.status_produksi = 'draft';
+          payload.action = 'save_draft_produksi';
+        } else {
+          copiedToast.value = 'Aksi hanya dapat dilakukan oleh divisi terkait.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+
+        const res = await fetch('/api/trace/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal menyimpan draft verifikasi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+
+        auditVerification.value = data.verification;
+        if (activeSession.value) activeSession.value.verification = data.verification;
+        const targetSession = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+        if (targetSession) targetSession.verification = data.verification;
+
+        if (traceResult.value) {
+          traceResult.value.verification = data.verification;
+          if (traceResult.value.packing && data.verification.helper_packing) {
+            traceResult.value.packing.helper_packing = data.verification.helper_packing;
+          }
+          if (traceResult.value.pa?.cip && data.verification.konsentrasi_lye) {
+            ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
+              if (traceResult.value.pa.cip[k]) traceResult.value.pa.cip[k].konsentrasi_lye = data.verification.konsentrasi_lye;
+            });
+          }
+        }
+
+        copiedToast.value = role === 'pa'
+          ? `Draft Konsentrasi Lye (${data.verification.konsentrasi_lye}) tersimpan. Timer tetap berjalan.`
+          : `Draft Helper Packing tersimpan. Timer tetap berjalan.`;
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } catch (err) {
+        console.error('submitVerificationDraft error:', err);
+        copiedToast.value = 'Gagal menyimpan draft verifikasi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } finally {
+        verifSubmitting.value = false;
+      }
+    }
+
+    async function submitVerificationFinal(role) {
+      verifSubmitting.value = true;
+      try {
+        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
+        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+
+        const payload = {
+          no_batch: batch,
+          tahun,
+          tower,
+          duration_seconds: auditTimer.elapsedSeconds
+        };
+
+        if (role === 'pa' && isPa.value) {
+          payload.konsentrasi_lye = verifForm.konsentrasi_lye;
+          payload.status_pa = 'verified';
+          payload.action = 'verify_pa';
+        } else if (role === 'produksi' && isProduksi.value) {
+          payload.helper_packing = verifForm.helper_packing;
+          payload.status_produksi = 'verified';
+          payload.action = 'verify_produksi';
+        } else {
+          copiedToast.value = 'Konfirmasi persetujuan hanya dapat dilakukan oleh akun divisi PA atau Produksi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3500);
+          return;
+        }
+
+        const res = await fetch('/api/trace/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal mengonfirmasi verifikasi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+
+        auditVerification.value = data.verification;
+        if (activeSession.value) activeSession.value.verification = data.verification;
+        const targetSession = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+        if (targetSession) targetSession.verification = data.verification;
+
+        if (traceResult.value) {
+          traceResult.value.verification = data.verification;
+          if (traceResult.value.packing && data.verification.helper_packing) {
+            traceResult.value.packing.helper_packing = data.verification.helper_packing;
+          }
+          if (traceResult.value.pa?.cip && data.verification.konsentrasi_lye) {
+            ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
+              if (traceResult.value.pa.cip[k]) traceResult.value.pa.cip[k].konsentrasi_lye = data.verification.konsentrasi_lye;
+            });
+          }
+        }
+
+        const isComplete = isVerificationConsensusComplete(data.verification);
+        if (isComplete) {
+          auditTimer.status = 'completed';
+          auditTimer.endTime = new Date();
+          if (data.verification.duration_seconds > 0) {
+            auditTimer.elapsedSeconds = data.verification.duration_seconds;
+          }
+          if (activeSession.value) {
+            activeSession.value.status = 'completed';
+            if (!activeSession.value.timer) activeSession.value.timer = {};
+            activeSession.value.timer.status = 'completed';
+            activeSession.value.timer.endTime = new Date().toISOString();
+            activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+            activeSession.value.duration = formatElapsedDuration(auditTimer.elapsedSeconds);
+            activeSession.value.manualTotalWaktu = activeSession.value.duration;
+            saveSessionsToStorage();
+          }
+          if (targetSession && targetSession.id !== activeSession.value?.id) {
+            targetSession.status = 'completed';
+            if (!targetSession.timer) targetSession.timer = {};
+            targetSession.timer.status = 'completed';
+            targetSession.timer.endTime = new Date().toISOString();
+            targetSession.timer.elapsedSeconds = data.verification.duration_seconds || targetSession.timer.elapsedSeconds || 1;
+            targetSession.duration = formatElapsedDuration(targetSession.timer.elapsedSeconds);
+            targetSession.manualTotalWaktu = targetSession.duration;
+            saveSessionsToStorage();
+          }
+          await stopTraceabilityAudit();
+          copiedToast.value = `Seluruh PIC telah menyepakati! Audit resmi selesai dalam ${formatElapsedDuration(auditTimer.elapsedSeconds)}.`;
+          setTimeout(() => { copiedToast.value = ''; }, 4000);
+        } else {
+          if (role === 'pa') {
+            copiedToast.value = `Verifikasi PA resmi dikonfirmasi! Menunggu konfirmasi dari PIC Produksi.`;
+          } else if (role === 'produksi') {
+            copiedToast.value = `Verifikasi Produksi resmi dikonfirmasi! Menunggu konfirmasi dari PIC PA.`;
+          } else {
+            copiedToast.value = `Konfirmasi tersimpan. Menunggu kelengkapan konfirmasi kedua PIC.`;
+          }
+          setTimeout(() => { copiedToast.value = ''; }, 4000);
+        }
+      } catch (err) {
+        console.error('submitVerificationFinal error:', err);
+        copiedToast.value = 'Gagal mengonfirmasi verifikasi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } finally {
+        verifSubmitting.value = false;
+      }
+    }
+
+    async function unverifyPa() {
+      verifSubmitting.value = true;
+      try {
+        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
+        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+
+        const res = await fetch('/api/trace/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({
+            no_batch: batch,
+            tahun,
+            tower,
+            action: 'unverify_pa'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal membatalkan konfirmasi PA.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        if (data.verification) {
+          auditVerification.value = data.verification;
+          if (activeSession.value) activeSession.value.verification = data.verification;
+          copiedToast.value = 'Konfirmasi PA dibatalkan. Anda dapat mengedit kembali.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+        }
+      } catch (err) {
+        console.error('unverifyPa error:', err);
+        copiedToast.value = 'Gagal membatalkan konfirmasi PA.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } finally {
+        verifSubmitting.value = false;
+      }
+    }
+
+    async function unverifyProduksi() {
+      verifSubmitting.value = true;
+      try {
+        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
+        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+
+        const res = await fetch('/api/trace/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({
+            no_batch: batch,
+            tahun,
+            tower,
+            action: 'unverify_produksi'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal membatalkan konfirmasi Produksi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        if (data.verification) {
+          auditVerification.value = data.verification;
+          if (activeSession.value) activeSession.value.verification = data.verification;
+          copiedToast.value = 'Konfirmasi Produksi dibatalkan. Anda dapat mengedit kembali.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+        }
+      } catch (err) {
+        console.error('unverifyProduksi error:', err);
+        copiedToast.value = 'Gagal membatalkan konfirmasi Produksi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } finally {
+        verifSubmitting.value = false;
+      }
+    }
+
+    async function submitAdminCorrection(division) {
+      if (!isAdmin.value) return;
+      verifSubmitting.value = true;
+      try {
+        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
+        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+
+        const payload = {
+          no_batch: batch,
+          tahun,
+          tower,
+          action: 'admin_correction',
+          reason: `Koreksi admin parameter ${division === 'pa' ? 'PA' : 'Produksi'}`,
+        };
+        if (division === 'pa') payload.konsentrasi_lye = verifForm.konsentrasi_lye;
+        else payload.helper_packing = verifForm.helper_packing;
+
+        const res = await fetch('/api/trace/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal menyimpan koreksi admin.';
+          setTimeout(() => { copiedToast.value = ''; }, 3500);
+          return;
+        }
+        auditVerification.value = data.verification;
+        if (activeSession.value) activeSession.value.verification = data.verification;
+        copiedToast.value = `Koreksi admin (${division.toUpperCase()}) tersimpan. Menunggu tanda tangan ulang oleh PIC ${division.toUpperCase()}.`;
+        setTimeout(() => { copiedToast.value = ''; }, 4000);
+      } catch (err) {
+        console.error('submitAdminCorrection error:', err);
+        copiedToast.value = 'Gagal menyimpan koreksi admin.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } finally {
+        verifSubmitting.value = false;
+      }
+    }
+
+    async function submitVerification() {
+      return submitVerificationFinal(isPa.value ? 'pa' : 'produksi');
+    }
+
+    async function resetAuditVerification() {
+      const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || 'A370/26';
+      const tahun = traceResult.value?.input?.tahun || traceForm.tahun || 2026;
+      const tower = traceResult.value?.input?.tower || traceForm.tower || '1';
+      try {
+        const res = await fetch('/api/trace/verify/reset', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify({ no_batch: batch, tahun, tower })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal mereset verifikasi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        auditVerification.value = null;
+        if (activeSession.value) {
+          activeSession.value.verification = null;
+        }
+        const targetSession = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+        if (targetSession) {
+          targetSession.verification = null;
+        }
+        if (traceResult.value) {
+          traceResult.value.verification = null;
+          if (traceResult.value.packing) traceResult.value.packing.helper_packing = '';
+          if (traceResult.value.pa?.cip) {
+            ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
+              if (traceResult.value.pa.cip[k]) traceResult.value.pa.cip[k].konsentrasi_lye = '-';
+            });
+          }
+        }
+      } catch (err) {
+        console.error('resetAuditVerification error:', err);
+        copiedToast.value = 'Gagal mereset verifikasi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
       }
     }
 
     const traceForm = reactive({
       noBatch: 'A370/26',
       tower: '1',
+      tahun: 2026,
     });
+
+    const availableYears = ref([]);
+
+    async function loadAvailableYears() {
+      try {
+        const res = await fetch('/api/trace/years');
+        const data = await res.json();
+        if (res.ok && data.success && Array.isArray(data.years)) {
+          availableYears.value = data.years;
+          if (data.years.length > 0 && !availableYears.value.includes(traceForm.tahun)) {
+            traceForm.tahun = availableYears.value[0];
+          }
+        } else {
+          availableYears.value = [];
+        }
+      } catch (err) {
+        availableYears.value = [];
+        console.error('loadAvailableYears error:', err);
+      }
+    }
+
+    const expectedFormattedBatch = computed(() => {
+      const pfx = String(traceForm.tower) === '2' ? 'B' : 'A';
+      const yr2 = String(traceForm.tahun || 2026).slice(-2);
+      return `${pfx}370/${yr2}`;
+    });
+
+    function applyBatchFormatting() {
+      if (!traceForm.noBatch) return;
+      const str = String(traceForm.noBatch).trim();
+      if (!str) return;
+
+      const pfx = String(traceForm.tower) === '2' ? 'B' : 'A';
+      const yr2 = String(traceForm.tahun || 2026).slice(-2);
+
+      const match = str.match(/([a-zA-Z]?)\s*(\d+)(?:\/(\d{2,4}))?/);
+      if (match) {
+        let num = match[2];
+        if (num.length < 3) {
+          num = num.padStart(3, '0');
+        }
+        let yr = yr2;
+        if (match[3]) {
+          const rawYr = match[3];
+          yr = rawYr.length === 4 ? rawYr.slice(-2) : rawYr;
+          const fullYr = parseInt(rawYr.length === 2 ? ('20' + rawYr) : rawYr, 10);
+          if (!isNaN(fullYr) && traceForm.tahun !== fullYr) {
+            traceForm.tahun = fullYr;
+          }
+        }
+        let targetPfx = pfx;
+        if (match[1]) {
+          const l = match[1].toUpperCase();
+          if (l === 'A') {
+            targetPfx = 'A';
+            traceForm.tower = '1';
+          } else if (l === 'B') {
+            targetPfx = 'B';
+            traceForm.tower = '2';
+          }
+        }
+        traceForm.noBatch = `${targetPfx}${num}/${yr}`;
+      }
+    }
+
+    function onTowerDropdownChange() {
+      const pfx = String(traceForm.tower) === '2' ? 'B' : 'A';
+      if (traceForm.noBatch) {
+        const m = String(traceForm.noBatch).trim().match(/^[a-zA-Z]?(\d+.*)$/);
+        if (m) {
+          traceForm.noBatch = `${pfx}${m[1]}`;
+        }
+      }
+    }
+
+    function onTahunDropdownChange() {
+      const yr2 = String(traceForm.tahun || 2026).slice(-2);
+      if (traceForm.noBatch && traceForm.noBatch.includes('/')) {
+        traceForm.noBatch = traceForm.noBatch.split('/')[0] + '/' + yr2;
+      }
+    }
+
+    function setTower(tw) {
+      traceForm.tower = String(tw);
+      onTowerDropdownChange();
+    }
 
     function formatIndoDate(val, addYears = 0) {
       if (!val) return '-';
@@ -1867,7 +4187,18 @@ createApp({
       if (!d) return '-';
       if (d.packing?.ok_box && Number(d.packing.ok_box) > 0) {
         const totalBox = Math.round(Number(d.packing.ok_box));
-        return `p.001 - ${String(totalBox).padStart(3, '0')}`;
+        const holdPart = d.packing?.hold_box > 0 ? ` (+ ${Math.round(Number(d.packing.hold_box))} Hold)` : '';
+        const boPart = d.packing?.bo_box > 0 ? ` (+ ${Math.round(Number(d.packing.bo_box))} BO)` : '';
+        return `p.001 - ${String(totalBox).padStart(3, '0')}${holdPart}${boPart}`;
+      }
+      if (d.packing?.hold_box && Number(d.packing.hold_box) > 0) {
+        const totalBox = Math.round(Number(d.packing.hold_box));
+        const boPart = d.packing?.bo_box > 0 ? ` (+ ${Math.round(Number(d.packing.bo_box))} BO)` : '';
+        return `p.001 - ${String(totalBox).padStart(3, '0')} (Hold)${boPart}`;
+      }
+      if (d.packing?.bo_box && Number(d.packing.bo_box) > 0) {
+        const totalBox = Math.round(Number(d.packing.bo_box));
+        return `p.001 - ${String(totalBox).padStart(3, '0')} (BO)`;
       }
       return '-';
     });
@@ -1881,7 +4212,56 @@ createApp({
     const headerOutputBox = computed(() => {
       if (counterBox.value > 0) return counterBox.value;
       const d = traceResult.value;
-      return d?.packing?.ok_box ? Math.round(Number(d.packing.ok_box)) : 0;
+      if (d?.packing?.output_status === 'HOLD') {
+        return d?.packing?.hold_box ? Math.round(Number(d.packing.hold_box)) : 0;
+      }
+      if (d?.packing?.output_status === 'BO') {
+        return d?.packing?.bo_box ? Math.round(Number(d.packing.bo_box)) : 0;
+      }
+      if (d?.packing?.output_status === 'HOLD_BO') {
+        return Math.round(Number(d?.packing?.hold_box || 0) + Number(d?.packing?.bo_box || 0));
+      }
+      if (d?.packing?.ok_box && Number(d.packing.ok_box) > 0) {
+        return Math.round(Number(d.packing.ok_box));
+      }
+      if (d?.packing?.bo_box && Number(d.packing.bo_box) > 0) {
+        return Math.round(Number(d.packing.bo_box));
+      }
+      if (d?.packing?.hold_box && Number(d.packing.hold_box) > 0) {
+        return Math.round(Number(d.packing.hold_box));
+      }
+      return 0;
+    });
+
+    const headerIsHoldOutput = computed(() => {
+      return traceResult.value?.packing?.output_status === 'HOLD';
+    });
+
+    const headerIsBoOutput = computed(() => {
+      return traceResult.value?.packing?.output_status === 'BO';
+    });
+
+    const headerIsPartialBo = computed(() => {
+      const st = traceResult.value?.packing?.output_status;
+      return st === 'OK_PARTIAL_BO' || st === 'OK_PARTIAL_HOLD_BO';
+    });
+
+    const headerHoldBox = computed(() => {
+      const d = traceResult.value;
+      return d?.packing?.hold_box ? Math.round(Number(d.packing.hold_box)) : 0;
+    });
+
+    const headerBoBox = computed(() => {
+      const d = traceResult.value;
+      return d?.packing?.bo_box ? Math.round(Number(d.packing.bo_box)) : 0;
+    });
+
+    const headerIsTrialBatch = computed(() => {
+      const d = traceResult.value;
+      if (!d) return false;
+      const isExtTrial = Boolean(d.extraction?.raw_rows?.some(r => String(r.Batch || '').toLowerCase().includes('trial')));
+      const isPackTrial = String(d.packing?.nama_produk || '').toLowerCase().includes('trial') || String(d.packing?.abnormalitas || '').toLowerCase().includes('trial');
+      return isExtTrial || isPackTrial;
     });
 
     const headerYieldVal = computed(() => {
@@ -1901,155 +4281,24 @@ createApp({
       return d?.calculations?.icRatio || d?.mass_balance?.icRatio || d?.mass_balance?.rasio_ic || null;
     });
 
-    function getItemValue(key) {
+    function getItemValue(key, item) {
+      if (item && item.directValue !== undefined && item.directValue !== null) {
+        return String(item.directValue);
+      }
       if (!key) return '-';
       const d = traceResult.value;
       if (!d) return '-';
 
-      // ── Single Source of Truth: Shared Resolver ──
+      // Single Source of Truth: Shared Resolver (Pure MySQL from clusterTraceStore)
       if (typeof window.getTraceItemValue === 'function') {
         const sharedVal = window.getTraceItemValue(key, d);
-        if (sharedVal !== undefined && sharedVal !== null) {
+        if (sharedVal !== undefined && sharedVal !== null && sharedVal !== '') {
           return sharedVal;
         }
       }
 
-      // ── QC Auto-Mapped Keys ──
-      if (d.qc && d.qc[key] !== undefined) return d.qc[key];
-
-      // ── 0. PACKING (PIC Produksi) ──
-      if (key === 'packing_waktu_proses') return d.packing?.waktu_proses || '-';
-      if (key === 'packing_shift') return d.packing?.shift ? 'Shift ' + d.packing.shift : '-';
-      if (key === 'packing_operator') return d.packing?.operator_packing || '-';
-      if (key === 'packing_helper') return d.packing?.team ? 'Regu ' + d.packing.team : '-';
-      if (key === 'packing_ccp') return d.packing?.dehumidifier ? 'Dehumidifier: ' + d.packing.dehumidifier : '-';
-      if (key === 'packing_suhu_rh') return d.packing?.suhu_rh_packing || '-';
-      if (key === 'packing_kebersihan') return '-';
-      if (key === 'packing_lot_karton') return d.fgw?.lot_karton || '-';
-      if (key === 'packing_supplier_karton') return d.fgw?.supplier_karton || '-';
-      if (key === 'packing_lot_plastik') return d.fgw?.lot_plastik || '-';
-      if (key === 'packing_supplier_plastik') return d.fgw?.supplier_plastik || '-';
-      if (key === 'packing_abnormalitas') return d.packing?.abnormalitas || '-';
-      if (key === 'packing_berat_box') return d.packing?.berat_box || '-';
-      if (key === 'packing_total_output') return d.packing?.total_output || (d.packing?.total_output_kg ? `${d.packing.total_output_kg} kg` : '-');
-
-      // ── 1. DRYER (PIC Produksi) ──
-      if (key === 'dryer_waktu_proses') return d.dryer?.waktu_proses || '-';
-      if (key === 'dryer_operator') return d.dryer?.operator_produksi || '-';
-      if (key === 'dryer_final_tank') return d.dryer?.final_tank ? 'FT C0' + d.dryer.final_tank : '-';
-      if (key === 'dryer_mode') return d.dryer?.mode || '-';
-      if (key === 'dryer_parameter_kritis') return d.dryer?.raw_rows?.length ? '' : '-';
-      if (key === 'dryer_abnormalitas') return d.dryer?.abnormalitas || '-';
-
-      // ── 2. EVAPORATION (PIC Produksi) ──
-      if (key === 'evap_waktu_proses') return d.evaporation?.waktu_proses || '-';
-      if (key === 'evap_operator') return d.evaporation?.operator_produksi || '-';
-      if (key === 'evap_destination_tank') return d.evaporation?.no_final_tank ? 'FT C0' + d.evaporation.no_final_tank : '-';
-      if (key === 'evap_parameter_kritis') return d.evaporation?.raw_rows?.length ? '' : '-';
-      if (key === 'evap_abnormalitas') return d.evaporation?.abnormalitas || '-';
-
-      // ── 3. EXTRACTION (PIC Produksi) ──
-      if (key === 'ext_waktu_proses') return d.extraction?.waktu_proses || '-';
-      if (key === 'ext_mode') return d.extraction?.mode_ekstraksi || '-';
-      if (key === 'ext_percolator') return d.extraction?.jumlah_percolator ? d.extraction.jumlah_percolator + ' siklus' : '-';
-      if (key === 'ext_operator') return d.extraction?.operator_produksi || '-';
-      if (key === 'ext_silo') return d.extraction?.silo_degassing ? 'Silo ' + d.extraction.silo_degassing : '-';
-      if (key === 'ext_parameter_kritis') return d.extraction?.raw_rows?.length ? '' : '-';
-      if (key === 'ext_abnormalitas') return d.extraction?.abnormalitas || '-';
-
-      // ── 4. ROASTING (PIC Produksi) ──
-      if (key === 'roast_waktu_proses') return d.roasting?.waktu_proses || '-';
-      if (key === 'roast_mesin') return d.roasting?.mesin_goreng || '-';
-      if (key === 'roast_mode') return d.roasting?.jenis_kopi_goreng || '-';
-      if (key === 'roast_silo') return d.roasting?.silo_degassing ? 'Silo ' + d.roasting.silo_degassing : '-';
-      if (key === 'roast_jumlah_batch') return d.roasting?.jumlah_batch ? d.roasting.jumlah_batch + ' batch' : '-';
-      if (key === 'roast_operator') return d.roasting?.operator_produksi || '-';
-      if (key === 'roast_parameter_kritis') return d.roasting?.raw_rows?.length ? '' : '-';
-      if (key === 'roast_abnormalitas') return d.roasting?.catatan_abnormalitas || '-';
-      if (key === 'roast_jenis_biji') return d.roasting?.jenis_biji_mentah || '-';
-      if (key === 'roast_silocell') return d.roasting?.silo_cell_terpakai ? 'Cell ' + d.roasting.silo_cell_terpakai : '-';
-
-      // ── 5. UPBM (PIC Produksi) ──
-      if (key === 'upbm_waktu_inload') return d.upbm?.waktu_inload || '-';
-      if (key === 'upbm_bstb') return d.upbm?.nomor_bstb || '-';
-      if (key === 'upbm_jenis_biji') return d.upbm?.jenis_biji_kopi_mentah || '-';
-      if (key === 'upbm_silo_cell') return d.upbm?.silo_cell || '-';
-      if (key === 'upbm_disposisi') return d.upbm?.disposisi || '-';
-      if (key === 'upbm_total_biji') return d.upbm?.total_kopi_mentah_dipakai || '-';
-      if (key === 'upbm_operator') return d.upbm?.operator_produksi || '-';
-      if (key === 'upbm_abnormalitas') return d.upbm?.catatan_abnormalitas || '-';
-
-      // ── 6. MASS BALANCE PRODUKSI (PIC Produksi) ──
-      if (key === 'mb_output') return d.mass_balance?.total_output_produk || '-';
-      if (key === 'mb_kopi_goreng') return d.mass_balance?.total_kopi_goreng_transfer || '-';
-      if (key === 'mb_kopi_mentah') return d.mass_balance?.total_kopi_mentah || '-';
-      if (key === 'mb_rasio_ic') return d.mass_balance?.rasio_ic || d.mass_balance?.icRatio || '-';
-
-      // ── 7. PA (PRODUCT ASSURANCE) ──
-      if (key === 'water_waktu_analisa') return d.pa?.water?.waktu_analisa || '-';
-      if (key === 'water_ph') return d.pa?.water?.ph || '-';
-      if (key === 'water_tds') return d.pa?.water?.tds ? String(d.pa.water.tds) : '-';
-      if (key === 'water_kekeruhan') return d.pa?.water?.kekeruhan !== undefined && d.pa?.water?.kekeruhan !== null ? String(d.pa.water.kekeruhan) : '-';
-      if (key === 'water_kesadahan') return d.pa?.water?.kesadahan !== undefined && d.pa?.water?.kesadahan !== null ? String(d.pa.water.kesadahan) : '-';
-      if (key === 'water_sisa_khlor') return d.pa?.water?.sisa_khlor !== undefined && d.pa?.water?.sisa_khlor !== null ? String(d.pa.water.sisa_khlor) : '-';
-      if (key === 'water_mangan') return d.pa?.water?.mangan !== undefined && d.pa?.water?.mangan !== null ? String(d.pa.water.mangan) : '-';
-      if (key === 'water_besi') return d.pa?.water?.besi !== undefined && d.pa?.water?.besi !== null ? String(d.pa.water.besi) : '-';
-      if (key === 'water_warna') return d.pa?.water?.warna !== undefined && d.pa?.water?.warna !== null ? String(d.pa.water.warna) : '-';
-      if (key === 'water_aluminium') return d.pa?.water?.aluminium !== undefined && d.pa?.water?.aluminium !== null ? String(d.pa.water.aluminium) : '-';
-      if (key === 'water_e_coli') return d.pa?.water?.e_coli || '-';
-      if (key === 'water_total_coliform') return d.pa?.water?.total_coliform || '-';
-      if (key === 'water_pic_pa') return d.pa?.water?.pic_pa || 'Jefri & Reza';
-
-      const hasCop = !!(d.pa?.cip?.rework?.tanggal || d.pa?.cip?.extraction?.tanggal);
-      if (key === 'pa_packing_cop_waktu') return d.pa?.cip?.rework?.tanggal || d.pa?.cip?.extraction?.tanggal || '-';
-      if (key === 'pa_packing_cop_swab') return hasCop ? 'OK' : '-';
-      if (key === 'pa_packing_cop_pic') return hasCop ? 'Jefri & Rudi' : '-';
-      if (key === 'pa_packing_env_internal_waktu') return d.pa?.env_swab_date || '-';
-      if (key === 'pa_packing_env_internal_list') return d.pa?.env_swab_date ? 'OK' : '-';
-      if (key === 'pa_packing_env_internal_pic') return d.pa?.env_swab_date ? 'Jefri & Rudi' : '-';
-      if (key === 'pa_packing_env_external_waktu') return d.pa?.env_swab_date || '-';
-      if (key === 'pa_packing_env_external_list') return d.pa?.env_swab_date ? 'OK' : '-';
-      if (key === 'pa_packing_env_external_pic') return d.pa?.env_swab_date ? 'Huda & Faiz' : '-';
-      if (key === 'pa_packing_abe_waktu') return d.pa?.air_bacteria_date || '-';
-      if (key === 'pa_packing_abe_hasil') return d.pa?.air_bacteria_date ? 'OK' : '-';
-      if (key === 'pa_packing_abe_pic') return d.pa?.air_bacteria_date ? 'Huda & Faiz' : '-';
-
-      const hasReworkCip = !!(d.pa?.cip?.rework?.tanggal);
-      if (key === 'pa_rework_cip_waktu') return d.pa?.cip?.rework?.tanggal || '-';
-      if (key === 'pa_rework_cip_lye') return hasReworkCip ? '3%' : '-';
-      if (key === 'pa_rework_cip_rinse') return hasReworkCip ? ((d.pa?.cip?.rework?.ph_lab && d.pa.cip.rework.ph_lab !== '-' && d.pa.cip.rework.ph_lab !== '0') ? `pH: ${d.pa.cip.rework.ph_lab} (OK)` : 'OK') : '-';
-      if (key === 'pa_rework_cip_pic') return hasReworkCip ? 'Jefri, Huda, Shandi, Rudi' : '-';
-
-      const hasDryerCip = !!(d.pa?.cip?.dryer?.tanggal);
-      if (key === 'pa_dryer_cip_waktu') return d.pa?.cip?.dryer?.tanggal || '-';
-      if (key === 'pa_dryer_cip_lye') return hasDryerCip ? '3%' : '-';
-      if (key === 'pa_dryer_cip_rinse') return hasDryerCip ? ((d.pa?.cip?.dryer?.ph_lab && d.pa.cip.dryer.ph_lab !== '-' && d.pa.cip.dryer.ph_lab !== '0') ? `pH: ${d.pa.cip.dryer.ph_lab} (OK)` : 'OK') : '-';
-      if (key === 'pa_dryer_cip_pic') return hasDryerCip ? 'Reza' : '-';
-
-      const hasEvapCip = !!(d.pa?.cip?.evaporation?.tanggal);
-      if (key === 'pa_evap_cip_waktu') return d.pa?.cip?.evaporation?.tanggal || '-';
-      if (key === 'pa_evap_cip_lye') return hasEvapCip ? '3%' : '-';
-      if (key === 'pa_evap_cip_rinse') return hasEvapCip ? ((d.pa?.cip?.evaporation?.ph_lab && d.pa.cip.evaporation.ph_lab !== '-' && d.pa.cip.evaporation.ph_lab !== '0') ? `pH: ${d.pa.cip.evaporation.ph_lab} (OK)` : 'OK') : '-';
-      if (key === 'pa_evap_cip_pic') return hasEvapCip ? 'Huda' : '-';
-
-      const hasFtCip = !!(d.pa?.cip?.final_tank?.tanggal);
-      if (key === 'pa_finaltank_cip_waktu') return d.pa?.cip?.final_tank?.tanggal || '-';
-      if (key === 'pa_finaltank_cip_lye') return hasFtCip ? '3%' : '-';
-      if (key === 'pa_finaltank_cip_rinse') return hasFtCip ? ((d.pa?.cip?.final_tank?.ph_lab && d.pa.cip.final_tank.ph_lab !== '-' && d.pa.cip.final_tank.ph_lab !== '0') ? `pH: ${d.pa.cip.final_tank.ph_lab} (OK)` : 'OK') : '-';
-      if (key === 'pa_finaltank_cip_swab') return hasFtCip ? 'OK' : '-';
-      if (key === 'pa_finaltank_cip_pic') return hasFtCip ? 'Reza, Jefri, Huda' : '-';
-
-      if (key === 'pa_ext_cip_checklist') {
-        const c = d.pa?.extraction_cip_checklist;
-        return c ? (c.recordedItems + ' / ' + c.totalItems + ' Titik Terverifikasi (' + c.plantName + ')') : '-';
-      }
-
-      const hasExtCip = !!(d.pa?.cip?.extraction?.tanggal);
-      if (key === 'pa_ext_cip_waktu') return d.pa?.cip?.extraction?.tanggal || '-';
-      if (key === 'pa_ext_cip_lye') return hasExtCip ? '3%' : '-';
-      if (key === 'pa_ext_cip_rinse') return hasExtCip ? ((d.pa?.cip?.extraction?.ph_lab && d.pa.cip.extraction.ph_lab !== '-' && d.pa.cip.extraction.ph_lab !== '0') ? `pH: ${d.pa.cip.extraction.ph_lab} (OK)` : 'OK') : '-';
-      if (key === 'pa_ext_cip_pic') return hasExtCip ? 'Reza, Huda, Toat' : '-';
-
+      // QC Auto-Mapped Keys
+      if (d.qc && d.qc[key] !== undefined && d.qc[key] !== null) return String(d.qc[key]);
       return '-';
     }
 
@@ -2059,15 +4308,37 @@ createApp({
       { code: 'PA',  key: 'PA',       label: 'Process Assurance', desc: '8 Tabel Verifikasi' },
       { code: 'QC',  key: 'QC',       label: 'Quality Control', desc: '22 Tabel Uji Mutu' },
       { code: 'FGW', key: 'FGW',      label: 'Gudang FG (FGW)', desc: 'Belum Ada Rekaman' },
-      { code: 'RMW', key: 'RMW',      label: 'Bahan Baku (RMW)', desc: 'Belum Ada Rekaman' },
-      { code: 'ALL', key: 'Semua',    label: 'Semua Divisi', desc: '41 Tabel Database' },
+      { code: 'RMW', key: 'RMW',      label: 'Bahan Baku (RMW)', desc: '4 Tabel GBB & UPBM' },
+      { code: 'ALL', key: 'Semua',    label: 'Semua Divisi', desc: '45 Tabel Database' },
     ];
     const towerOptions = ['Tower 1', 'Tower 2', 'Non-Tower / Semua'];
     const savedPic = (() => { try { return localStorage.getItem('traceability_selected_pic'); } catch { return null; } })();
     const savedTower = (() => { try { return localStorage.getItem('traceability_selected_tower'); } catch { return null; } })();
     const selectedPic = ref(savedPic && picList.includes(savedPic) ? savedPic : 'Produksi');
     const selectedTower = ref(savedTower && towerOptions.includes(savedTower) ? savedTower : 'Tower 1');
-    const dataExplorerMenuOpen = ref(true);
+    const savedDataExplorerOpen = (() => {
+      if (!sidebarOpen.value) return false;
+      try {
+        const v = localStorage.getItem('traceability_data_explorer_menu_open');
+        return v !== null ? v === 'true' : false;
+      } catch { return false; }
+    })();
+    const savedBatchOpen = (() => {
+      if (!sidebarOpen.value) return false;
+      try {
+        const v = localStorage.getItem('traceability_batch_menu_open');
+        return v !== null ? v === 'true' : false;
+      } catch { return false; }
+    })();
+    const dataExplorerMenuOpen = ref(savedDataExplorerOpen);
+    const batchTraceMenuOpen = ref(savedBatchOpen);
+
+    watch(dataExplorerMenuOpen, (v) => {
+      try { localStorage.setItem('traceability_data_explorer_menu_open', String(v)); } catch {}
+    });
+    watch(batchTraceMenuOpen, (v) => {
+      try { localStorage.setItem('traceability_batch_menu_open', String(v)); } catch {}
+    });
 
     // ── Mini-Rail & Submenu 120 FPS Sliding Pill Indicators ──
     function updateMiniRailPill() {
@@ -2075,6 +4346,10 @@ createApp({
         const container = document.getElementById('mini-rail-chips-container');
         const pill = document.getElementById('mini-rail-active-pill');
         if (!container || !pill) return;
+        if (activeTab.value !== 'pic') {
+          pill.style.opacity = '0';
+          return;
+        }
         const targetBtn = container.querySelector(`[data-mini-pic="${selectedPic.value}"]`);
         if (!targetBtn) {
           pill.style.opacity = '0';
@@ -2090,34 +4365,116 @@ createApp({
         const container = document.getElementById('sidebar-submenu-container');
         const pill = document.getElementById('submenu-active-pill');
         if (!container || !pill) return;
+        if (activeTab.value !== 'pic') {
+          pill.style.opacity = '0';
+          return;
+        }
         const targetBtn = container.querySelector(`[data-sub-pic="${selectedPic.value}"]`);
         if (!targetBtn) {
           pill.style.opacity = '0';
           return;
         }
-        pill.style.height = `${targetBtn.offsetHeight || 32}px`;
+        pill.style.height = `${targetBtn.offsetHeight || 28}px`;
+        pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
+        pill.style.opacity = '1';
+      });
+    }
+
+    function updateBatchSubmenuPill() {
+      nextTick(() => {
+        const container = document.getElementById('batch-submenu-container');
+        const pill = document.getElementById('batch-submenu-active-pill');
+        if (!container || !pill) return;
+        if (activeTab.value !== 'pipeline' && activeTab.value !== 'report') {
+          pill.style.opacity = '0';
+          return;
+        }
+        const targetBtn = container.querySelector(`[data-sub-tab="${activeTab.value}"]`);
+        if (!targetBtn) {
+          pill.style.opacity = '0';
+          return;
+        }
+        pill.style.height = `${targetBtn.offsetHeight || 28}px`;
         pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
         pill.style.opacity = '1';
       });
     }
 
     // ── Simpul Alur Proses (8 Flow Nodes) Sliding Pill Indicator ──
+    const chipAnimKey = ref(0);
+    const isChipAnimating = ref(false);
+
+    function triggerChipAnimation() {
+      chipAnimKey.value++;
+      isChipAnimating.value = true;
+      const pill = document.getElementById('flow-stage-active-pill');
+      if (pill) {
+        pill.style.opacity = '0';
+      }
+      const list = clusterConfigList.value || [];
+      const activeIdx = list.findIndex(c => c.key === selectedClusterKey.value);
+      const idx = activeIdx >= 0 ? activeIdx : 0;
+      const arrivalDelayMs = Math.round((0.04 + idx * 0.055) * 1000) + 120;
+      setTimeout(() => {
+        isChipAnimating.value = false;
+        updateFlowStagePill();
+      }, arrivalDelayMs);
+    }
+
+    function selectPipelineTab() {
+      if (activeTab.value === 'pipeline') {
+        triggerChipAnimation();
+      } else {
+        activeTab.value = 'pipeline';
+      }
+    }
+
+    watch(activeTab, (newTab, oldTab) => {
+      if (newTab === 'pipeline' && oldTab !== 'pipeline') {
+        triggerChipAnimation();
+      }
+      if (newTab === 'dashboard') {
+        nextTick(() => {
+          if (scannerModule.triggerDashboardEntranceAnimations) {
+            scannerModule.triggerDashboardEntranceAnimations();
+          } else if (scannerModule.initBentoAnimations) {
+            scannerModule.initBentoAnimations();
+          }
+        });
+      }
+    });
+
     function updateFlowStagePill() {
       nextTick(() => {
         const container = document.getElementById('flow-stage-chips-container');
         const pill = document.getElementById('flow-stage-active-pill');
         if (!container || !pill) return;
+        if (isChipAnimating.value) {
+          pill.style.opacity = '0';
+          return;
+        }
         const targetBtn = container.querySelector(`[data-flow-cluster="${selectedClusterKey.value}"]`);
         if (!targetBtn) {
           pill.style.opacity = '0';
           return;
         }
-        const cRect = container.getBoundingClientRect();
-        const bRect = targetBtn.getBoundingClientRect();
-        const offsetX = Math.round(bRect.left - cRect.left);
-        const offsetY = Math.round(bRect.top - cRect.top);
-        pill.style.width = `${bRect.width}px`;
-        pill.style.height = `${bRect.height}px`;
+        const targetW = targetBtn.offsetWidth;
+        const targetH = targetBtn.offsetHeight;
+        if (!targetW || !targetH) {
+          pill.style.opacity = '0';
+          return;
+        }
+        // Gunakan offset geometris stabil agar jalur luncur 100% horizontal rata bebas jeglukan
+        let offsetX = targetBtn.offsetLeft;
+        let offsetY = targetBtn.offsetTop;
+        if (targetBtn.offsetParent !== container) {
+          const cRect = container.getBoundingClientRect();
+          const bRect = targetBtn.getBoundingClientRect();
+          offsetX = Math.round(bRect.left - cRect.left + (container.scrollLeft || 0));
+          offsetY = Math.round(bRect.top - cRect.top + (container.scrollTop || 0));
+        }
+        pill.style.width = `${targetW}px`;
+        pill.style.height = `${targetH}px`;
         pill.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
         pill.style.opacity = '1';
       });
@@ -2127,25 +4484,77 @@ createApp({
       updateSlidingPill();
       updateMiniRailPill();
       updateSubmenuPill();
+      updateBatchSubmenuPill();
       updateFlowStagePill();
     }
 
-    watch([activeTab, sidebarOpen, selectedPic, dataExplorerMenuOpen, selectedClusterKey, activeSessionId], () => {
-      updateAllPills();
-      setTimeout(updateAllPills, 60);
-      setTimeout(updateAllPills, 160);
-      setTimeout(updateAllPills, 320);
+    watch(sidebarOpen, (open) => {
+      if (!open) {
+        batchTraceMenuOpen.value = false;
+        dataExplorerMenuOpen.value = false;
+      }
     });
+
+    function closeMobileSidebarIfNarrow() {
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        sidebarOpen.value = false;
+      }
+    }
+
+    watch(activeTab, (newTab) => {
+      if (newTab === 'dashboard' || newTab === 'sync') {
+        closeMobileSidebarIfNarrow();
+      }
+    });
+
+    watch([activeTab, sidebarOpen, selectedPic, dataExplorerMenuOpen, batchTraceMenuOpen, selectedClusterKey, activeSessionId, authIsLoggedIn], () => {
+      updateAllPills();
+      setTimeout(updateAllPills, 270);
+    });
+
+    function toggleBatchTraceMenu() {
+      if (activeTab.value !== 'pipeline' && activeTab.value !== 'report') {
+        activeTab.value = 'pipeline';
+        batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+      } else {
+        batchTraceMenuOpen.value = sidebarOpen.value ? !batchTraceMenuOpen.value : false;
+      }
+      nextTick(() => {
+        updateAllPills();
+        if (activeTab.value === 'pipeline') triggerChipAnimation();
+      });
+      setTimeout(updateAllPills, 265);
+    }
+
+    function selectBatchPipeline() {
+      activeTab.value = 'pipeline';
+      batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+      closeMobileSidebarIfNarrow();
+      triggerChipAnimation();
+      nextTick(updateAllPills);
+      setTimeout(updateAllPills, 265);
+    }
+
+    function selectBatchReport() {
+      activeTab.value = 'report';
+      batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+      closeMobileSidebarIfNarrow();
+      nextTick(updateAllPills);
+      setTimeout(updateAllPills, 265);
+    }
 
     function selectPicFromSidebar(pic) {
       activeTab.value = 'pic';
       changePic(pic);
       autoSelectFirstPicTable();
+      closeMobileSidebarIfNarrow();
       nextTick(() => {
         updateAllPills();
+        if (activeTab.value === 'pipeline') {
+          triggerChipAnimation();
+        }
       });
-      setTimeout(updateAllPills, 60);
-      setTimeout(updateAllPills, 160);
+      setTimeout(updateAllPills, 265);
     }
 
     function toggleDataExplorerMenu() {
@@ -2158,9 +4567,11 @@ createApp({
       }
       nextTick(() => {
         updateAllPills();
+        if (activeTab.value === 'pipeline') {
+          triggerChipAnimation();
+        }
       });
-      setTimeout(updateAllPills, 60);
-      setTimeout(updateAllPills, 160);
+      setTimeout(updateAllPills, 265);
     }
 
     const tables = reactive([
@@ -2209,6 +4620,11 @@ createApp({
       { key: 'pa_emp_t2',          label: 'EMP Swab T2',             flow: 'PACKING',     pic: 'PA', tower: 'Tower 2', count: null },
       { key: 'pa_abe_t1',          label: 'ABE Air Bacteria T1',     flow: 'PACKING',     pic: 'PA', tower: 'Tower 1', count: null },
       { key: 'pa_abe_t2',          label: 'ABE Air Bacteria T2',     flow: 'PACKING',     pic: 'PA', tower: 'Tower 2', count: null },
+      // RMW (Raw Material Warehouse / GBB & UPBM) (4 Tabel)
+      { key: 'gbb_penerimaan',       label: 'Penerimaan Kopi Mentah',      flow: 'INCOMING BAHAN', pic: 'RMW', tower: 'Non-Tower', count: null },
+      { key: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM',         flow: 'INCOMING BAHAN', pic: 'RMW', tower: 'Non-Tower', count: null },
+      { key: 'upbm_data_kopi_mentah',label: 'Data Inload Kopi Mentah UPBM', flow: 'UPBM',          pic: 'RMW', tower: 'Non-Tower', count: null },
+      { key: 'upbm_pengisian_silo',  label: 'Laporan Pengisian Silo UPBM', flow: 'UPBM',          pic: 'RMW', tower: 'Non-Tower', count: null },
     ]);
 
     const filteredTables = computed(() => {
@@ -2221,15 +4637,6 @@ createApp({
     });
 
     // ── Penampil Data PIC State & Methods ──
-    // ── Input Data Modal State & Methods ──
-    const inputModalOpen = ref(false);
-    const inputTargetTable = ref('dryer_tower_1');
-    const inputColumns = ref([]);
-    const inputColumnsLoading = ref(false);
-    const inputFormData = reactive({});
-    const inputSubmitting = ref(false);
-    const inputSuccessMsg = ref('');
-    const inputErrorMsg = ref('');
     const tableFilterQuery = ref('');
 
     const picFilteredTablesSearched = computed(() => {
@@ -2240,91 +4647,6 @@ createApp({
       }
       return list;
     });
-
-    async function openInputModal(tblKey) {
-      const target = tblKey || picSelectedTable.value || 'dryer_tower_1';
-      inputTargetTable.value = target;
-      inputModalOpen.value = true;
-      inputColumnsLoading.value = true;
-      inputSuccessMsg.value = '';
-      inputErrorMsg.value = '';
-      
-      // Clear previous form data
-      Object.keys(inputFormData).forEach(k => delete inputFormData[k]);
-
-      try {
-        const res = await fetch(`/api/import/${target}/columns`);
-        const data = await res.json();
-        if (res.ok && data.columns) {
-          inputColumns.value = data.columns;
-          // Set smart defaults
-          const now = new Date();
-          const todayStr = now.toISOString().split('T')[0];
-          const timeStr = now.toTimeString().split(' ')[0].substring(0, 5);
-          const currentTableObj = getTable(target);
-
-          data.columns.forEach(col => {
-            const colName = col.COLUMN_NAME;
-            const lower = colName.toLowerCase();
-            if (lower.includes('tanggal') || lower.includes('date')) {
-              inputFormData[colName] = todayStr;
-            } else if (lower.includes('waktu') || lower.includes('jam')) {
-              inputFormData[colName] = timeStr;
-            } else if (lower === 'tower') {
-              inputFormData[colName] = currentTableObj?.tower === 'Tower 2' ? '2' : '1';
-            } else if (lower === 'shift') {
-              inputFormData[colName] = '1';
-            } else if (lower === 'team' || lower === 'regu') {
-              inputFormData[colName] = 'A';
-            } else {
-              inputFormData[colName] = '';
-            }
-          });
-        } else {
-          throw new Error(data.error || 'Gagal memuat definisi kolom tabel.');
-        }
-      } catch (err) {
-        inputErrorMsg.value = err.message;
-      } finally {
-        inputColumnsLoading.value = false;
-      }
-    }
-
-    function closeInputModal() {
-      inputModalOpen.value = false;
-      inputSuccessMsg.value = '';
-      inputErrorMsg.value = '';
-    }
-
-    async function submitInputRow() {
-      if (authRole.value !== 'admin') {
-        inputErrorMsg.value = 'Akses Ditolak: Hanya Super Admin yang berwenang menambahkan baris data ke database.';
-        return;
-      }
-      inputSubmitting.value = true;
-      inputSuccessMsg.value = '';
-      inputErrorMsg.value = '';
-      try {
-        const res = await fetch(`/api/import/${inputTargetTable.value}/row`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(inputFormData),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Gagal menyimpan baris data.');
-        inputSuccessMsg.value = data.message || `1 baris berhasil ditambahkan ke ${inputTargetTable.value}.`;
-        
-        // Refresh counts & live view
-        await fetchCount(inputTargetTable.value);
-        if (picSelectedTable.value === inputTargetTable.value) {
-          loadPicTable(inputTargetTable.value, 1);
-        }
-      } catch (err) {
-        inputErrorMsg.value = err.message;
-      } finally {
-        inputSubmitting.value = false;
-      }
-    }
 
     function getColumnInputType(colName, dataType = '') {
       const lower = colName.toLowerCase();
@@ -2348,17 +4670,236 @@ createApp({
 
     const savedTable = (() => { try { return localStorage.getItem('traceability_selected_table'); } catch { return null; } })();
     const picSelectedTable = ref(savedTable || 'dryer_tower_1');
+    const serverSheetUrl = ref('');
+
+    function getTableSheetUrlClient(key) {
+      if (!key) return '';
+      const PROD_SHEETS = {
+        dryer_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1848218522',
+        packing_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1210746905',
+        dryer_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=930656929',
+        packing_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=1114309754',
+        extraction_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=109618920',
+        evaporation_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=459520813',
+        extraction_tower_2: 'https://docs.google.com/spreadsheets/d/1DILvtmlL4zIzOeMusV7AHAiIn5v2jckpuD4eLzdFFFM/edit#gid=109618920',
+        evaporation_tower_2: 'https://docs.google.com/spreadsheets/d/1DILvtmlL4zIzOeMusV7AHAiIn5v2jckpuD4eLzdFFFM/edit#gid=459520813',
+        roasting_probat: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=278977620',
+        roasting_scolari_1: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=1951169402',
+        roasting_scolari_2: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=1556010409',
+        upbm_data_kopi_mentah: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=650487394',
+        upbm_pengisian_silo: 'https://docs.google.com/spreadsheets/d/1YatCViAKs4A_JH8SdFgqJap-t1zY9YYYu5rsTKnnfBE/edit#gid=189255298',
+        gbb_penerimaan: 'https://docs.google.com/spreadsheets/d/12-KuVWk_kfvv9aM10y8BXrMuPJPiEcEAl8BSaKmHPxk/edit#gid=2004318855',
+        gbb_transaksi_keluar: 'https://docs.google.com/spreadsheets/d/12-KuVWk_kfvv9aM10y8BXrMuPJPiEcEAl8BSaKmHPxk/edit#gid=864196862',
+      };
+      if (PROD_SHEETS[key]) return PROD_SHEETS[key];
+      const PA_GIDS = { pa_fwt_t1: '0', pa_fwt_t2: '547010875', pa_cip_t1: '1098252307', pa_cip_t2: '421463944', pa_emp_t1: '1510652778', pa_emp_t2: '566601296', pa_abe_t1: '1253124175', pa_abe_t2: '590380202' };
+      if (PA_GIDS[key]) return `https://docs.google.com/spreadsheets/d/1C8dxDDxdR2RxId5FS0y5Fs1h4XxHFqCyF7g1Q_GFJ38/edit#gid=${PA_GIDS[key]}`;
+      const QC_T1 = { qc_grinding_t1: '0', qc_aroma_t1: '1801617561', qc_hydro_t1: '621830610', qc_pure_aroma_t1: '1212584397', qc_tank_system_t1: '1868502817', qc_evaporasi_t1: '1251996528', qc_final_tank_t1: '5875203', qc_feed_tank_t1: '851078382', qc_dryer_t1: '1610382235', qc_mesh_t1: '1894983510', qc_rework_t1: '538138846' };
+      if (QC_T1[key]) return `https://docs.google.com/spreadsheets/d/1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo/edit#gid=${QC_T1[key]}`;
+      const QC_T2 = { qc_grinding_t2: '0', qc_aroma_t2: '1383857513', qc_hydro_t2: '621830610', qc_pure_aroma_t2: '1212584397', qc_tank_system_t2: '1868502817', qc_evaporasi_t2: '1251996528', qc_final_tank_t2: '5875203', qc_feed_tank_t2: '851078382', qc_dryer_t2: '1610382235', qc_mesh_t2: '1894983510', qc_rework_t2: '538138846' };
+      if (QC_T2[key]) return `https://docs.google.com/spreadsheets/d/18skCecZKGdFj8uSE7hu7F-X8XQ2PD1Ys5EIvdh8iez8/edit#gid=${QC_T2[key]}`;
+      return '';
+    }
+
+    const picTableSheetUrl = computed(() => {
+      return serverSheetUrl.value || getTableSheetUrlClient(picSelectedTable.value) || '';
+    });
     const picTableColumns = ref([]);
     const picTableRows = ref([]);
     const picTableLoading = ref(false);
     const picTableError = ref('');
     const picSearchQuery = ref('');
-    const picFilterYear = ref('2026');
+    const picFilterYear = ref('');
     const picFilterMonth = ref('');
     const picFilterDate = ref('');
+    const picFilterStartDate = ref('');
+    const picFilterEndDate = ref('');
     const picFilterBean = ref('');
+    const dateRangeDropdownOpen = ref(false);
+    const rangeCalendarYear = ref(2026);
+    const rangeCalendarMonth = ref(new Date().getMonth());
     const tableEquipments = ref([]);
     const tableEquipmentCol = ref('');
+    const searchDropdownOpen = ref(false);
+
+    const rangeMonthNames = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+
+    const rangeMonthYearLabel = computed(() => {
+      return `${rangeMonthNames[rangeCalendarMonth.value]} ${rangeCalendarYear.value}`;
+    });
+
+    function prevRangeMonth() {
+      if (rangeCalendarMonth.value === 0) {
+        rangeCalendarMonth.value = 11;
+        rangeCalendarYear.value--;
+      } else {
+        rangeCalendarMonth.value--;
+      }
+    }
+
+    function nextRangeMonth() {
+      if (rangeCalendarMonth.value === 11) {
+        rangeCalendarMonth.value = 0;
+        rangeCalendarYear.value++;
+      } else {
+        rangeCalendarMonth.value++;
+      }
+    }
+
+    const picDateRangeDisplay = computed(() => {
+      const s = picFilterStartDate.value;
+      const e = picFilterEndDate.value;
+      const fmt = (dStr) => {
+        if (!dStr) return '';
+        const parts = dStr.split('-');
+        if (parts.length === 3) return `${parts[0]}.${parseInt(parts[1], 10)}.${parseInt(parts[2], 10)}`;
+        return dStr;
+      };
+      if (s && e) {
+        if (s === e) return fmt(s);
+        return `${fmt(s)} ~ ${fmt(e)}`;
+      }
+      if (s) return `${fmt(s)} ~ ...`;
+      if (picFilterDate.value) return fmt(picFilterDate.value);
+      return '';
+    });
+
+    const rangeCalendarDays = computed(() => {
+      const year = rangeCalendarYear.value;
+      const month = rangeCalendarMonth.value;
+      const firstDayIndex = new Date(year, month, 1).getDay();
+      const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
+      const s = picFilterStartDate.value;
+      const e = picFilterEndDate.value;
+      const pad = n => String(n).padStart(2, '0');
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const days = [];
+
+      for (let i = 0; i < firstDayIndex; i++) {
+        days.push({ day: null, dateStr: '', isCurrentMonth: false });
+      }
+
+      for (let d = 1; d <= totalDaysInMonth; d++) {
+        const dateStr = `${year}-${pad(month + 1)}-${pad(d)}`;
+        const isStart = Boolean(s && s === dateStr);
+        const isEnd = Boolean(e && e === dateStr);
+        const inRange = Boolean(s && e && dateStr > s && dateStr < e);
+        const isToday = dateStr === todayStr;
+
+        days.push({
+          day: d,
+          dateStr,
+          isCurrentMonth: true,
+          isStart,
+          isEnd,
+          inRange,
+          isToday
+        });
+      }
+      return days;
+    });
+
+    function selectRangeDay(dayObj) {
+      if (!dayObj || !dayObj.dateStr) return;
+      const clicked = dayObj.dateStr;
+
+      if (!picFilterStartDate.value || (picFilterStartDate.value && picFilterEndDate.value)) {
+        picFilterStartDate.value = clicked;
+        picFilterEndDate.value = '';
+        picFilterDate.value = '';
+      } else {
+        if (clicked < picFilterStartDate.value) {
+          picFilterEndDate.value = picFilterStartDate.value;
+          picFilterStartDate.value = clicked;
+        } else {
+          picFilterEndDate.value = clicked;
+        }
+        picFilterDate.value = '';
+        dateRangeDropdownOpen.value = false;
+        searchPicTable();
+      }
+    }
+
+    function applyRangePreset(preset) {
+      const pad = n => String(n).padStart(2, '0');
+      const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const now = new Date();
+
+      if (preset === 'today') {
+        const tStr = fmt(now);
+        picFilterStartDate.value = tStr;
+        picFilterEndDate.value = tStr;
+      } else if (preset === '7days') {
+        const past = new Date(now.getTime() - 6 * 24 * 3600 * 1000);
+        picFilterStartDate.value = fmt(past);
+        picFilterEndDate.value = fmt(now);
+      } else if (preset === '30days') {
+        const past = new Date(now.getTime() - 29 * 24 * 3600 * 1000);
+        picFilterStartDate.value = fmt(past);
+        picFilterEndDate.value = fmt(now);
+      } else if (preset === 'thisMonth') {
+        const first = new Date(now.getFullYear(), now.getMonth(), 1);
+        const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        picFilterStartDate.value = fmt(first);
+        picFilterEndDate.value = fmt(last);
+      } else if (preset === 'clear') {
+        picFilterStartDate.value = '';
+        picFilterEndDate.value = '';
+        picFilterDate.value = '';
+      }
+
+      if (picFilterStartDate.value) {
+        const [y, m] = picFilterStartDate.value.split('-');
+        rangeCalendarYear.value = parseInt(y, 10);
+        rangeCalendarMonth.value = parseInt(m, 10) - 1;
+      }
+
+      dateRangeDropdownOpen.value = false;
+      searchPicTable();
+    }
+
+    function clearDateRange() {
+      picFilterStartDate.value = '';
+      picFilterEndDate.value = '';
+      picFilterDate.value = '';
+      searchPicTable();
+    }
+
+    const filteredTableEquipments = computed(() => {
+      if (!tableEquipments.value || !tableEquipments.value.length) return [];
+      const q = (picSearchQuery.value || '').trim().toLowerCase();
+      if (!q) return tableEquipments.value.slice(0, 40);
+      return tableEquipments.value.filter(eq => String(eq).toLowerCase().includes(q)).slice(0, 40);
+    });
+
+    function selectSearchSuggestion(val) {
+      picSearchQuery.value = val;
+      searchDropdownOpen.value = false;
+      searchPicTable();
+    }
+
+    function toggleSearchDropdown() {
+      searchDropdownOpen.value = !searchDropdownOpen.value;
+    }
+
+    function onSearchInput() {
+      searchDropdownOpen.value = true;
+    }
+
+    function onSearchFocus() {
+      if (tableEquipments.value && tableEquipments.value.length > 0) {
+        searchDropdownOpen.value = true;
+      }
+    }
+
+    function onSearchBlur() {
+      setTimeout(() => {
+        searchDropdownOpen.value = false;
+      }, 200);
+    }
 
     async function loadTableEquipments(tblKey) {
       tableEquipments.value = [];
@@ -2385,17 +4926,13 @@ createApp({
       return String(picSelectedTable.value || '').toLowerCase().includes('_cip_');
     });
 
-    const isPaTable = computed(() => {
-      return String(picSelectedTable.value || '').toLowerCase().startsWith('pa_');
-    });
-
     const picSearchPlaceholder = computed(() => {
       const tbl = String(picSelectedTable.value || '').toLowerCase();
       if (tbl.includes('_cip_')) return 'Cari Peralatan...';
       if (tbl.includes('_emp_')) return 'Cari Titik Uji / Area...';
       if (tbl.includes('_abe_')) return 'Cari Titik Uji / Area...';
       if (tbl.includes('_fwt_')) return 'Cari Parameter / Catatan...';
-      if (tbl.startsWith('roasting')) return 'Cari Batch / Petugas...';
+      if (tbl.startsWith('roasting')) return 'Cari Biji Kopi / Batch / Petugas...';
       return 'Cari Batch / Nama...';
     });
 
@@ -2419,31 +4956,23 @@ createApp({
       { value: '06 AM', label: '06 AM' },
     ];
 
-    const monthOptions = [
-      { value: '01', label: '01 - Jan' },
-      { value: '02', label: '02 - Feb' },
-      { value: '03', label: '03 - Mar' },
-      { value: '04', label: '04 - Apr' },
-      { value: '05', label: '05 - Mei' },
-      { value: '06', label: '06 - Jun' },
-      { value: '07', label: '07 - Jul' },
-      { value: '08', label: '08 - Agu' },
-      { value: '09', label: '09 - Sep' },
-      { value: '10', label: '10 - Okt' },
-      { value: '11', label: '11 - Nov' },
-      { value: '12', label: '12 - Des' },
-    ];
-
     function resetPicFilters() {
       picSearchQuery.value = '';
+      searchDropdownOpen.value = false;
       picFilterDate.value = '';
+      picFilterStartDate.value = '';
+      picFilterEndDate.value = '';
+      dateRangeDropdownOpen.value = false;
       picFilterBean.value = '';
-      picFilterYear.value = '2026';
+      picFilterYear.value = '';
       picFilterMonth.value = '';
       searchPicTable();
     }
 
-    const picPage = ref(1);
+    const savedPicPage = (() => {
+      try { return parseInt(localStorage.getItem('traceability_pic_page') || '1', 10) || 1; } catch { return 1; }
+    })();
+    const picPage = ref(savedPicPage);
     const picLimit = ref(25);
     const picTotalRows = ref(0);
     const picTotalPages = ref(1);
@@ -2454,7 +4983,9 @@ createApp({
       if (isNaN(pageNum) || pageNum < 1) pageNum = 1;
       if (pageNum > picTotalPages.value) pageNum = picTotalPages.value || 1;
       pageJumpInput.value = pageNum;
+      picTableSwitching.value = true;
       loadPicTable(picSelectedTable.value, pageNum);
+      setTimeout(() => { picTableSwitching.value = false; }, 160);
     }
 
     function jumpToPicPage() {
@@ -2467,6 +4998,11 @@ createApp({
         if (selectedTower.value === 'Non-Tower / Semua') return true;
         return t.tower === selectedTower.value || t.tower === 'Non-Tower';
       });
+    });
+
+    const totalDatabaseRecords = computed(() => {
+      const sum = tables.reduce((acc, t) => acc + (typeof t.count === 'number' && !isNaN(t.count) ? t.count : 0), 0);
+      return sum > 0 ? sum.toLocaleString('id-ID') : '...';
     });
 
     function getPicTablesCount(picName) {
@@ -2482,6 +5018,7 @@ createApp({
       if (tableName) picSelectedTable.value = tableName;
       picPage.value = page;
       pageJumpInput.value = page;
+      try { localStorage.setItem('traceability_pic_page', String(page)); } catch {}
       picTableLoading.value = true;
       picTableError.value = '';
       try {
@@ -2489,14 +5026,19 @@ createApp({
         const yr = encodeURIComponent(picFilterYear.value || '');
         const mo = isRoastingTable.value ? encodeURIComponent(picFilterMonth.value || '') : '';
         const dt = encodeURIComponent(picFilterDate.value || '');
+        const sDate = encodeURIComponent(picFilterStartDate.value || '');
+        const eDate = encodeURIComponent(picFilterEndDate.value || '');
         const bn = isRoastingTable.value ? encodeURIComponent(picFilterBean.value || '') : '';
-        const res = await fetch(`/api/import/${picSelectedTable.value}/rows?page=${picPage.value}&limit=${picLimit.value}&search=${q}&year=${yr}&month=${mo}&date=${dt}&bean=${bn}`);
+        const res = await fetch(`/api/import/${picSelectedTable.value}/rows?page=${picPage.value}&limit=${picLimit.value}&search=${q}&year=${yr}&month=${mo}&date=${dt}&startDate=${sDate}&endDate=${eDate}&bean=${bn}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Gagal memuat baris data dari database.');
         picTableColumns.value = data.columns || [];
         picTableRows.value = data.rows || [];
         picTotalRows.value = data.totalRows || 0;
         picTotalPages.value = data.totalPages || 1;
+        if (data.sheetUrl) {
+          serverSheetUrl.value = data.sheetUrl;
+        }
         pageJumpInput.value = picPage.value;
       } catch (err) {
         picTableError.value = err.message;
@@ -2507,21 +5049,164 @@ createApp({
     }
 
     function searchPicTable() {
+      picTableSwitching.value = true;
       loadPicTable(picSelectedTable.value, 1);
+      setTimeout(() => { picTableSwitching.value = false; }, 160);
+    }
+
+    const picTableSwitching = ref(false);
+    const activeCellCoord = ref('A1');
+    const activeCellValue = ref('');
+    const activeRowIndex = ref(0);
+    const activeColKey = ref('No');
+    const openAllSheetsModal = ref(false);
+    const columnWidths = ref({});
+    const tableZoomLevel = ref(Number(typeof localStorage !== 'undefined' ? (localStorage.getItem('sja_table_zoom') || 100) : 100));
+
+    function setTableZoom(zoom) {
+      tableZoomLevel.value = Number(zoom) || 100;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('sja_table_zoom', String(tableZoomLevel.value));
+        }
+      } catch (e) {}
+    }
+
+    let resizingCol = null;
+    let resizeStartX = 0;
+    let resizeStartWidth = 0;
+
+    function startColumnResize(e, col) {
+      resizingCol = col;
+      resizeStartX = e.clientX;
+      const th = e.target.closest('th');
+      resizeStartWidth = th ? th.offsetWidth : 120;
+      document.body.classList.add('select-none');
+
+      function onMouseMove(moveEvent) {
+        if (!resizingCol) return;
+        const diff = moveEvent.clientX - resizeStartX;
+        const newWidth = Math.max(65, Math.min(600, resizeStartWidth + diff));
+        columnWidths.value = { ...columnWidths.value, [resizingCol]: newWidth };
+      }
+
+      function onMouseUp() {
+        resizingCol = null;
+        document.body.classList.remove('select-none');
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+      }
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    }
+
+    function resetColumnWidth(col) {
+      if (columnWidths.value[col]) {
+        const next = { ...columnWidths.value };
+        delete next[col];
+        columnWidths.value = next;
+      }
+    }
+
+    function getSpreadsheetColLetter(index) {
+      if (typeof index !== 'number' || index < 0) return 'A';
+      let letter = '';
+      let temp = index;
+      while (temp >= 0) {
+        letter = String.fromCharCode((temp % 26) + 65) + letter;
+        temp = Math.floor(temp / 26) - 1;
+      }
+      return letter || 'A';
+    }
+
+    function updateExplorerSheetSlider() {
+      if (typeof document === 'undefined') return;
+      const track = document.getElementById('explorerTabTrack');
+      const indicator = document.getElementById('tab-sliding-indicator');
+      if (!track || !indicator) return;
+
+      const activeBtn = track.querySelector(`.sheet-tab[data-tab-key="${picSelectedTable.value}"]`)
+                     || track.querySelector('.sheet-tab.active')
+                     || track.querySelector('.sheet-tab');
+      if (!activeBtn) {
+        indicator.style.opacity = '0';
+        return;
+      }
+
+      const left = activeBtn.offsetLeft;
+      const width = activeBtn.offsetWidth;
+      if (width === 0) return;
+
+      indicator.style.transform = `translateX(${left}px)`;
+      indicator.style.width = `${width}px`;
+      indicator.style.opacity = '1';
+
+      // Scroll horizontal track only, zero vertical page scroll side-effects
+      const btnLeft = activeBtn.offsetLeft;
+      const btnWidth = activeBtn.offsetWidth;
+      const trackScroll = track.scrollLeft;
+      const trackWidth = track.clientWidth;
+      if (btnLeft < trackScroll) {
+        track.scrollTo({ left: Math.max(0, btnLeft - 24), behavior: 'smooth' });
+      } else if (btnLeft + btnWidth > trackScroll + trackWidth) {
+        track.scrollTo({ left: btnLeft + btnWidth - trackWidth + 24, behavior: 'smooth' });
+      }
+    }
+
+    watch([picSelectedTable, picFilteredTablesSearched, selectedPic], () => {
+      nextTick(() => {
+        updateExplorerSheetSlider();
+        setTimeout(updateExplorerSheetSlider, 60);
+        setTimeout(updateExplorerSheetSlider, 180);
+        setTimeout(updateExplorerSheetSlider, 350);
+      });
+    });
+
+    function scrollSheetTabs(dir) {
+      const track = document.getElementById('explorerTabTrack');
+      if (!track) return;
+      const scrollAmount = dir === 'left' ? -220 : 220;
+      track.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+    }
+
+    function selectActiveCell(rowIdx, col, val) {
+      activeRowIndex.value = rowIdx;
+      activeColKey.value = col;
+      const colIdx = col === 'No' ? 0 : (picTableColumns.value.indexOf(col) + 1);
+      const colLetter = getSpreadsheetColLetter(colIdx >= 0 ? colIdx : 0);
+      const activeRowObj = picTableRows.value?.[rowIdx];
+      const rowNum = activeRowObj?.sheet_row ?? (((picPage.value - 1) * picLimit.value) + rowIdx + 1);
+      activeCellCoord.value = `${colLetter}${rowNum}`;
+      activeCellValue.value = `${col}: ${val ?? '-'}`;
     }
 
     function changePicTable(tblKey) {
       if (!tblKey) return;
       if (picSelectedTable.value === tblKey && picTableRows.value.length > 0) return;
+      picTableSwitching.value = true;
       picSelectedTable.value = tblKey;
+      activeRowIndex.value = 0;
+      activeColKey.value = 'No';
+      activeCellCoord.value = 'A1';
+      activeCellValue.value = '';
+      serverSheetUrl.value = '';
       picSearchQuery.value = '';
+      searchDropdownOpen.value = false;
       picFilterDate.value = '';
+      picFilterStartDate.value = '';
+      picFilterEndDate.value = '';
+      dateRangeDropdownOpen.value = false;
       picFilterBean.value = '';
       picFilterMonth.value = '';
       pageJumpInput.value = 1;
       loadTableEquipments(tblKey);
       loadPicTable(tblKey, 1);
+      setTimeout(() => {
+        picTableSwitching.value = false;
+      }, 160);
       nextTick(() => {
+        updateExplorerSheetSlider();
         const el = document.getElementById('live-data-viewer');
         if (el) {
           const rect = el.getBoundingClientRect();
@@ -2567,13 +5252,32 @@ createApp({
     async function fetchCount(key) {
       try {
         const r = await fetch(`/api/import/${key}/count`);
+        if (!r.ok) return;
         const d = await r.json();
         const t = getTable(key);
-        if (t) t.count = d.count;
+        if (t && typeof d?.count === 'number' && !isNaN(d.count)) {
+          t.count = d.count;
+        }
       } catch {}
     }
 
     async function refreshAllCounts() {
+      try {
+        const res = await fetch('/api/import/all/counts');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success && data.counts) {
+            tables.forEach((t) => {
+              if (data.counts[t.key] !== undefined && typeof data.counts[t.key] === 'number') {
+                t.count = data.counts[t.key];
+              }
+            });
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('[Counts] Gagal memuat ringkasan counts, fallback ke individual fetch:', err);
+      }
       await Promise.all(tables.map((t) => fetchCount(t.key)));
     }
 
@@ -2583,6 +5287,135 @@ createApp({
     const autoSyncCountdown = ref(10);
     const syncStatusMessage = ref('');
     let autoSyncInterval = null;
+
+    const syncProgress = reactive({
+      isSyncing: false,
+      cancelling: false,
+      currentTable: null,
+      currentLabel: null,
+      currentDivision: null,
+      completedCount: 0,
+      totalCount: 45,
+      percent: 0,
+      totalImported: 0,
+      totalDuplicates: 0,
+    });
+    const isCancellingSync = ref(false);
+    let syncProgressTimer = null;
+    const displaySyncPercent = ref(0);
+    let countUpRaf = null;
+
+    watch(() => syncProgress.percent, (newPercent) => {
+      const target = Math.min(100, Math.max(0, Number(newPercent) || 0));
+      if (countUpRaf) {
+        cancelAnimationFrame(countUpRaf);
+        countUpRaf = null;
+      }
+      if (target === 0) {
+        displaySyncPercent.value = 0;
+        return;
+      }
+      const step = () => {
+        if (displaySyncPercent.value < target) {
+          const delta = Math.max(1, Math.ceil((target - displaySyncPercent.value) / 6));
+          displaySyncPercent.value = Math.min(target, displaySyncPercent.value + delta);
+          countUpRaf = requestAnimationFrame(step);
+        } else {
+          displaySyncPercent.value = target;
+          countUpRaf = null; // Selesai: loop rAF otomatis mati saat idle
+        }
+      };
+      countUpRaf = requestAnimationFrame(step);
+    });
+
+    function stopSyncPolling() {
+      if (syncProgressTimer) {
+        clearInterval(syncProgressTimer);
+        syncProgressTimer = null;
+      }
+      if (countUpRaf) {
+        cancelAnimationFrame(countUpRaf);
+        countUpRaf = null;
+      }
+      syncProgress.isSyncing = false;
+      syncProgress.cancelling = false;
+      isCancellingSync.value = false;
+      syncProgress.currentTable = null;
+      syncProgress.currentLabel = null;
+    }
+
+    async function cancelActiveSync() {
+      if ((!isSyncingActiveTable.value && !syncProgress.isSyncing && !ingestionSubmitting.value) || isCancellingSync.value) return;
+      isCancellingSync.value = true;
+      syncProgress.cancelling = true;
+      syncProgress.currentLabel = 'Membatalkan tarik data...';
+      syncStatusMessage.value = 'Membatalkan penarikan data Google Sheets...';
+      try {
+        const res = await fetch('/api/gsheet/cancel', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Gagal membatalkan penarikan data.');
+        if (!data.cancelled) {
+          stopSyncPolling();
+          isSyncingActiveTable.value = false;
+          syncStatusMessage.value = 'ℹ Proses penarikan data sudah berhenti.';
+        }
+      } catch (err) {
+        isCancellingSync.value = false;
+        syncProgress.cancelling = false;
+        syncStatusMessage.value = 'Gagal membatalkan: ' + err.message;
+      }
+    }
+
+    function startSyncPolling() {
+      stopSyncPolling();
+      syncProgress.isSyncing = true;
+      syncProgress.percent = Math.max(syncProgress.percent || 0, 5);
+      syncProgress.currentLabel = syncProgress.currentLabel || 'Menghubungi API Google Sheets...';
+      syncProgressTimer = setInterval(async () => {
+        try {
+          const res = await fetch('/api/gsheet/status');
+          if (!res.ok) return;
+          const json = await res.json();
+          if (json.syncProgress) {
+            Object.assign(syncProgress, json.syncProgress);
+            if (json.syncProgress.isSyncing) {
+              isSyncingActiveTable.value = true;
+            } else if (!json.syncProgress.isSyncing && isSyncingActiveTable.value) {
+              stopSyncPolling();
+              isSyncingActiveTable.value = false;
+              await Promise.all([
+                refreshAllCounts(),
+                loadPicTable(picSelectedTable.value, picPage.value),
+              ]);
+              if (json.lastSummary && json.lastSummary.totalImported > 0) {
+                syncStatusMessage.value = `✓ Berhasil menarik ${json.lastSummary.totalImported.toLocaleString()} baris data lengkap (${new Date().toLocaleTimeString('id-ID')}).`;
+              } else {
+                syncStatusMessage.value = `✓ Seluruh data Google Sheets sudah sinkron dan mutakhir (${new Date().toLocaleTimeString('id-ID')}).`;
+              }
+            }
+          }
+        } catch {}
+      }, 800);
+    }
+
+    async function checkActiveSyncStatus() {
+      try {
+        const res = await fetch('/api/gsheet/status');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json.syncProgress && json.syncProgress.isSyncing) {
+          isSyncingActiveTable.value = true;
+          Object.assign(syncProgress, json.syncProgress);
+          startSyncPolling();
+        }
+      } catch {}
+    }
 
     async function refreshAndSyncActiveTable(silent = false) {
       if (isSyncingActiveTable.value) return;
@@ -2594,6 +5427,7 @@ createApp({
           await Promise.all([
             refreshAllCounts(),
             loadPicTable(picSelectedTable.value, picPage.value),
+            scannerModule.loadScannerResults ? scannerModule.loadScannerResults().catch(() => {}) : Promise.resolve(),
           ]);
           if (!silent) syncStatusMessage.value = '✓ Tampilan data berhasil disegarkan dari database lokal.';
         } catch (e) {
@@ -2605,7 +5439,8 @@ createApp({
       }
 
       if (!silent) {
-        syncStatusMessage.value = 'Menghubungi Google Sheets API & menarik seluruh data terbaru (Semua PIC & Semua Tabel secara real-time)...';
+        syncStatusMessage.value = 'Menghubungi Google Sheets API & menarik seluruh data terbaru...';
+        startSyncPolling();
       }
 
       try {
@@ -2613,13 +5448,18 @@ createApp({
           // Tarik SEMUA data PIC (Produksi, QC, RMW) dan SEMUA Tabel secara lengkap & real-time
           const res = await fetch('/api/gsheet/sync-unified', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+            },
             body: JSON.stringify({ division: 'all', tower: 'all', force: true }),
           });
           const data = await res.json();
           if (res.ok && data.success) {
             const timeStr = new Date().toLocaleTimeString('id-ID');
-            if (data.totalImported > 0) {
+            if (data.cancelled) {
+              syncStatusMessage.value = `ℹ Penarikan data dibatalkan (${data.totalTables || 0} tabel sempat diproses, +${(data.totalImported || 0).toLocaleString()} baris tersimpan, ${timeStr}).`;
+            } else if (data.totalImported > 0) {
               syncStatusMessage.value = `✓ Berhasil menarik ${data.totalImported.toLocaleString()} baris data lengkap dari semua PIC & semua tabel (${timeStr}, durasi: ${data.durationSeconds})`;
             } else {
               syncStatusMessage.value = `✓ Seluruh data PIC & tabel Google Sheets sudah sinkron dan mutakhir secara real-time (${timeStr}, durasi: ${data.durationSeconds})`;
@@ -2638,7 +5478,10 @@ createApp({
           if (target) {
             const res = await fetch(`/api/gsheet/sync/${target}`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+              },
               body: JSON.stringify({ force: true }),
             });
             const data = await res.json();
@@ -2648,14 +5491,28 @@ createApp({
           }
         }
       } catch (err) {
-        if (!silent) syncStatusMessage.value = 'Koneksi gagal: ' + err.message;
+        if (!silent) {
+          if (syncProgress.isSyncing) {
+            syncStatusMessage.value = 'ℹ Penarikan sedang berjalan di background server...';
+          } else {
+            syncStatusMessage.value = 'Koneksi gagal: ' + err.message;
+          }
+        }
       } finally {
-        isSyncingActiveTable.value = false;
-        await Promise.all([
-          refreshAllCounts(),
-          loadPicTable(picSelectedTable.value, picPage.value),
-        ]);
+        if (!syncProgress.isSyncing) {
+          isSyncingActiveTable.value = false;
+          stopSyncPolling();
+          await Promise.all([
+            refreshAllCounts(),
+            loadPicTable(picSelectedTable.value, picPage.value),
+            scannerModule.loadScannerResults ? scannerModule.loadScannerResults().catch(() => {}) : Promise.resolve(),
+          ]);
+        }
       }
+    }
+
+    function refreshActiveTableData() {
+      return refreshAndSyncActiveTable();
     }
 
     function startAutoSync() {
@@ -2700,6 +5557,9 @@ createApp({
       }
       nextTick(() => {
         updateAllPills();
+        if (activeTab.value === 'pipeline') {
+          triggerChipAnimation();
+        }
       });
       setTimeout(updateAllPills, 60);
       setTimeout(updateAllPills, 160);
@@ -2714,6 +5574,14 @@ createApp({
 
     function triggerFileInput() {
       (document.getElementById('clean-excel-file') || document.getElementById('excel-auto-file'))?.click();
+    }
+
+    function openUploadPortal() {
+      activeTab.value = 'sync';
+      setIngestionTab('file');
+      if (authRole.value === 'admin') {
+        nextTick(() => triggerFileInput());
+      }
     }
 
     function onFileSelected(e) {
@@ -2741,11 +5609,16 @@ createApp({
       try {
         const fd = new FormData();
         fd.append('file', file);
-        fd.append('pic', selectedPic.value);
-        fd.append('tower', selectedTower.value === 'Non-Tower / Semua' ? 'Semua' : selectedTower.value);
+        // Do not bind selectedPic and selectedTower during direct file upload in Data Ingestion
+        // so inspection can detect any of the 45 tables across all PICs globally
+        if (ingestionTab.value !== 'file') {
+          fd.append('pic', selectedPic.value);
+          fd.append('tower', selectedTower.value === 'Non-Tower / Semua' ? 'Semua' : selectedTower.value);
+        }
 
         const res = await fetch('/api/import/inspect', {
           method: 'POST',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
           body: fd,
         });
         const data = await res.json();
@@ -2779,7 +5652,7 @@ createApp({
     }
 
     async function executeAutoImport() {
-      if (!inspectState.file || !inspectState.data) return;
+      if (!inspectState.file || !inspectState.data) return null;
       const targetTable = inspectState.data.table;
       importState.importing = true;
       importState.message = '';
@@ -2790,6 +5663,7 @@ createApp({
 
         const res = await fetch(`/api/import/${targetTable}`, {
           method: 'POST',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
           body: fd,
         });
         const data = await res.json();
@@ -2809,13 +5683,16 @@ createApp({
           importState.message = data.message || msg;
           await fetchCount(targetTable);
           resetAutoInspect();
+          return data;
         } else {
           importState.success = false;
           importState.message = `Gagal mengimpor: ${data.error || data.message}`;
+          throw new Error(data.error || data.message || 'Gagal mengimpor file');
         }
       } catch (err) {
         importState.success = false;
         importState.message = `Network error: ${err.message}`;
+        throw err;
       } finally {
         importState.importing = false;
       }
@@ -2833,7 +5710,10 @@ createApp({
       const label = getTableLabelByKey(target) || target;
       if (!confirm(`⚠️ PERINGATAN: Apakah Anda yakin ingin MENGHAPUS SEMUA DATA pada tabel "${label}" (${target})?\n\nTindakan ini akan mengosongkan seluruh baris data dan mereset urutan ID ke 1.\n\nLanjutkan?`)) return;
       try {
-        const res = await fetch(`/api/import/${target}`, { method: 'DELETE' });
+        const res = await fetch(`/api/import/${target}`, {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
         const data = await res.json();
         if (res.ok) {
           const t = getTable(target);
@@ -2860,7 +5740,10 @@ createApp({
       if (!confirm('⚠️ PERINGATAN KRITIS: Apakah Anda yakin ingin MENGHAPUS SEMUA DATA di SELURUH TABEL (33 tabel database)?\n\nTindakan ini akan mengosongkan seluruh rekaman data produksi dan QC serta mereset urutan ID ke 1.\n\nApakah Anda benar-benar yakin ingin melanjutkan?')) return;
       isClearingAll.value = true;
       try {
-        const res = await fetch('/api/import/all/clear-all', { method: 'DELETE' });
+        const res = await fetch('/api/import/all/clear-all', {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
         const data = await res.json();
         if (res.ok) {
           tables.forEach(t => { t.count = 0; });
@@ -2892,7 +5775,10 @@ createApp({
       const label = row.Batch || row['Batch Finished Good'] || row.Tanggal || `ID #${row.id}`;
       if (!confirm(`Hapus rekaman baris [${label}] dari tabel "${getTableLabelByKey(target)}"?`)) return;
       try {
-        const res = await fetch(`/api/import/${target}/row/${row.id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/import/${target}/row/${row.id}`, {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
+        });
         const data = await res.json();
         if (res.ok) {
           await fetchCount(target);
@@ -2905,7 +5791,8 @@ createApp({
       }
     }
 
-    async function doTrace() {
+    async function doTrace(isUserInitiated = true) {
+      applyBatchFormatting();
       if (!traceForm.noBatch) return;
       tracing.value = true;
       traceError.value = '';
@@ -2913,6 +5800,7 @@ createApp({
         const p = new URLSearchParams({
           noBatchFull: traceForm.noBatch,
           tower: traceForm.tower,
+          tahun: String(traceForm.tahun || 2026),
         });
         const res = await fetch(`/api/trace?${p.toString()}`);
         const data = await res.json();
@@ -2920,18 +5808,49 @@ createApp({
           traceError.value = data.error || 'Terjadi kesalahan pada server.';
         } else {
           traceResult.value = data;
+          if (data.input?.tower) {
+            traceForm.tower = data.input.tower;
+          }
+          if (data.input?.tahun) {
+            traceForm.tahun = data.input.tahun;
+          }
           if (activeSession.value) {
             activeSession.value.traceResult = data;
             saveSessionsToStorage();
           }
-          if (activeTab.value === 'dashboard') {
-            activeTab.value = 'pipeline';
-          }
           triggerCounters();
 
-          // Otomatis hentikan timer apabila seluruh alur data batch telah berhasil dilacak
-          if (auditTimer.status === 'running') {
-            stopTraceabilityAudit();
+          // Human-in-the-Loop Verifikasi Audit (Konsentrasi Lye & Helper Packing)
+          const isComplete = Boolean(
+            data.verification &&
+            data.verification.konsentrasi_lye &&
+            data.verification.helper_packing
+          );
+
+          if (isComplete) {
+            auditVerification.value = data.verification;
+            if (data.verification.duration_seconds > 0) {
+              auditTimer.elapsedSeconds = data.verification.duration_seconds;
+            }
+            if (auditTimer.status === 'running') {
+              auditTimer.status = 'completed';
+              if (activeSession.value) {
+                activeSession.value.status = 'completed';
+                if (!activeSession.value.timer) activeSession.value.timer = {};
+                activeSession.value.timer.status = 'completed';
+                activeSession.value.timer.endTime = new Date().toISOString();
+                activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+                activeSession.value.duration = formatElapsedDuration(auditTimer.elapsedSeconds);
+                activeSession.value.manualTotalWaktu = activeSession.value.duration;
+                saveSessionsToStorage();
+              }
+              stopTraceabilityAudit();
+            }
+          } else {
+            auditVerification.value = data.verification || null;
+            if (auditTimer.status === 'running') {
+              startVerificationSync();
+            }
           }
 
           pushNotifSent.value = false;
@@ -2951,6 +5870,7 @@ createApp({
     function loadPresetAudit() {
       traceForm.noBatch = 'A370/26';
       traceForm.tower = '1';
+      traceForm.tahun = 2026;
       auditSession.jenis = 'Backward';
       selectedClusterKey.value = 'distribusi';
       auditSession.area = 'SJA Sukodono';
@@ -2989,25 +5909,24 @@ createApp({
     }
 
     function printForm() {
-      window.print();
+      activeTab.value = 'report';
+      reportViewMode.value = 'document';
+      nextTick(() => {
+        setTimeout(() => {
+          window.print();
+        }, 150);
+      });
     }
 
-
-
-    // ── Parameter Kritis SCADA Collapsible Sub-Tables ──
-    const showParamTable = reactive({
-      dryer: false,
-      evaporation: false,
-      extraction: false,
-      roasting: false,
+    window.addEventListener('beforeprint', () => {
+      if (activeTab.value === 'report' && reportViewMode.value !== 'document') {
+        reportViewMode.value = 'document';
+      }
     });
 
-    function toggleParamTable(proc) {
-      if (proc && showParamTable[proc] !== undefined) {
-        showParamTable[proc] = !showParamTable[proc];
-      }
-    }
 
+
+    // ── Parameter Kritis SCADA Inspection ──
     function isParamKritis(key) {
       return [
         'dryer_parameter_kritis',
@@ -3074,6 +5993,20 @@ createApp({
         return `${h}:${m}`;
       }
 
+      // Tanggal & Waktu combined column: format to DD/MM/YYYY HH:mm
+      if (lowerCol.includes('tanggal') && lowerCol.includes('waktu')) {
+        const d = new Date(new Date(sVal).getTime() + 30000);
+        if (!isNaN(d.getTime())) {
+          const pad = (n) => String(n).padStart(2, '0');
+          return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+      }
+
+      // E. Coli & Coliform micro indicators
+      if ((lowerCol.includes('coli') || lowerCol.includes('coliform')) && (sVal === '0' || sVal.toLowerCase() === 'negatif')) {
+        return 'Negatif';
+      }
+
       // Tanggal column: format to DD/MM/YYYY with +30s drift compensation
       if (lowerCol.includes('tanggal')) {
         const d = new Date(new Date(sVal).getTime() + 30000);
@@ -3108,6 +6041,20 @@ createApp({
         }
       }
 
+      // Kolom hitungan bulat tabel Packing & Inspect Traceability (ok_box, hold_box, bo_box, level bibir karton)
+      if (
+        lowerCol === 'ok_box' ||
+        lowerCol === 'hold_box' ||
+        lowerCol === 'bo_box' ||
+        lowerCol.endsWith('_box') ||
+        lowerCol.includes('bibir_karton')
+      ) {
+        const numBox = Number(sVal.replace(',', '.'));
+        if (!isNaN(numBox)) {
+          return String(Math.round(numBox));
+        }
+      }
+
       // Long float numbers: limit to 2 decimal places (or 3 decimals for pH & Conductivity)
       const num = parseFloat(sVal.replace(',', '.'));
       if (!isNaN(num) && sVal.includes('.') && sVal.split('.')[1].length > 2 && !sVal.includes('/')) {
@@ -3138,180 +6085,57 @@ createApp({
       return traceResult.value?.[procKey]?.raw_rows || [];
     }
 
-    function getProcessColumnChunksByKey(procKey) {
-      const allCols = getProcessColumnsByKey(procKey);
-      if (!allCols || allCols.length === 0) return [];
-
-      if (procKey === 'dryer') {
-        const splitIdx = allCols.findIndex((c) => c && c.includes('Pressure Supply Steam'));
-        if (splitIdx !== -1) {
-          return [
-            allCols.slice(0, splitIdx + 1),
-            allCols.slice(splitIdx + 1),
-          ];
-        }
-      }
-
-      if (allCols.length > 12) {
-        const half = Math.ceil(allCols.length / 2);
-        return [
-          allCols.slice(0, half),
-          allCols.slice(half),
-        ];
-      }
-
-      return [allCols];
-    }
-
-    function getProcessColumnChunks(key) {
-      const p = getProcessKey(key);
-      return getProcessColumnChunksByKey(p);
-    }
-
-    // ── Google Spreadsheet Live Sync ──
-    const gsheetLoading = ref(false);
-    const gsheetTower = ref('1');
-    const gsheetStatus = reactive({
-      folderUrl: 'https://drive.google.com/drive/folders/1fNUUqJSoE1JesqkkmKZ6PU4dDP5MEswn',
-      sheetId: '1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo',
-      sheetUrl: 'https://docs.google.com/spreadsheets/d/1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo/edit',
-      towers: {
-        '1': {
-          tower: 'Tower 1',
-          sheetId: '1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo',
-          sheetUrl: 'https://docs.google.com/spreadsheets/d/1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo/edit',
-          tableCount: 11,
-        },
-        '2': {
-          tower: 'Tower 2',
-          sheetId: '18skCecZKGdFj8uSE7hu7F-X8XQ2PD1Ys5EIvdh8iez8',
-          sheetUrl: 'https://docs.google.com/spreadsheets/d/18skCecZKGdFj8uSE7hu7F-X8XQ2PD1Ys5EIvdh8iez8/edit',
-          tableCount: 11,
-        },
-      },
-      isSyncing: false,
-      lastSyncTime: null,
-      lastSummary: null,
-    });
-    const gsheetResult = ref(null);
-    const gsheetError = ref('');
-
-    const activeSheetUrl = computed(() => {
-      if (gsheetTower.value === '2') {
-        return gsheetStatus.towers?.['2']?.sheetUrl || 'https://docs.google.com/spreadsheets/d/18skCecZKGdFj8uSE7hu7F-X8XQ2PD1Ys5EIvdh8iez8/edit';
-      }
-      return gsheetStatus.towers?.['1']?.sheetUrl || gsheetStatus.sheetUrl || 'https://docs.google.com/spreadsheets/d/1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo/edit';
-    });
-
-    const activeSheetTitle = computed(() => {
-      if (gsheetTower.value === '2') return 'Analisa Tower 2';
-      if (gsheetTower.value === 'all') return 'Analisa Tower 1 & 2';
-      return 'Analisa Tower 1';
-    });
-
-    function setGsheetTower(t) {
-      gsheetTower.value = t;
-    }
-
-    function formatSyncTime(ts) {
-      if (!ts) return '-';
-      const d = new Date(ts);
-      return d.toLocaleDateString('id-ID') + ' ' + d.toLocaleTimeString('id-ID');
-    }
-
-    async function loadGsheetStatus() {
-      try {
-        const res = await fetch('/api/gsheet/status');
-        if (res.ok) {
-          const d = await res.json();
-          Object.assign(gsheetStatus, d);
-          if (d.lastSummary) gsheetResult.value = d.lastSummary;
-        }
-      } catch (e) {
-        console.error('Failed to load gsheet status:', e);
-      }
-    }
-
-    // ── Google Spreadsheet Unified & Targeted Sync State & Methods ──
-    const syncMode = ref('all'); // 'all' | 'single'
-    const gsheetDivision = ref('all'); // 'all' | 'produksi' | 'qc'
-    const singleSyncPic = ref('Produksi');
-    const singleSyncTower = ref('Tower 1');
-    const singleSyncTable = ref('dryer_tower_1');
-    const singleSyncLoadingTable = ref('');
-
-    const singleSyncAvailableTables = computed(() => {
-      return tables.filter(t => {
-        if (singleSyncPic.value && t.pic !== singleSyncPic.value) return false;
-        if (singleSyncTower.value === 'Non-Tower / Semua' || !singleSyncTower.value) return true;
-        return t.tower === singleSyncTower.value || (singleSyncTower.value === 'Non-Tower' && t.tower === 'Non-Tower');
-      });
-    });
-
-    async function syncAllGoogleSheets() {
-      gsheetLoading.value = true;
-      gsheetError.value = '';
-      try {
-        const res = await fetch('/api/gsheet/sync-unified', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tower: gsheetTower.value || 'all',
-            division: gsheetDivision.value || 'all',
-            force: true,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Gagal sinkronisasi Google Spreadsheet');
-        gsheetResult.value = data;
-        await refreshAllCounts();
-        if (picSelectedTable.value) await loadPicTable(picSelectedTable.value, 1);
-      } catch (err) {
-        gsheetError.value = err.message;
-        alert('Gagal Sinkronisasi Google Spreadsheet: ' + err.message);
-      } finally {
-        gsheetLoading.value = false;
-      }
-    }
-
-    async function syncSpecificTable(tblKey, tblLabel) {
-      const target = tblKey || singleSyncTable.value || 'dryer_tower_1';
-      singleSyncLoadingTable.value = target;
-      gsheetLoading.value = true;
-      gsheetError.value = '';
-      try {
-        const res = await fetch(`/api/gsheet/sync/${target}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ force: true }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `Gagal sinkronisasi tabel ${target}`);
-        
-        // Wrap as single-row summary
-        gsheetResult.value = {
-          division: data.pic || 'Targeted',
-          tower: data.tower || '-',
-          totalTables: 1,
-          totalImported: data.imported || 0,
-          totalDuplicates: data.duplicates || 0,
-          durationSeconds: '1.2s',
-          timestamp: new Date().toISOString(),
-          results: [data],
-        };
-        await fetchCount(target);
-        if (picSelectedTable.value === target) await loadPicTable(target, 1);
-      } catch (err) {
-        gsheetError.value = err.message;
-        alert(`Gagal Sinkronisasi Tabel ${target}: ${err.message}`);
-      } finally {
-        singleSyncLoadingTable.value = '';
-        gsheetLoading.value = false;
-      }
-    }
-
     // Auto-init on mount and scroll reveal
     onMounted(async () => {
+      loadAvailableYears();
+      window.addEventListener('resize', updateExplorerSheetSlider);
+      setTimeout(updateExplorerSheetSlider, 120);
+      setTimeout(updateExplorerSheetSlider, 350);
+      setTimeout(updateExplorerSheetSlider, 750);
+      if (typeof window !== 'undefined' && window.ResizeObserver) {
+        const ro = new ResizeObserver(() => {
+          updateExplorerSheetSlider();
+        });
+        const track = document.getElementById('explorerTabTrack');
+        if (track) ro.observe(track);
+      }
+      window.addEventListener('click', (e) => {
+        const el = document.getElementById('pic-date-range-container');
+        if (el && !el.contains(e.target)) {
+          dateRangeDropdownOpen.value = false;
+        }
+        const userMenu = document.getElementById('user-profile-menu-container');
+        if (userMenu && !userMenu.contains(e.target)) {
+          userMenuOpen.value = false;
+        }
+      });
+      // Scroll-adaptive listener for floating sidebar logo & header
+      window.addEventListener('scroll', handleScrollHeader, { passive: true });
+      document.addEventListener('scroll', handleScrollHeader, { passive: true });
+      // Also listen on main content scroll
+      const mainEl = document.querySelector('main');
+      if (mainEl) mainEl.addEventListener('scroll', handleScrollHeader, { passive: true });
+      handleScrollHeader();
+      if ('IntersectionObserver' in window) {
+        const topbar = document.querySelector('header');
+        if (topbar) {
+          const obs = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+              if (!entry.isIntersecting || entry.boundingClientRect.bottom <= 20) {
+                isScrolledPastHeader.value = true;
+              } else {
+                isScrolledPastHeader.value = false;
+              }
+            });
+          }, { threshold: [0, 0.1, 0.5, 1.0] });
+          obs.observe(topbar);
+        }
+      }
+
+      // Start Real-Time Rolling Odometer Clock
+      updateClock(true);
+      setInterval(() => updateClock(false), 250);
+
       // Zero-lag smooth portal animation trigger after DOM paint settles
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -3334,59 +6158,189 @@ createApp({
       if (window.sjaAuth) {
         try { await window.sjaAuth.initAuth(); } catch (e) { console.warn(e); }
       }
-      const savedUser = localStorage.getItem('sja_saved_username');
-      if (savedUser) {
-        loginForm.username = savedUser;
-        rememberMe.value = true;
-      }
+      try {
+        const savedUser = localStorage.getItem('sja_saved_username');
+        if (savedUser) {
+          loginForm.username = savedUser;
+          rememberMe.value = true;
+        }
+      } catch {}
       nextTick(() => {
         if (!authIsLoggedIn.value && usernameInputRef.value) {
           usernameInputRef.value.focus();
         }
       });
       try {
-        const r = await fetch('/api/health');
-        dbConnected.value = r.ok;
+        const r = await fetch('/api/health/db');
+        const healthData = await r.json().catch(() => null);
+        dbConnected.value = Boolean(r.ok && healthData && healthData.db === 'connected');
       } catch {
         dbConnected.value = false;
       }
-      loadGsheetStatus();
       refreshAllCounts();
+      if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+      if (scannerModule.loadScannerResults) {
+        scannerModule.loadScannerResults().then(() => {
+          if (activeTab.value === 'dashboard' && scannerModule.triggerDashboardEntranceAnimations) {
+            scannerModule.triggerDashboardEntranceAnimations();
+          }
+        });
+      }
+      if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
+      checkActiveSyncStatus();
       loadSessionsFromStorage();
+      fetchWorkOrdersFromDB().catch(e => console.warn('[WorkOrder] Mount fetch error:', e));
       loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
-      loadPicTable(picSelectedTable.value || 'dryer_tower_1', 1);
+      loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
 
-      // Auto-fetch fresh trace from database on mount if batch is specified
-      if (traceForm.noBatch) {
-        doTrace(true);
+      // Real-Time Global Audit Session Synchronization (Lintas Tab & Multi-Device)
+      await syncActiveAuditSession();
+      setInterval(syncActiveAuditSession, 1500);
+      setInterval(() => {
+        const now = Date.now();
+
+        // 1. Sinkronisasi auditTimer global jika sedang running
+        if (auditTimer.status === 'running') {
+          const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+          const activeVerif = activeSession.value?.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(activeBatch) ? auditVerification.value : null);
+          const activeDone = Boolean(activeVerif?.konsentrasi_lye && activeVerif?.helper_packing);
+
+          if (activeDone) {
+            auditTimer.status = 'completed';
+            auditTimer.endTime = auditTimer.endTime || new Date();
+            if (activeVerif?.duration_seconds > 0) {
+              auditTimer.elapsedSeconds = activeVerif.duration_seconds;
+            }
+          } else {
+            if (auditTimer.startTime) {
+              const t0 = new Date(auditTimer.startTime).getTime();
+              if (!isNaN(t0)) {
+                auditTimer.elapsedSeconds = Math.max(0, Math.floor((now - t0) / 1000));
+              } else {
+                auditTimer.elapsedSeconds++;
+              }
+            } else {
+              auditTimer.elapsedSeconds++;
+            }
+          }
+        }
+
+        // 2. Sinkronisasi seluruh sesi Work Order secara independen dari timer masing-masing!
+        // Menjamin timer tetap berjalan akurat dan terisolasi untuk setiap batch!
+        traceabilitySessions.forEach(s => {
+          const verif = s.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(s.noBatch) ? auditVerification.value : null);
+          const verifDone = Boolean(verif?.konsentrasi_lye && verif?.helper_packing);
+
+          if (verifDone) {
+            if (s.status === 'running' || s.timer?.status === 'running') {
+              s.status = 'completed';
+              if (!s.timer) s.timer = {};
+              s.timer.status = 'completed';
+              s.timer.endTime = s.timer.endTime || new Date().toISOString();
+              const dur = verif.duration_seconds || s.timer.elapsedSeconds || 1;
+              s.timer.elapsedSeconds = dur;
+              s.duration = formatElapsedDuration(dur);
+              s.manualTotalWaktu = s.duration;
+              if (activeSessionId.value === s.id) {
+                auditTimer.status = 'completed';
+                auditTimer.elapsedSeconds = dur;
+                auditTimer.endTime = new Date();
+              }
+              saveSessionsToStorage();
+            }
+            return;
+          }
+
+          const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
+          const isMatchingActiveRunning = Boolean(auditTimer.status === 'running' && activeBatch && s.noBatch && extractBatchNum(activeBatch) === extractBatchNum(s.noBatch));
+
+          if (s.status === 'running' || s.timer?.status === 'running' || isMatchingActiveRunning) {
+            const sStart = s.timer?.startTime ? new Date(s.timer.startTime).getTime() : (isMatchingActiveRunning && auditTimer.startTime ? new Date(auditTimer.startTime).getTime() : null);
+            if (!s.timer) s.timer = {};
+            s.timer.status = 'running';
+            s.status = 'running';
+            if (sStart && !isNaN(sStart)) {
+              s.timer.elapsedSeconds = Math.max(0, Math.floor((now - sStart) / 1000));
+            } else if (activeSessionId.value === s.id || isMatchingActiveRunning) {
+              s.timer.elapsedSeconds = auditTimer.elapsedSeconds;
+            }
+          }
+        });
+      }, 1000);
+
+      // Auto-fetch fresh trace from database on mount if batch is specified AND audit is already started
+      if (traceForm.noBatch && isAuditStarted.value) {
+        doTrace(false);
       }
 
       const initialHash = activeTab.value === 'pic' ? 'data-explorer' : activeTab.value;
       try {
         history.replaceState({ tab: activeTab.value }, '', '#' + initialHash);
       } catch {}
-      if (window.initScrollReveal) window.initScrollReveal();
       nextTick(() => {
         updateAllPills();
+        if (activeTab.value === 'pipeline') {
+          triggerChipAnimation();
+        }
       });
-      window.addEventListener('resize', updateAllPills);
-      const asideEl = document.querySelector('.app-sidebar');
-      if (asideEl) {
-        // Saat transisi mulai — kunci overflow agar konten ter-clip rapi
-        asideEl.addEventListener('transitionstart', (e) => {
-          if (e.propertyName === 'width') {
-            asideEl.style.overflow = 'hidden';
-          }
-        });
-        // Setelah transisi selesai — buka overflow agar tooltip bisa muncul keluar
-        asideEl.addEventListener('transitionend', (e) => {
-          if (e.propertyName === 'width') {
-            asideEl.style.overflow = '';
-            updateAllPills();
-          }
-        });
-      }
+      let resizeTimer = null;
+      const onWindowResize = () => {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          requestAnimationFrame(updateAllPills);
+        }, 100);
+      };
+      window.addEventListener('resize', onWindowResize, { passive: true });
+      bindSidebarTransitionListeners();
     });
+
+    function bindSidebarTransitionListeners() {
+      const asideEl = document.querySelector('.app-sidebar');
+      if (!asideEl || asideEl.dataset.transitionBound === '1') return;
+      asideEl.dataset.transitionBound = '1';
+      // Saat transisi mulai — kunci overflow agar konten ter-clip rapi
+      asideEl.addEventListener('transitionstart', (e) => {
+        if (e.propertyName === 'width') {
+          asideEl.style.overflow = 'hidden';
+        }
+      });
+      // Setelah transisi selesai — buka overflow agar tooltip bisa muncul keluar
+      asideEl.addEventListener('transitionend', (e) => {
+        if (e.propertyName === 'width') {
+          asideEl.style.overflow = '';
+          updateAllPills();
+        }
+      });
+    }
+
+    function syncPostLoginLayout({ triggerEntrance = false } = {}) {
+      if (!authIsLoggedIn.value) return;
+      bindSidebarTransitionListeners();
+      updateAllPills();
+      if (activeTab.value === 'dashboard') {
+        if (scannerModule.initBentoAnimations) {
+          scannerModule.initBentoAnimations();
+        }
+        if (triggerEntrance && scannerModule.triggerDashboardEntranceAnimations) {
+          scannerModule.triggerDashboardEntranceAnimations();
+        }
+      } else if (activeTab.value === 'pic') {
+        updateExplorerSheetSlider();
+      }
+    }
+
+    function onPortalEnter() {
+      if (!authIsLoggedIn.value) return;
+      nextTick(() => {
+        syncPostLoginLayout({ triggerEntrance: true });
+        requestAnimationFrame(() => updateAllPills());
+      });
+    }
+
+    function onPortalAfterEnter() {
+      if (!authIsLoggedIn.value) return;
+      syncPostLoginLayout({ triggerEntrance: false });
+    }
 
     watch(traceResult, (newVal) => {
       if (newVal) {
@@ -3396,19 +6350,20 @@ createApp({
 
     watch(authIsLoggedIn, (val) => {
       if (val) {
+        stopLoginTypewriter();
+        loginPortalReady.value = false;
         document.documentElement.classList.add('logged-in');
         if (document.body) document.body.classList.add('logged-in');
         nextTick(() => {
-          updateAllPills();
-          setTimeout(updateAllPills, 120);
-          // Beri waktu Vue render semua v-show sebelum initScrollReveal
-          setTimeout(() => { if (window.initScrollReveal) window.initScrollReveal(); }, 80);
-          setTimeout(() => { if (window.initScrollReveal) window.initScrollReveal(); }, 300);
-          setTimeout(() => { if (window.initScrollReveal) window.initScrollReveal(); }, 600);
+          syncPostLoginLayout({ triggerEntrance: false });
+          setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 120);
+          setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 420);
+          setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 920);
         });
       } else {
         document.documentElement.classList.remove('logged-in');
         if (document.body) document.body.classList.remove('logged-in');
+        startLoginPortalEntrance();
       }
     }, { immediate: true });
 
@@ -3419,12 +6374,18 @@ createApp({
     let isNavigatingFromHistory = false;
 
     watch(activeTab, (newTab) => {
-      if (newTab === 'pipeline') {
-        triggerCounters();
-      }
-      if (newTab === 'pic' && !picTableRows.value.length) {
-        loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
-        loadPicTable(picSelectedTable.value || 'dryer_tower_1', 1);
+      if (newTab === 'pic') {
+        refreshAllCounts();
+        if (!picTableRows.value.length) {
+          loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
+          loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
+        }
+        nextTick(() => {
+          updateExplorerSheetSlider();
+          setTimeout(updateExplorerSheetSlider, 60);
+          setTimeout(updateExplorerSheetSlider, 180);
+          setTimeout(updateExplorerSheetSlider, 400);
+        });
       }
       try {
         localStorage.setItem('traceability_active_tab', newTab);
@@ -3438,9 +6399,6 @@ createApp({
         }
       } catch {}
       isNavigatingFromHistory = false;
-      setTimeout(() => {
-        if (window.initScrollReveal) window.initScrollReveal();
-      }, 80);
     });
 
     // ── Browser History Navigation (Back / Forward Button Support) ──
@@ -3476,12 +6434,18 @@ createApp({
       ingestionStep,
       ingestionConfirmed,
       ingestionSubmitting,
+      liveSyncScope,
+      liveSyncTarget,
+      liveSyncScopeHint,
+      tablesByScope,
+      onLiveSyncScopeChange,
       sheetSyncMode,
       sheetTower,
       sheetDivision,
       sheetSinglePic,
       sheetSingleTower,
       sheetSingleTable,
+      sheetSingleAvailablePics,
       sheetSingleAvailableTables,
       manualPic,
       manualTableKey,
@@ -3499,6 +6463,7 @@ createApp({
       previewTargetInfo,
       lastIngestionSuccess,
       setIngestionTab,
+      downloadTemplate,
       goToInspectPreview,
       goToSheetPreview,
       goToManualPreview,
@@ -3507,31 +6472,12 @@ createApp({
       onManualPicChange,
       onManualTableChange,
       onManualTowerChange,
-      syncMode,
-      gsheetDivision,
-      singleSyncPic,
-      singleSyncTower,
-      singleSyncTable,
-      singleSyncLoadingTable,
-      singleSyncAvailableTables,
-      syncSpecificTable,
       counterOutputKg,
       counterBox,
       counterYield,
       triggerCounters,
-      inputModalOpen,
-      inputTargetTable,
-      inputColumns,
-      inputColumnsLoading,
-      inputFormData,
-      inputSubmitting,
-      inputSuccessMsg,
-      inputErrorMsg,
       tableFilterQuery,
       picFilteredTablesSearched,
-      openInputModal,
-      closeInputModal,
-      submitInputRow,
       getColumnInputType,
       formatFieldLabel,
       selectedClusterKey,
@@ -3539,10 +6485,6 @@ createApp({
       clusterDataStore,
       activeCluster,
       selectCluster,
-      selectedPipelineStage,
-      pipelineStages,
-      selectPipelineStage,
-      getStageMetrics,
       previewDrawerOpen,
       previewTableData,
       openTablePreview,
@@ -3565,16 +6507,26 @@ createApp({
       inspectCipFilter,
       openInspectCip,
       openInspectEmp,
+      openInspectAbe,
       openInspectScada,
       openInspectProd,
       openInspectQc,
+      openInspectQcChecklist,
+      inspectQcMode,
+      filteredInspectQcItems,
+      filteredInspectQcRawRows,
       openInspectPa,
       closeInspectModal,
       filteredInspectCipItems,
       filteredInspectEmpItems,
+      filteredInspectAbeItems,
       filteredInspectTableRows,
+      visibleInspectColumns,
+      visibleInspectQcRawColumns,
       inspectTableAverages,
       shouldShowInspectAverages,
+      inspectCalcMode,
+      inspectCalculations,
       explorerCalcMode,
       explorerCalculations,
       getCalcModeLabel,
@@ -3590,31 +6542,45 @@ createApp({
       toggleFlowRawTable,
       getFlowColumns,
       getFlowRows,
-      gsheetLoading,
-      gsheetTower,
-      gsheetStatus,
-      gsheetResult,
-      gsheetError,
-      activeSheetUrl,
-      activeSheetTitle,
-      setGsheetTower,
-      formatSyncTime,
-      syncAllGoogleSheets,
       sidebarOpen,
+      isScrolledPastHeader,
       updateSlidingPill,
       updateMiniRailPill,
       updateSubmenuPill,
       updateFlowStagePill,
       updateAllPills,
+      onPortalEnter,
+      onPortalAfterEnter,
       picSelectedTable,
+      picTableSheetUrl,
       picTableColumns,
       picTableRows,
       picTableLoading,
       picTableError,
       picSearchQuery,
+      searchDropdownOpen,
+      filteredTableEquipments,
+      selectSearchSuggestion,
+      toggleSearchDropdown,
+      onSearchInput,
+      onSearchFocus,
+      onSearchBlur,
       picFilterYear,
       picFilterMonth,
       picFilterDate,
+      picFilterStartDate,
+      picFilterEndDate,
+      dateRangeDropdownOpen,
+      rangeCalendarYear,
+      rangeCalendarMonth,
+      rangeMonthYearLabel,
+      prevRangeMonth,
+      nextRangeMonth,
+      picDateRangeDisplay,
+      rangeCalendarDays,
+      selectRangeDay,
+      applyRangePreset,
+      clearDateRange,
       picFilterBean,
       tableEquipments,
       tableEquipmentCol,
@@ -3622,10 +6588,8 @@ createApp({
       beanOptions,
       isRoastingTable,
       isCipTable,
-      isPaTable,
       picSearchPlaceholder,
       activeDateCol,
-      monthOptions,
       resetPicFilters,
       picPage,
       picLimit,
@@ -3640,15 +6604,40 @@ createApp({
       loadPicTable,
       searchPicTable,
       changePicTable,
+      picTableSwitching,
+      activeCellCoord,
+      activeCellValue,
+      activeRowIndex,
+      activeColKey,
+      getSpreadsheetColLetter,
+      columnWidths,
+      startColumnResize,
+      resetColumnWidth,
+      tableZoomLevel,
+      setTableZoom,
+      openAllSheetsModal,
+      updateExplorerSheetSlider,
+      scrollSheetTabs,
+      selectActiveCell,
       autoSelectFirstPicTable,
       selectFirstSearchedProcess,
       activeTab,
+      chipAnimKey,
+      isChipAnimating,
+      triggerChipAnimation,
+      selectPipelineTab,
       tracing,
       traceError,
       traceResult,
       dbConnected,
       today,
       traceForm,
+      availableYears,
+      expectedFormattedBatch,
+      applyBatchFormatting,
+      onTowerDropdownChange,
+      onTahunDropdownChange,
+      setTower,
       headerNamaProduk,
       headerTanggalProduksi,
       headerBestBefore,
@@ -3656,10 +6645,17 @@ createApp({
       headerNomorBox,
       headerOutputKg,
       headerOutputBox,
+      headerIsHoldOutput,
+      headerIsBoOutput,
+      headerIsPartialBo,
+      headerIsTrialBatch,
+      headerHoldBox,
+      headerBoBox,
       headerYieldVal,
       headerRasioVal,
       flowSections,
       tables,
+      totalDatabaseRecords,
       getItemValue,
       clearTable,
       clearAllTables,
@@ -3673,21 +6669,21 @@ createApp({
       autoSyncEnabled,
       autoSyncCountdown,
       syncStatusMessage,
+      syncProgress,
+      isCancellingSync,
+      cancelActiveSync,
+      displaySyncPercent,
       refreshAndSyncActiveTable,
+      refreshActiveTableData,
       toggleAutoSync,
-      showParamTable,
-      toggleParamTable,
       isParamKritis,
       getProcessKey,
       getProcessTitle,
       getProcessColumns,
       getProcessRows,
-      getProcessColumnChunks,
       getProcessTitleByKey,
       getProcessColumnsByKey,
       getProcessRowsByKey,
-      getProcessColumnChunksByKey,
-      activeModalProcess,
       formatParamCell,
       formatColHeader,
       picList,
@@ -3696,6 +6692,10 @@ createApp({
       selectedPic,
       selectedTower,
       dataExplorerMenuOpen,
+      batchTraceMenuOpen,
+      toggleBatchTraceMenu,
+      selectBatchPipeline,
+      selectBatchReport,
       selectPicFromSidebar,
       toggleDataExplorerMenu,
       changePic,
@@ -3704,6 +6704,7 @@ createApp({
       importState,
       filteredTables,
       triggerFileInput,
+      openUploadPortal,
       onFileSelected,
       onDropFile,
       inspectFile,
@@ -3726,6 +6727,22 @@ createApp({
       startTraceabilityAudit,
       stopTraceabilityAudit,
       resetTraceabilityAudit,
+      isAuditStarted,
+      isAuditRunning,
+      auditVerification,
+      isVerificationModalOpen,
+      verifSubmitting,
+      verifForm,
+      openVerificationModal,
+      closeVerificationModal,
+      submitVerification,
+      submitVerificationDraft,
+      submitVerificationFinal,
+      submitAdminCorrection,
+      unverifyPa,
+      unverifyProduksi,
+      isVerificationConsensusComplete,
+      resetAuditVerification,
       // Work Order Multi-Session Exports
       traceabilitySessions,
       activeSessionId,
@@ -3735,6 +6752,18 @@ createApp({
       newSessionStep,
       newSessionMode,
       draftSession,
+      draftPrefix,
+      draftYearSuffix,
+      draftFormattedBatch,
+      batchVerifyState,
+      suggestedBatches,
+      loadingSuggestedBatches,
+      canSaveDraftSession,
+      duplicateDraftSession,
+      normalizeDraftBatchNumber,
+      onDraftBatchInput,
+      selectSuggestedBatch,
+      formatIndoDate,
       openCreateSessionModal,
       openEditSessionModal,
       loadPresetIntoDraft,
@@ -3748,6 +6777,11 @@ createApp({
       openSessionPipeline,
       navigateToPipeline,
       navigateToReport,
+      isSessionRunning,
+      isSessionCompleted,
+      getSessionRunningTimer,
+      getSessionDurationText,
+      resetSessionWorkOrder,
 
       // Authentication & Role-Based Access Control
       authRole,
@@ -3755,14 +6789,19 @@ createApp({
       authIsLoggedIn,
       isAdmin,
       isProduksi,
+      isPa,
       isQc,
       isViewer,
       portalRevealed,
       loginModalOpen,
+      userMenuOpen,
       loginForm,
       loginLoading,
       loginError,
       loginState,
+      loginPortalReady,
+      loginTypedSubheading,
+      loginTypeDone,
       showPassword,
       showModalPassword,
       usernameInputRef,
@@ -3776,9 +6815,62 @@ createApp({
       submitLogin,
       enterAsGuest,
       logoutAuth,
+      isAuditLogModalOpen,
+      auditLogs,
+      auditLogsLoading,
+      formatLogTime,
+      fetchAuditLogs,
+      openAuditLogModal,
+      closeAuditLogModal,
+      isBackupModalOpen,
+      backupList,
+      backupHasRecent,
+      backupLoading,
+      backupCreating,
+      backupMessage,
+      backupError,
+      fetchBackups,
+      openBackupModal,
+      closeBackupModal,
+      createManualBackup,
+      downloadBackupFile,
+      restoreTarget,
+      restoreConfirmText,
+      restoreInProgress,
+      requestRestoreFromList,
+      triggerRestoreUpload,
+      onRestoreFileSelected,
+      cancelRestore,
+      executeRestore,
+      isUsersModalOpen,
+      usersTab,
+      usersList,
+      usersLoading,
+      userCreateLoading,
+      userFormShowPass,
+      userMsg,
+      userErr,
+      userForm,
+      openUsersModal,
+      closeUsersModal,
+      fetchUsers,
+      generateReadablePassphrase,
+      submitCreateUser,
+      toggleUserActive,
       copiedToast,
       copyToClipboard,
-      paramFilter,
+      currentTimeStr,
+      currentDateStr,
+      currentShift,
+      clockSlots,
+      ...scannerModule,
     };
   },
 }).mount('#app');
+
+// ── GPU Layer Performance Cleanup for Staggered Slide-up Animations ──
+document.addEventListener('animationend', (e) => {
+  if (e.target && e.target.classList && (e.target.classList.contains('slide-up-box') || e.target.classList.contains('slide-up-item'))) {
+    e.target.style.willChange = 'auto';
+  }
+}, { passive: true });

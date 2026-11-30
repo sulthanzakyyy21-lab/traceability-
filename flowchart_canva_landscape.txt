@@ -1,0 +1,49 @@
+=== PILIHAN A: 3 FASE BERJEJER (PALING PAS UNTUK SLIDE 16:9 CANVA - TULISAN BESAR) ===
+
+flowchart LR
+    subgraph F1 ["FASE 1: INPUT & INISIASI"]
+        direction TB
+        A1(["Mulai"]) --> A2["1. Login & Autentikasi"]
+        A2 --> A3["2. Pilih Sesi Work Order"]
+        A3 --> A4["3. Input Batch & Tower"]
+        A4 --> A5["4. Jalankan Timer Audit"]
+    end
+
+    subgraph F2 ["FASE 2: ENGINE & VERIFIKASI"]
+        direction TB
+        B1["5. Engine Query Database"] --> B2{"6. Parameter<br/>Lapangan?"}
+        B2 -->|Belum Lengkap| B3["Input Helper / Lye"]
+        B3 --> B4["7. Tampilkan 8 Klaster"]
+        B2 -->|Lengkap| B4
+    end
+
+    subgraph F3 ["FASE 3: KPI & PELAPORAN"]
+        direction TB
+        C1["8. Validasi KPI & Mass Balance"] --> C2["9. Hentikan Timer Audit"]
+        C2 --> C3["10. Cetak Laporan Audit"]
+        C3 --> C4(["Selesai"])
+    end
+
+    F1 ==> F2
+    F2 ==> F3
+
+================================================================================
+
+
+=== PILIHAN B: 2 BARIS SEJAJAR (LEBAR & PADAT - TIDAK AKAN MENGECIL DI CANVA) ===
+
+flowchart TD
+    subgraph BARIS_1 ["TAHAP 1: INPUT & PENELUSURAN DATA"]
+        direction LR
+        A1(["Mulai"]) --> A2["1. Login User"] --> A3["2. Sesi Work Order"] --> A4["3. Input Batch & Tower"] --> A5["4. Start Timer"] --> A6["5. Engine Query DB"]
+    end
+
+    subgraph BARIS_2 ["TAHAP 2: VERIFIKASI & PELAPORAN"]
+        direction LR
+        B1["6. Verifikasi Lapangan"] --> B2["7. Tampilkan 8 Klaster"] --> B3["8. Validasi KPI & Mutu"] --> B4["9. Stop Timer Audit"] --> B5["10. Cetak Laporan"] --> B6(["Selesai"])
+    end
+
+    BARIS_1 ==> BARIS_2
+
+================================================================================
+

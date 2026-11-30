@@ -3,13 +3,8 @@ const cors = require('cors');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
-const { securityHeaders } = require('./middleware/securityHeaders');
-const { migrateUsersTable } = require('./db/migrations/createUsersTable');
-const { migrateAuditLogsTable } = require('./db/migrations/createAuditLogsTable');
-const { verifyToken, requireRole } = require('./middleware/auth');
-const { getRecentAuditLogs } = require('./services/auditLogService');
 
-// Load environment variables from .env if present
+// Load environment variables from .env before loading application modules
 const envPath = path.join(__dirname, '../.env');
 if (fs.existsSync(envPath)) {
   fs.readFileSync(envPath, 'utf8').split(/\r?\n/).forEach((line) => {
@@ -23,9 +18,22 @@ if (fs.existsSync(envPath)) {
   });
 }
 
+const { securityHeaders } = require('./middleware/securityHeaders');
+const { migrateUsersTable } = require('./db/migrations/createUsersTable');
+const { migrateAuditLogsTable } = require('./db/migrations/createAuditLogsTable');
+const { verifyToken, requireRole } = require('./middleware/auth');
+const { getRecentAuditLogs } = require('./services/auditLogService');
+
 // Keep server alive on unhandled errors
 process.on('uncaughtException', (err) => console.error('[uncaughtException]', err.message, err.stack));
 process.on('unhandledRejection', (reason) => console.error('[unhandledRejection]', reason));
+
+try {
+  const { buildHtml } = require('../scripts/build-html');
+  buildHtml();
+} catch (e) {
+  console.warn('[build-html] Auto-build skipped:', e.message);
+}
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -33,7 +41,33 @@ const PORT = process.env.PORT || 3001;
 // Security & Standard Middleware
 app.use(securityHeaders);
 app.use(compression({ level: 6, threshold: 1024 }));
-app.use(cors());
+// Strict CORS configuration compliant with SJA-PRAS v1.0 & OWASP ASVS 5.0.0
+const defaultAllowedOrigins = [
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
+const customOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
+  : [];
+const allowedOrigins = [...defaultAllowedOrigins, ...customOrigins];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (
+        allowedOrigins.includes(origin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error('Akses CORS ditolak oleh kebijakan keamanan SJA-PRAS v1.0.'));
+    },
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
@@ -60,7 +94,12 @@ app.use(express.static(path.join(__dirname, '../public'), {
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/import', require('./routes/import'));
 app.use('/api/trace', require('./routes/trace'));
+app.use('/api/trace/work-orders', require('./routes/workOrderRoute'));
+app.use('/api/trace/session', require('./routes/sessionRoute'));
+app.use('/api/trace/verify', require('./routes/verificationRoute'));
 app.use('/api/gsheet', require('./routes/gsheet'));
+app.use('/api/scanner', require('./routes/scanner'));
+app.use('/api/backup', require('./routes/backupRoute'));
 
 // Audit Logs Endpoint (Admin only)
 app.get('/api/audit-logs', verifyToken, requireRole('admin'), async (req, res) => {
@@ -73,15 +112,32 @@ app.get('/api/audit-logs', verifyToken, requireRole('admin'), async (req, res) =
 // Auto-migrate tables on start
 migrateUsersTable().catch(e => console.error('[AuthMigration] Error:', e.message));
 migrateAuditLogsTable().catch(e => console.error('[AuditMigration] Error:', e.message));
+require('./services/verificationService').initVerificationTable().catch(e => console.error('[VerificationMigration] Error:', e.message));
+require('./services/auditSessionService').initSessionTable().catch(e => console.error('[AuditSessionMigration] Error:', e.message));
+require('./services/workOrderService').initWorkOrderTable().catch(e => console.error('[WorkOrderMigration] Error:', e.message));
+require('./services/scannerStorageService').initScannerTables().catch(e => console.error('[ScannerMigration] Error:', e.message));
 
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+// Health check (liveness at /api/health, MySQL readiness at /api/health/db)
+app.use('/api/health', require('./routes/health'));
+
+// Reject unknown /api/* routes with JSON 404 instead of SPA HTML
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, error: 'Endpoint API tidak ditemukan.' });
 });
 
 // SPA fallback
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
+});
+
+// Express Global JSON Error Handler (Mencegah SyntaxError HTML saat upload Multer gagal)
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 400;
+  res.status(status).json({
+    success: false,
+    message: err.message || 'Terjadi kesalahan pada server.'
+  });
 });
 
 const server = app.listen(PORT, () => {

@@ -1,0 +1,166 @@
+      <!-- ── SUB-VIEW 1: DIREKTORI WORK ORDER PENELUSURAN BATCH ── -->
+      <div v-if="!activeSessionId" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+        
+        <!-- Header Direktori -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 border border-teal-200/70 flex items-center justify-center text-lg shrink-0">
+              <svg class="w-5 h-5 text-teal-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold uppercase tracking-wide text-slate-900">DIREKTORI WORK ORDER PENELUSURAN BATCH</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Pilih sesi Work Order untuk membuka visualisasi 8 tahapan alur proses atau buat sesi baru.</p>
+            </div>
+          </div>
+          <button
+            v-if="isAdmin"
+            type="button"
+            @click="openCreateSessionModal"
+            class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Buat Sesi Traceability Baru</span>
+          </button>
+        </div>
+
+        <!-- Tabel Direktori Work Order -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-3">KODE WO</th>
+                <th class="py-3 px-3">TARGET BATCH / BAHAN</th>
+                <th class="py-3 px-3">SCENARIO CASE</th>
+                <th class="py-3 px-3">ARAH &amp; AREA</th>
+                <th class="py-3 px-3">PIC &amp; FSTL</th>
+                <th class="py-3 px-3">DURASI AUDIT</th>
+                <th class="py-3 px-3 text-right">AKSI</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-xs">
+              <tr
+                v-for="s in traceabilitySessions"
+                :key="s.id"
+                class="hover:bg-slate-50/90 transition"
+              >
+                <!-- KODE WO -->
+                <td class="py-3.5 px-3 font-mono font-extrabold text-slate-800">{{ s.code || s.id }}</td>
+
+                <!-- TARGET BATCH / BAHAN -->
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="font-extrabold text-teal-800">{{ s.noBatch || s.targetBatch || s.forward?.namaBahan || '-' }}</span>
+                  <span class="text-slate-400 ml-1">(Tower {{ s.tower || 1 }} &bull; {{ s.tahun || '2026' }})</span>
+                </td>
+
+                <!-- SCENARIO CASE (Dari DB MySQL work_orders.scenario) -->
+                <td class="py-3.5 px-3 min-w-[200px] max-w-[280px]">
+                  <p
+                    v-if="s.scenario && String(s.scenario).trim()"
+                    class="text-xs font-medium text-slate-700 leading-snug line-clamp-2"
+                    :title="s.scenario"
+                  >
+                    {{ s.scenario }}
+                  </p>
+                  <span v-else class="text-[11px] italic text-slate-400">Data tidak ditemukan</span>
+                </td>
+
+                <!-- ARAH & AREA -->
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="px-2.5 py-0.5 rounded-md bg-teal-50 text-teal-800 font-bold text-[11px] border border-teal-200/60">{{ s.jenis || 'Backward' }}</span>
+                  <span class="text-slate-500 ml-1.5 font-medium">{{ s.area || 'SJA Sukodono' }}</span>
+                </td>
+
+                <!-- PIC & FSTL -->
+                <td class="py-3.5 px-3">
+                  <p class="font-bold text-slate-800">{{ s.picPelaksana || '-' }}</p>
+                  <p class="text-[11px] text-slate-400">FSTL: {{ s.fstl || '-' }}</p>
+                </td>
+
+                <!-- DURASI AUDIT -->
+                <td class="py-3.5 px-3">
+                  <!-- State 1: Running (Amber In-Progress Indicator) -->
+                  <div v-if="isSessionRunning(s)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/90 text-xs font-semibold shadow-2xs">
+                    <span class="relative flex h-2 w-2">
+                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                      <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                    </span>
+                    <span>Sedang Berjalan</span>
+                    <span class="font-mono font-bold text-amber-900 ml-0.5">({{ getSessionRunningTimer(s) }})</span>
+                  </div>
+
+                  <!-- State 2: Completed (Real Elapsed Stopwatch Duration) -->
+                  <div v-else-if="isSessionCompleted(s)" class="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-slate-700">
+                    <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                    </svg>
+                    <span>{{ getSessionDurationText(s) }}</span>
+                  </div>
+
+                  <!-- State 3: Draft / Not Started -->
+                  <div v-else class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-xs font-medium border border-slate-200/80">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                    <span>Belum Dimulai</span>
+                  </div>
+                </td>
+
+                <!-- AKSI -->
+                <td class="py-3.5 px-3 text-right space-x-1.5 whitespace-nowrap">
+                  <button
+                    type="button"
+                    @click="openSession(s.id)"
+                    class="px-3.5 py-1.5 rounded-xl bg-[#13201e] hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer shadow-2xs active:scale-98"
+                  >
+                    Buka Penelusuran
+                  </button>
+                  <button
+                    v-if="isAdmin"
+                    type="button"
+                    @click.stop="openEditSessionModal(s)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-teal-700 hover:bg-teal-50 transition cursor-pointer"
+                    title="Edit data Work Order (Khusus Super Admin)"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </button>
+                  <button
+                    v-if="isAdmin"
+                    type="button"
+                    @click.stop="resetSessionWorkOrder(s.id)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition cursor-pointer"
+                    title="Reset sesi & timer penelusuran (Khusus Super Admin)"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                  </button>
+                  <button
+                    v-if="authRole === 'admin'"
+                    type="button"
+                    @click.stop="deleteSession(s.id)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                    title="Hapus sesi"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+
+              <!-- Empty State -->
+              <tr v-if="!traceabilitySessions || traceabilitySessions.length === 0">
+                <td colspan="7" class="py-8 text-center text-slate-400 text-xs">
+                  Belum ada sesi Work Order. Silakan klik "Buat Sesi Traceability Baru".
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>

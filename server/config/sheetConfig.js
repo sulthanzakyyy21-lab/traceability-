@@ -1,6 +1,7 @@
 const { QC_TABLE_COLUMNS_MAP_T1 } = require('./qcColumnsT1');
 const { QC_TABLE_COLUMNS_MAP_T2 } = require('./qcColumnsT2');
 const { PA_TABLE_METADATA } = require('./paMetadata');
+const { getTableGid } = require('./sheetGidMap');
 
 const DEFAULT_PA_SHEET_ID = process.env.GOOGLE_SHEET_PA_ID || '1C8dxDDxdR2RxId5FS0y5Fs1h4XxHFqCyF7g1Q_GFJ38';
 
@@ -32,23 +33,37 @@ const PROD_TABLE_MAP = {
   roasting_probat: {
     sheetId: DEFAULT_PROD_SHEETS.roasting,
     title: 'Roasting Probat',
-    sheetName: 'Checklist Hasil Produksi Roasti',
+    sheetName: 'Checklist Hasil Produksi Roasting Probat',
     tower: 'Non-Tower',
     flow: 'ROASTING',
   },
   roasting_scolari_1: {
     sheetId: DEFAULT_PROD_SHEETS.roasting,
     title: 'Roasting Scolari 1',
-    sheetName: 'Sheet58',
+    sheetName: 'Checklist Hasil Produksi Roasting Scolari 1',
     tower: 'Non-Tower',
     flow: 'ROASTING',
   },
   roasting_scolari_2: {
     sheetId: DEFAULT_PROD_SHEETS.roasting,
     title: 'Roasting Scolari 2',
-    sheetName: 'Sheet59',
+    sheetName: 'Checklist Hasil Produksi Roasting Scolari 2',
     tower: 'Non-Tower',
     flow: 'ROASTING',
+  },
+  upbm_data_kopi_mentah: {
+    sheetId: DEFAULT_PROD_SHEETS.roasting,
+    title: 'Data Kopi Mentah UPBM',
+    sheetName: 'Cheklist Data Kopi Mentah',
+    tower: 'Non-Tower',
+    flow: 'UPBM',
+  },
+  upbm_pengisian_silo: {
+    sheetId: DEFAULT_PROD_SHEETS.roasting,
+    title: 'Laporan Pengisian Silo UPBM',
+    sheetName: 'Checklist Laporan Pengisian Silo',
+    tower: 'Non-Tower',
+    flow: 'UPBM',
   },
   extraction_tower_1: {
     sheetId: DEFAULT_PROD_SHEETS.extraction_t1,
@@ -116,14 +131,22 @@ function getTableSheetUrl(tableName) {
   if (PA_TABLE_METADATA[tableName]) {
     return `https://docs.google.com/spreadsheets/d/${DEFAULT_PA_SHEET_ID}/edit#gid=${PA_TABLE_METADATA[tableName].gid}`;
   }
+  const gid = getTableGid(tableName);
+  const gidPart = gid ? `#gid=${gid}` : '';
+  if (tableName.startsWith('gbb_')) {
+    const gbbSheetId = process.env.GOOGLE_SHEET_GBB_ID || '12-KuVWk_kfvv9aM10y8BXrMuPJPiEcEAl8BSaKmHPxk';
+    return `https://docs.google.com/spreadsheets/d/${gbbSheetId}/edit${gidPart}`;
+  }
   if (PROD_TABLE_MAP[tableName]) {
-    return `https://docs.google.com/spreadsheets/d/${PROD_TABLE_MAP[tableName].sheetId}/edit`;
+    return `https://docs.google.com/spreadsheets/d/${PROD_TABLE_MAP[tableName].sheetId}/edit${gidPart}`;
   }
   if (QC_TABLE_COLUMNS_MAP_T2[tableName]) {
-    return `https://docs.google.com/spreadsheets/d/${DEFAULT_QC_SHEETS['2']}/edit`;
+    const qcGid = getTableGid(tableName, '2');
+    return `https://docs.google.com/spreadsheets/d/${DEFAULT_QC_SHEETS['2']}/edit${qcGid ? `#gid=${qcGid}` : ''}`;
   }
   if (QC_TABLE_COLUMNS_MAP_T1[tableName]) {
-    return `https://docs.google.com/spreadsheets/d/${DEFAULT_QC_SHEETS['1']}/edit`;
+    const qcGid = getTableGid(tableName, '1');
+    return `https://docs.google.com/spreadsheets/d/${DEFAULT_QC_SHEETS['1']}/edit${qcGid ? `#gid=${qcGid}` : ''}`;
   }
   return null;
 }
@@ -141,7 +164,7 @@ function isQcSheet(sheetId) {
 
 async function fetchGoogleSheetBuffer(sheetId, options = {}) {
   const isQc = Boolean(options.isQc || isQcSheet(sheetId));
-  return isQc ? await fetchQcSheetBuffer(sheetId) : await fetchProdSheetBuffer(sheetId);
+  return isQc ? await fetchQcSheetBuffer(sheetId, options) : await fetchProdSheetBuffer(sheetId, options);
 }
 
 module.exports = {

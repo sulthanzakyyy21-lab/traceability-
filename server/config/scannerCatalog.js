@@ -1,0 +1,178 @@
+const {
+  DEFAULT_PA_SHEET_ID,
+  DEFAULT_QC_SHEETS,
+  DEFAULT_PROD_SHEETS,
+  PROD_TABLE_MAP,
+  QC_TABLES_BY_TOWER,
+  PA_TABLE_METADATA,
+} = require('./sheetConfig');
+const { TABLE_METADATA } = require('../tableConfig');
+const { DEFAULT_GBB_SHEET_ID } = require('../services/gbbSyncService');
+const { getTableGid } = require('./sheetGidMap');
+
+const DIVISIONS = ['Produksi', 'QC', 'PA', 'RMW'];
+
+const PROD_NON_ROAST_KEYS = [
+  'dryer_tower_1', 'dryer_tower_2',
+  'extraction_tower_1', 'extraction_tower_2',
+  'evaporation_tower_1', 'evaporation_tower_2',
+  'packing_tower_1', 'packing_tower_2',
+];
+
+const ROASTING_KEYS = [
+  'roasting_probat', 'roasting_scolari_1', 'roasting_scolari_2',
+];
+
+const UPBM_META = {
+  upbm_data_kopi_mentah: {
+    label: 'Data Inload Kopi Mentah UPBM',
+    sheetName: 'Cheklist Data Kopi Mentah',
+    sheetId: DEFAULT_PROD_SHEETS.roasting,
+  },
+  upbm_pengisian_silo: {
+    label: 'Laporan Pengisian Silo UPBM',
+    sheetName: 'Checklist Laporan Pengisian Silo',
+    sheetId: DEFAULT_PROD_SHEETS.roasting,
+  },
+};
+
+const GBB_META = {
+  gbb_penerimaan: {
+    label: 'Penerimaan Kopi Mentah',
+    sheetName: 'INPUT_PENERIMAAN_KOPI',
+    sheetId: DEFAULT_GBB_SHEET_ID,
+  },
+  gbb_transaksi_keluar: {
+    label: 'Pengeluaran ke UPBM',
+    sheetName: 'INPUT_TRANSAKSI_KELUAR',
+    sheetId: DEFAULT_GBB_SHEET_ID,
+  },
+};
+
+function buildSheetUrl(sheetId, gid) {
+  const base = `https://docs.google.com/spreadsheets/d/${sheetId}/edit`;
+  return gid !== undefined && gid !== null ? `${base}#gid=${gid}` : base;
+}
+
+function buildCatalog() {
+  const items = [];
+
+  for (const key of PROD_NON_ROAST_KEYS) {
+    const cfg = PROD_TABLE_MAP[key];
+    const meta = TABLE_METADATA[key] || {};
+    const gid = getTableGid(key);
+    items.push({
+      key,
+      label: meta.label || cfg.title,
+      division: 'Produksi',
+      pic: 'Produksi',
+      tower: cfg.tower,
+      pipeline: 'excel',
+      sheetId: cfg.sheetId,
+      sheetName: cfg.sheetName,
+      gid,
+      sheetUrl: buildSheetUrl(cfg.sheetId, gid),
+      isQc: false,
+    });
+  }
+
+  for (const key of ROASTING_KEYS) {
+    const cfg = PROD_TABLE_MAP[key];
+    const gid = getTableGid(key);
+    items.push({
+      key,
+      label: cfg.title,
+      division: 'Produksi',
+      pic: 'Produksi',
+      tower: 'Non-Tower',
+      pipeline: 'roasting',
+      sheetId: cfg.sheetId,
+      sheetName: cfg.sheetName,
+      gid,
+      sheetUrl: buildSheetUrl(cfg.sheetId, gid),
+      isQc: false,
+    });
+  }
+
+  for (const tw of ['1', '2']) {
+    const sheetId = DEFAULT_QC_SHEETS[tw];
+    for (const key of (QC_TABLES_BY_TOWER[tw] || [])) {
+      const meta = TABLE_METADATA[key] || {};
+      const gid = getTableGid(key, tw);
+      items.push({
+        key,
+        label: meta.label || key,
+        division: 'QC',
+        pic: 'QC',
+        tower: `Tower ${tw}`,
+        pipeline: 'excel',
+        sheetId,
+        sheetName: null,
+        gid,
+        sheetUrl: buildSheetUrl(sheetId, gid),
+        isQc: true,
+      });
+    }
+  }
+
+  for (const [key, meta] of Object.entries(PA_TABLE_METADATA)) {
+    items.push({
+      key,
+      label: meta.label,
+      division: 'PA',
+      pic: 'PA',
+      tower: meta.tower,
+      pipeline: 'excel',
+      sheetId: DEFAULT_PA_SHEET_ID,
+      sheetName: meta.sheetName,
+      gid: meta.gid,
+      sheetUrl: buildSheetUrl(DEFAULT_PA_SHEET_ID, meta.gid),
+      isQc: true,
+    });
+  }
+
+  for (const [key, info] of Object.entries(GBB_META)) {
+    const gid = getTableGid(key);
+    items.push({
+      key,
+      label: info.label,
+      division: 'RMW',
+      pic: 'RMW',
+      tower: 'Non-Tower',
+      pipeline: 'gbb',
+      sheetId: info.sheetId,
+      sheetName: info.sheetName,
+      gid,
+      sheetUrl: buildSheetUrl(info.sheetId, gid),
+      isQc: false,
+    });
+  }
+
+  for (const [key, info] of Object.entries(UPBM_META)) {
+    const gid = getTableGid(key);
+    items.push({
+      key,
+      label: info.label,
+      division: 'RMW',
+      pic: 'RMW',
+      tower: 'Non-Tower',
+      pipeline: 'upbm',
+      sheetId: info.sheetId,
+      sheetName: info.sheetName,
+      gid,
+      sheetUrl: buildSheetUrl(info.sheetId, gid),
+      isQc: false,
+    });
+  }
+
+  return items;
+}
+
+const SCANNER_CATALOG = buildCatalog();
+const SCANNER_CATALOG_MAP = Object.fromEntries(SCANNER_CATALOG.map((item) => [item.key, item]));
+
+module.exports = {
+  DIVISIONS,
+  SCANNER_CATALOG,
+  SCANNER_CATALOG_MAP,
+};

@@ -1,0 +1,325 @@
+    <!-- ── MODAL: VERIFIKASI PARAMETER LAPANGAN (HUMAN-IN-THE-LOOP & DUAL SIGN-OFF) ── -->
+    <div
+      v-if="isVerificationModalOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-xs no-print transition-all overflow-y-auto"
+      @click.self="closeVerificationModal"
+    >
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-xl w-full flex flex-col overflow-hidden text-slate-800 my-auto animate-scale-in">
+        <!-- Modal Header -->
+        <div class="bg-teal-800 text-white px-6 py-4 flex items-center justify-between shrink-0 border-b border-teal-900/30">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-sm sm:text-base font-black text-white tracking-tight">Verifikasi Parameter Lapangan</h3>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/20 text-white font-bold border border-white/30">
+                Dual Sign-Off (PA &amp; Produksi)
+              </span>
+              <span v-if="isPa" class="px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/30 text-blue-200 border border-blue-400/40 font-bold">
+                Wewenang: Analis PA
+              </span>
+              <span v-else-if="isProduksi" class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 font-bold">
+                Wewenang: Operator Produksi
+              </span>
+              <span v-else-if="isAdmin" class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/30 text-white border border-white/30 font-bold">
+                Super Admin (Akses Penuh)
+              </span>
+            </div>
+            <p class="text-[11px] text-teal-100 mt-0.5">Sistem 2 Tahap: Simpan draft bebas edit ➜ Konfirmasi final kedua PIC untuk menyelesaikan audit.</p>
+          </div>
+          <button
+            type="button"
+            @click="closeVerificationModal"
+            class="p-1.5 rounded-lg text-teal-100 hover:text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+            title="Tutup (Esc)"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Modal Body Form -->
+        <div class="p-5 sm:p-6 space-y-4 text-xs overflow-y-auto max-h-[75vh]">
+          <!-- Live Stopwatch Bar & Dual PIC Status -->
+          <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2 text-slate-800 font-semibold">
+              <span class="relative flex h-2.5 w-2.5">
+                <span v-if="auditTimer.status === 'running'" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2.5 w-2.5" :class="auditTimer.status === 'running' ? 'bg-emerald-600' : 'bg-slate-400'"></span>
+              </span>
+              <span>Stopwatch:</span>
+              <span class="font-mono text-sm font-black text-slate-900 bg-white px-2.5 py-0.5 rounded-lg border border-slate-300 shadow-2xs">
+                {{ formatStopwatch(auditTimer.elapsedSeconds) }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2 text-[10.5px] font-mono">
+              <!-- PA Status Pill -->
+              <span class="px-2 py-0.5 rounded border font-bold"
+                :class="auditVerification?.status_pa === 'verified'
+                  ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                  : (auditVerification?.konsentrasi_lye ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-slate-100 border-slate-300 text-slate-600')">
+                PA: {{ auditVerification?.status_pa === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.konsentrasi_lye ? 'Draft Tersimpan' : 'Belum Terisi') }}
+              </span>
+              <!-- Produksi Status Pill -->
+              <span class="px-2 py-0.5 rounded border font-bold"
+                :class="auditVerification?.status_produksi === 'verified'
+                  ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                  : (auditVerification?.helper_packing ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-slate-100 border-slate-300 text-slate-600')">
+                Produksi: {{ auditVerification?.status_produksi === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.helper_packing ? 'Draft Tersimpan' : 'Belum Terisi') }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Banner Kunci Otomatis (Saat kedua PIC sudah konfirmasi) -->
+          <div
+            v-if="isVerificationConsensusComplete(auditVerification)"
+            class="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center gap-2.5 text-emerald-900 font-bold"
+          >
+            <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            <div>
+              <p class="text-xs">Audit Resmi Selesai &amp; Terkunci Otomatis</p>
+              <p class="text-[11px] font-normal text-emerald-700">Kedua PIC ({{ auditVerification.verified_by_pa_username }} &amp; {{ auditVerification.verified_by_produksi_username }}) telah menyepakati dan mengonfirmasi seluruh parameter lapangan.</p>
+            </div>
+          </div>
+
+          <div
+            v-if="auditVerification?.admin_corrected_by"
+            class="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-[11px] text-amber-950"
+          >
+            <strong>Catatan Koreksi Admin:</strong> oleh <span class="font-mono">{{ auditVerification.admin_corrected_by }}</span> ({{ auditVerification.admin_corrected_at || '-' }}) — {{ auditVerification.admin_correction_note || 'Koreksi data' }}
+          </div>
+
+          <!-- ══════════════════════════════════════════════════════════════ -->
+          <!-- SECTION 1: Konsentrasi Lye (Domain Process Assurance - PA)    -->
+          <!-- ══════════════════════════════════════════════════════════════ -->
+          <div class="p-4 rounded-xl border transition-all" :class="(isPa || isAdmin) ? 'bg-slate-50/80 border-slate-300' : 'bg-slate-100/60 border-slate-200'">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900 text-xs">1. Konsentrasi Lye (Sanitasi CIP)</span>
+                <span class="px-2 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider" :class="(isPa || isAdmin) ? 'bg-blue-50 text-blue-800 border border-blue-200' : 'bg-slate-200 text-slate-700'">
+                  Wewenang PA
+                </span>
+              </div>
+              <span class="text-[10.5px] font-medium text-slate-500">Standar: 3%</span>
+            </div>
+
+            <!-- Titik Sanitasi -->
+            <div class="text-[10.5px] text-slate-500 mb-2.5 flex items-center gap-1.5 flex-wrap">
+              <span>Diterapkan ke 5 Titik CIP:</span>
+              <span class="px-1.5 py-0.5 bg-white rounded border border-slate-200 text-slate-700 font-mono text-[10px]">Evaporator</span>
+              <span class="px-1.5 py-0.5 bg-white rounded border border-slate-200 text-slate-700 font-mono text-[10px]">Final Tank</span>
+              <span class="px-1.5 py-0.5 bg-white rounded border border-slate-200 text-slate-700 font-mono text-[10px]">Ekstraksi</span>
+              <span class="px-1.5 py-0.5 bg-white rounded border border-slate-200 text-slate-700 font-mono text-[10px]">Spray Dryer</span>
+              <span class="px-1.5 py-0.5 bg-white rounded border border-slate-200 text-slate-700 font-mono text-[10px]">Rework</span>
+            </div>
+
+            <!-- KONDISI A: SUDAH DIKONFIRMASI OLEH PA -->
+            <div v-if="auditVerification?.status_pa === 'verified'" class="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between gap-3 text-emerald-950">
+              <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <div>
+                  <span class="font-bold">Telah Dikonfirmasi oleh {{ auditVerification.pic_pa || 'PIC PA' }}</span>
+                  <span class="font-mono font-black text-xs text-emerald-900 bg-white px-2 py-0.5 rounded border border-emerald-200 ml-2">{{ auditVerification.konsentrasi_lye }}</span>
+                </div>
+              </div>
+              <!-- Tombol Batal Konfirmasi PA: HANYA jika Produksi BELUM konfirmasi -->
+              <button
+                v-if="(isPa || isAdmin) && auditVerification?.status_produksi !== 'verified'"
+                type="button"
+                @click="unverifyPa"
+                class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 hover:border-amber-400 rounded-lg text-[10.5px] font-bold transition cursor-pointer shadow-2xs shrink-0"
+                title="Batalkan konfirmasi untuk mengubah kembali data Lye"
+              >
+                Batal Konfirmasi / Ubah
+              </button>
+            </div>
+
+            <!-- KONDISI B: BELUM DIKONFIRMASI (BISA DIEDIT OLEH PA / ADMIN) -->
+            <div v-else-if="isPa || isAdmin" class="space-y-3">
+              <div class="space-y-2">
+                <div class="relative">
+                  <input
+                    v-model="verifForm.konsentrasi_lye"
+                    type="text"
+                    required
+                    placeholder="Contoh: 3%"
+                    class="w-full px-3.5 py-2 border border-slate-300 rounded-xl font-mono font-bold text-slate-900 text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-white"
+                  />
+                  <button
+                    type="button"
+                    @click="verifForm.konsentrasi_lye = '3%'"
+                    class="absolute right-2 top-1.5 px-2 py-0.5 bg-teal-50 hover:bg-teal-100 rounded text-[10px] font-bold text-teal-900 border border-teal-300 cursor-pointer transition-colors"
+                  >Set 3%</button>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 text-[10.5px] mb-0.5">Identitas Penandatangan PA (Dari Sesi Aktif)</label>
+                  <div class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-100 text-slate-700 font-mono">
+                    {{ isPa ? (authUser?.full_name || authUser?.username) : (auditVerification?.pic_pa || 'Ditentukan dari akun PA saat konfirmasi') }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tombol Aksi 2-Tahap Khusus PA / Koreksi Admin -->
+              <div v-if="isPa" class="flex items-center justify-end gap-2 pt-1 border-t border-slate-200">
+                <button
+                  type="button"
+                  @click="submitVerificationDraft('pa')"
+                  :disabled="verifSubmitting || !verifForm.konsentrasi_lye"
+                  class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px] border border-slate-300 transition cursor-pointer disabled:opacity-50"
+                  title="Simpan sementara sebagai draft. Masih bisa diedit dan timer tetap jalan."
+                >
+                  Simpan Draft PA
+                </button>
+                <button
+                  type="button"
+                  @click="submitVerificationFinal('pa')"
+                  :disabled="verifSubmitting || !verifForm.konsentrasi_lye"
+                  class="px-3.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white font-extrabold rounded-lg text-[11px] shadow-2xs transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="Konfirmasi bahwa data Lye sudah 100% valid dan siap dikunci."
+                >
+                  <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Konfirmasi &amp; Kunci PA</span>
+                </button>
+              </div>
+              <div v-else-if="isAdmin" class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                <span class="text-[10px] text-amber-800">Admin hanya mencatat koreksi; persetujuan akhir wajib oleh Analis PA.</span>
+                <button
+                  type="button"
+                  @click="submitAdminCorrection('pa')"
+                  :disabled="verifSubmitting || !verifForm.konsentrasi_lye"
+                  class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-[11px] transition cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  Simpan Koreksi Admin
+                </button>
+              </div>
+            </div>
+
+            <!-- KONDISI C: READ-ONLY UNTUK USER NON-PA -->
+            <div v-else>
+              <div v-if="auditVerification?.konsentrasi_lye" class="p-2.5 bg-amber-50 border border-amber-300 rounded-lg flex items-center justify-between text-amber-950">
+                <span>Draft Tersimpan oleh {{ auditVerification.pic_pa || 'PIC PA' }}: <strong>{{ auditVerification.konsentrasi_lye }}</strong> (Menunggu Konfirmasi PA)</span>
+              </div>
+              <div v-else class="p-2.5 bg-slate-100 border border-slate-200 rounded-lg flex items-center gap-2 text-slate-600 text-[11px]">
+                <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                <span>Wewenang khusus Analis PA. Menunggu verifikasi konsentrasi lye oleh tim PA.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ══════════════════════════════════════════════════════════════ -->
+          <!-- SECTION 2: Helper Packing (Domain Produksi)                   -->
+          <!-- ══════════════════════════════════════════════════════════════ -->
+          <div class="p-4 rounded-xl border transition-all" :class="(isProduksi || isAdmin) ? 'bg-slate-50/80 border-slate-300' : 'bg-slate-100/60 border-slate-200'">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900 text-xs">2. Nama Helper Packing (Flow Packing)</span>
+                <span class="px-2 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider" :class="(isProduksi || isAdmin) ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-700'">
+                  Wewenang Produksi
+                </span>
+              </div>
+              <span class="text-[10.5px] font-medium text-slate-500">Tim Lapangan</span>
+            </div>
+
+            <p class="text-[10.5px] text-slate-500 mb-2">
+              Mendampingi Operator Packing: <strong>{{ traceResult?.packing?.operator_packing || 'Budi H &amp; Supandi &amp; Dafiq' }}</strong>
+            </p>
+
+            <!-- KONDISI A: SUDAH DIKONFIRMASI OLEH PRODUKSI -->
+            <div v-if="auditVerification?.status_produksi === 'verified'" class="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between gap-3 text-emerald-950">
+              <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <div>
+                  <p class="font-bold">Telah Dikonfirmasi oleh {{ auditVerification.pic_produksi || 'PIC Produksi' }}</p>
+                  <p class="font-medium text-xs text-emerald-900 mt-0.5">{{ auditVerification.helper_packing }}</p>
+                </div>
+              </div>
+              <!-- Tombol Batal Konfirmasi Produksi: HANYA jika PA BELUM konfirmasi -->
+              <button
+                v-if="(isProduksi || isAdmin) && auditVerification?.status_pa !== 'verified'"
+                type="button"
+                @click="unverifyProduksi"
+                class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 hover:border-amber-400 rounded-lg text-[10.5px] font-bold transition cursor-pointer shadow-2xs shrink-0"
+                title="Batalkan konfirmasi untuk mengubah kembali daftar helper"
+              >
+                Batal Konfirmasi / Ubah
+              </button>
+            </div>
+
+            <!-- KONDISI B: BELUM DIKONFIRMASI (BISA DIEDIT OLEH PRODUKSI / ADMIN) -->
+            <div v-else-if="isProduksi || isAdmin" class="space-y-3">
+              <div class="space-y-2">
+                <textarea
+                  v-model="verifForm.helper_packing"
+                  required
+                  rows="2"
+                  placeholder="Contoh: Samsul, Andik, Dhani, Edi, Dayat &amp; M. Thoriq"
+                  class="w-full px-3.5 py-2 border border-slate-300 rounded-xl font-sans font-medium text-slate-900 text-xs focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none resize-none bg-white"
+                ></textarea>
+                <div>
+                  <label class="block font-semibold text-slate-600 text-[10.5px] mb-0.5">Identitas Penandatangan Produksi (Dari Sesi Aktif)</label>
+                  <div class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-100 text-slate-700 font-mono">
+                    {{ isProduksi ? (authUser?.full_name || authUser?.username) : (auditVerification?.pic_produksi || 'Ditentukan dari akun Produksi saat konfirmasi') }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tombol Aksi 2-Tahap Khusus Produksi / Koreksi Admin -->
+              <div v-if="isProduksi" class="flex items-center justify-end gap-2 pt-1 border-t border-slate-200">
+                <button
+                  type="button"
+                  @click="submitVerificationDraft('produksi')"
+                  :disabled="verifSubmitting || !verifForm.helper_packing"
+                  class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px] border border-slate-300 transition cursor-pointer disabled:opacity-50"
+                  title="Simpan sementara sebagai draft. Masih bisa diedit dan timer tetap jalan."
+                >
+                  Simpan Draft Produksi
+                </button>
+                <button
+                  type="button"
+                  @click="submitVerificationFinal('produksi')"
+                  :disabled="verifSubmitting || !verifForm.helper_packing"
+                  class="px-3.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white font-extrabold rounded-lg text-[11px] shadow-2xs transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="Konfirmasi bahwa daftar helper sudah 100% valid dan siap dikunci."
+                >
+                  <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Konfirmasi &amp; Kunci Produksi</span>
+                </button>
+              </div>
+              <div v-else-if="isAdmin" class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                <span class="text-[10px] text-amber-800">Admin hanya mencatat koreksi; persetujuan akhir wajib oleh Operator Produksi.</span>
+                <button
+                  type="button"
+                  @click="submitAdminCorrection('produksi')"
+                  :disabled="verifSubmitting || !verifForm.helper_packing"
+                  class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-[11px] transition cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  Simpan Koreksi Admin
+                </button>
+              </div>
+            </div>
+
+            <!-- KONDISI C: READ-ONLY UNTUK USER NON-PRODUKSI -->
+            <div v-else>
+              <div v-if="auditVerification?.helper_packing" class="p-2.5 bg-amber-50 border border-amber-300 rounded-lg flex items-center justify-between text-amber-950">
+                <span>Draft Tersimpan oleh {{ auditVerification.pic_produksi || 'PIC Produksi' }}: <strong>{{ auditVerification.helper_packing }}</strong> (Menunggu Konfirmasi Produksi)</span>
+              </div>
+              <div v-else class="p-2.5 bg-slate-100 border border-slate-200 rounded-lg flex items-center gap-2 text-slate-600 text-[11px]">
+                <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                <span>Wewenang khusus Operator Produksi. Menunggu verifikasi daftar helper oleh tim Produksi.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modal Footer Close Button -->
+          <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400">
+              {{ isVerificationConsensusComplete(auditVerification) ? 'Status: 100% Terverifikasi (2 Divisi)' : 'Status: Menunggu Konfirmasi Kedua PIC' }}
+            </span>
+            <button
+              type="button"
+              @click="closeVerificationModal"
+              class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer"
+            >
+              Tutup Form
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>

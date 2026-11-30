@@ -7,7 +7,7 @@ async function migrateAuditLogsTable() {
       \`user_id\` INT NULL,
       \`username\` VARCHAR(50) NOT NULL DEFAULT 'system',
       \`role\` VARCHAR(30) NOT NULL DEFAULT 'system',
-      \`action\` ENUM('INSERT', 'UPDATE', 'DELETE', 'BULK_IMPORT', 'SYNC_GSHEET', 'CLEAR_DATA') NOT NULL,
+      \`action\` VARCHAR(50) NOT NULL,
       \`table_name\` VARCHAR(64) NOT NULL,
       \`record_id\` VARCHAR(64) NULL,
       \`before_data\` LONGTEXT NULL,

@@ -10,11 +10,12 @@ const {
   getSyncStatus,
 } = require('../services/googleSheetService');
 const { verifyToken, requireRole } = require('../middleware/auth');
+const { recordAuditLog } = require('../services/auditLogService');
 
 const SyncBodySchema = z.object({
   sheetId: z.string().optional().nullable(),
-  tower: z.enum(['1', '2', 'all', 'both']).optional().default('all'),
-  division: z.enum(['qc', 'produksi', 'pa', 'all']).optional().default('all'),
+  tower: z.enum(['1', '2', 'all', 'both', 'non-tower', 'nontower']).optional().default('all'),
+  division: z.enum(['qc', 'produksi', 'pa', 'rmw', 'all']).optional().default('all'),
   force: z.boolean().optional().default(false),
 });
 
@@ -22,27 +23,12 @@ router.get('/status', (req, res) => {
   res.json(getSyncStatus());
 });
 
-// POST /api/gsheet/sync-all — Sync tables (Khusus Super Admin)
-router.post('/sync-all', verifyToken, requireRole('admin'), async (req, res) => {
-  try {
-    const bodyResult = SyncBodySchema.safeParse(req.body);
-    const tower = bodyResult.success && bodyResult.data.tower ? bodyResult.data.tower : 'all';
-    const division = bodyResult.success && bodyResult.data.division ? bodyResult.data.division : 'all';
-    const sheetId = bodyResult.success ? bodyResult.data.sheetId : null;
-    const force = bodyResult.success && req.body && req.body.force !== undefined ? Boolean(bodyResult.data.force) : true;
-    const summary = await syncUnifiedTables({ division, tower, customSheetId: sheetId, force });
-    if (!summary.success) {
-      return res.status(500).json({ error: summary.error || 'Gagal sinkronisasi Google Sheets', ...summary });
-    }
-    res.json(summary);
-  } catch (err) {
-    console.error('Google Sheet Unified Sync Error:', err);
-    res.status(500).json({ error: err.message });
-  }
+router.get('/progress', (req, res) => {
+  const { getLiveSyncProgress } = require('../services/googleSheetStatusService');
+  res.json({ success: true, progress: getLiveSyncProgress() });
 });
 
-// POST /api/gsheet/sync-unified — Dedicated unified endpoint (Khusus Super Admin)
-router.post('/sync-unified', verifyToken, requireRole('admin'), async (req, res) => {
+async function handleUnifiedSync(req, res) {
   try {
     const bodyResult = SyncBodySchema.safeParse(req.body);
     const tower = bodyResult.success && bodyResult.data.tower ? bodyResult.data.tower : 'all';
@@ -56,7 +42,32 @@ router.post('/sync-unified', verifyToken, requireRole('admin'), async (req, res)
     res.json(summary);
   } catch (err) {
     console.error('Google Sheet Unified Sync Error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Terjadi kesalahan internal saat sinkronisasi Google Sheets.' });
+  }
+}
+
+// POST /api/gsheet/sync-all & /api/gsheet/sync-unified (Khusus Super Admin)
+router.post('/sync-all', verifyToken, requireRole('admin'), handleUnifiedSync);
+router.post('/sync-unified', verifyToken, requireRole('admin'), handleUnifiedSync);
+
+// POST /api/gsheet/cancel — Batalkan proses tarik data Google Sheets yang sedang berjalan (Khusus Super Admin)
+router.post('/cancel', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { requestCancelSync } = require('../services/googleSheetStatusService');
+    const result = requestCancelSync();
+    await recordAuditLog({
+      userId: req.user?.id,
+      username: req.user?.username,
+      role: req.user?.role,
+      action: 'CANCEL_GSHEET_SYNC',
+      tableName: 'ALL',
+      reason: `Pembatalan tarik data Google Sheets (${result.completedCount ?? 0}/${result.totalCount ?? 0} selesai)`,
+      ipAddress: req.ip,
+    }).catch((e) => console.warn('[AuditLog] GSheet cancel log error:', e.message));
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Google Sheet Cancel Error:', err);
+    res.status(500).json({ error: err.message || 'Gagal membatalkan penarikan data.' });
   }
 });
 
@@ -79,6 +90,30 @@ router.post('/sync-pa', verifyToken, requireRole('admin'), async (req, res) => {
     res.json(summary);
   } catch (err) {
     console.error('Google Sheet PA Sync Error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/gsheet/sync-gbb — Sync GBB tables (Khusus Super Admin)
+router.post('/sync-gbb', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { syncGbbData } = require('../services/gbbSyncService');
+    const summary = await syncGbbData(req.body?.sheetId);
+    res.json(summary);
+  } catch (err) {
+    console.error('Google Sheet GBB Sync Error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/gsheet/sync-upbm — Sync UPBM tables (Khusus Super Admin)
+router.post('/sync-upbm', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { syncAllUpbm } = require('../services/upbmSyncService');
+    const summary = await syncAllUpbm(req.body?.sheetId);
+    res.json(summary);
+  } catch (err) {
+    console.error('Google Sheet UPBM Sync Error:', err);
     res.status(500).json({ error: err.message });
   }
 });

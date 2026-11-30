@@ -89,25 +89,41 @@ export const SidebarNav: React.FC<Props> = ({
                 <div className="text-[10px] text-coffee-700 font-semibold">Traceability Platform</div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              className="text-stone-400 hover:text-stone-800 p-1.5 rounded-lg hover:bg-stone-100 transition-all cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
+            <div className="relative group">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                aria-label="Tutup navigasi"
+                aria-expanded={true}
+                aria-controls="sidebar-nav-menu"
+                title="Tutup navigasi"
+                className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border border-slate-300 bg-white text-slate-800 shadow-2xs transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-slate-400 active:scale-95 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+              </button>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30"
+              >
+                Tutup navigasi
+              </span>
+            </div>
           </>
         ) : (
           <div className="relative group">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="w-10 h-10 rounded-xl bg-transparent hover:bg-stone-200/60 text-stone-600 hover:text-stone-950 flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Buka navigasi"
+              aria-expanded={false}
+              aria-controls="sidebar-nav-menu"
+              title="Buka navigasi"
+              className="w-10 h-10 rounded-xl bg-transparent hover:bg-stone-200/60 text-slate-800 hover:text-stone-950 flex items-center justify-center transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" strokeWidth={2.25} aria-hidden="true" />
             </button>
-            <div className="sidebar-gemini-tooltip">
-              <div className="font-bold text-xs text-white">Buka Navigasi</div>
+            <div className="sidebar-gemini-tooltip" aria-hidden="true">
+              <div className="font-bold text-xs text-white">Buka navigasi</div>
               <div className="text-[10px] text-stone-300 font-normal">PT. Santos Jaya Abadi</div>
             </div>
           </div>
@@ -116,6 +132,8 @@ export const SidebarNav: React.FC<Props> = ({
 
       {/* Nav List */}
       <nav
+        id="sidebar-nav-menu"
+        aria-label="Menu navigasi utama"
         className={`flex-1 py-4 px-2 space-y-2 bg-transparent ${
           sidebarOpen ? 'overflow-y-auto overflow-x-hidden' : 'overflow-visible'
         }`}
@@ -133,6 +151,7 @@ export const SidebarNav: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab(item.id)}
+                aria-current={isActive ? 'page' : undefined}
                 className={`sidebar-item ${
                   isActive ? 'active' : ''
                 } ${!sidebarOpen ? 'sidebar-item-collapsed' : ''}`}

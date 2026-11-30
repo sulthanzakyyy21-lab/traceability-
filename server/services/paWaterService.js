@@ -42,8 +42,10 @@ async function getWaterProcessFlow(tower, targetDate) {
     if (dailyRows.length === 0 && weeklyRows.length === 0) return null;
     const weeklyRow = weeklyRows[0] || dailyRows[0] || {};
 
+    const activeDaily = dailyRows;
+
     let phSum = 0, phCount = 0, tdsSum = 0, tdsCount = 0, kekeruhanSum = 0, kekeruhanCount = 0;
-    dailyRows.forEach(r => {
+    activeDaily.forEach(r => {
       const p = parseFloat(String(r.pH || '').replace(',', '.'));
       const t = parseFloat(String(r.TDS || '').replace(',', '.'));
       const k = parseFloat(String(r.Kekeruhan || '').replace(',', '.'));
@@ -52,24 +54,33 @@ async function getWaterProcessFlow(tower, targetDate) {
       if (!isNaN(k)) { kekeruhanSum += k; kekeruhanCount++; }
     });
 
-    const avgPh = phCount > 0 ? (phSum / phCount).toFixed(3) : (weeklyRow.pH || '-');
-    const avgTds = tdsCount > 0 ? Math.round(tdsSum / tdsCount) : (weeklyRow.TDS || '-');
+    const avgPh = phCount > 0 ? (Math.round((phSum / phCount) * 1000) / 1000).toFixed(3) : (weeklyRow.pH || '-');
+    let avgTds = weeklyRow.TDS || '-';
+    if (tdsCount > 0) {
+      const rawTds = Math.round((tdsSum / tdsCount) * 100) / 100;
+      avgTds = rawTds % 1 === 0 ? String(rawTds) : rawTds.toFixed(2);
+    }
     const avgKekeruhan = kekeruhanCount > 0
       ? (kekeruhanSum / kekeruhanCount % 1 === 0 ? String(kekeruhanSum / kekeruhanCount) : (kekeruhanSum / kekeruhanCount).toFixed(2))
       : (weeklyRow.Kekeruhan || '0');
 
     const weeklyDate = formatDmy(weeklyRow['Tanggal & Waktu']);
-    const dailyDate = formatDmy(dailyRows[0]?.['Tanggal & Waktu']);
+    const dailyDate = formatDmy(activeDaily[0]?.['Tanggal & Waktu']);
     const sampleDate = (weeklyDate && dailyDate && weeklyDate !== dailyDate)
       ? `${weeklyDate} dan ${dailyDate}`
       : (dailyDate || weeklyDate || '-');
 
     const parseNum = (val) => (val === null || val === undefined || val === '') ? '0' : String(val);
+    const formatMicrobio = (val) => {
+      if (val === null || val === undefined || val === '' || String(val).trim() === '0') return '0 (Negatif)';
+      const s = String(val).trim();
+      return s.toLowerCase() === 'negatif' ? 'Negatif' : s;
+    };
 
     return {
       waktu_analisa: sampleDate,
       ph: String(avgPh).replace('.', ','),
-      tds: String(avgTds),
+      tds: String(avgTds).replace('.', ','),
       kekeruhan: String(avgKekeruhan),
       kesadahan: parseNum(weeklyRow['Kesadahan*']),
       sisa_khlor: parseNum(weeklyRow['Sisa Khlor']),
@@ -77,9 +88,9 @@ async function getWaterProcessFlow(tower, targetDate) {
       besi: parseNum(weeklyRow.Besi),
       warna: parseNum(weeklyRow.Warna),
       aluminium: parseNum(weeklyRow.Aluminium),
-      e_coli: !weeklyRow['E. Coli'] || weeklyRow['E. Coli'] === '0' ? 'Negatif' : String(weeklyRow['E. Coli']),
-      total_coliform: !weeklyRow['Total Coliform'] || weeklyRow['Total Coliform'] === '0' ? 'Negatif' : String(weeklyRow['Total Coliform']),
-      pic_pa: 'Jefri & Reza',
+      e_coli: formatMicrobio(weeklyRow['E. Coli']),
+      total_coliform: formatMicrobio(weeklyRow['Total Coliform']),
+      pic_pa: 'Data tidak ditemukan',
     };
   } catch (err) {
     console.error('getWaterProcessFlow error:', err.message);

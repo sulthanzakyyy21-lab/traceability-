@@ -1,0 +1,105 @@
+const XLSX = require('xlsx');
+const {
+  MIN_SCAN_YEAR,
+  isSpreadsheetFormulaError,
+  isCorruptedDateString,
+  extractYear,
+  isRealNonEmptyValue,
+  makeIssue,
+  getTodayWibDateString,
+  isRowFromTodayOrFuture,
+  parseNormalizedDate,
+} = require('./scannerHelpers');
+
+function parseGbbDate(val) {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val.trim())) return val.trim().split('T')[0];
+  const num = typeof val === 'number' ? val : parseFloat(String(val));
+  if (!isNaN(num) && num >= 40000 && num <= 55000) {
+    const d = new Date(Math.floor(num - 25569) * 86400 * 1000);
+    return d.toISOString().split('T')[0];
+  }
+  return null;
+}
+
+function scanGbbTable(item, workbook) {
+  const sheet = workbook.Sheets[item.sheetName];
+  if (!sheet) {
+    return {
+      sheetName: item.sheetName,
+      totalRowsScanned: 0,
+      issues: [makeIssue(item, item.sheetName, 1, 'error', null, null, `Sheet "${item.sheetName}" tidak ditemukan di spreadsheet GBB.`)],
+    };
+  }
+
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+  const isPenerimaan = item.key === 'gbb_penerimaan';
+  const keyColLabel = isPenerimaan ? 'ID Lot' : 'ID Keluar';
+  const dateIdx = isPenerimaan ? 1 : 2;
+  const dateColLabel = isPenerimaan ? 'Tanggal Masuk' : 'Tanggal Keluar';
+  const weightIdx = isPenerimaan ? 13 : 10;
+  const weightColLabel = isPenerimaan ? 'Berat Netto' : 'Kg Keluar';
+
+  const issues = [];
+  let totalRowsScanned = 0;
+  let lastSeenYear = null;
+  let lastSeenDate = null;
+  const todayStr = getTodayWibDateString();
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || r.length === 0) continue;
+    const excelRow = i + 1;
+
+    let nonEmpty = 0;
+    const fErrs = [];
+    for (let c = 0; c < r.length; c++) {
+      if (isSpreadsheetFormulaError(r[c])) {
+        fErrs.push({ col: `Kolom ${c + 1}`, raw: r[c], colLetter: XLSX.utils.encode_col(c) });
+      }
+      if (isRealNonEmptyValue(r[c])) nonEmpty++;
+    }
+    if (nonEmpty === 0 && fErrs.length === 0) continue;
+
+    const parsedDate = parseGbbDate(r[dateIdx]);
+    const normDate = parseNormalizedDate(r[dateIdx]) || parseNormalizedDate(parsedDate);
+    if (normDate) lastSeenDate = normDate;
+    const effDate = normDate || lastSeenDate;
+    const rowYear = extractYear(parsedDate) || extractYear(r[dateIdx]);
+    if (rowYear) lastSeenYear = rowYear;
+    const effYear = rowYear || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
+    if (effYear === null || effYear < MIN_SCAN_YEAR) continue;
+    if (effDate && effDate >= todayStr) continue;
+
+    totalRowsScanned++;
+    for (const fe of fErrs) {
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', fe.col, fe.raw, `Kesalahan rumus spreadsheet (${fe.raw}) pada ${fe.col}.`, fe.colLetter));
+    }
+    if (nonEmpty < 2) continue;
+
+    const keyVal = r[0] !== undefined && r[0] !== null ? String(r[0]).trim() : '';
+    if (!keyVal) {
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', keyColLabel, r[0], `Kolom kunci ${keyColLabel} kosong — baris dilewati saat sinkronisasi database.`, 'A'));
+    }
+
+    if (!parsedDate) {
+      const rawD = r[dateIdx];
+      const msg = isCorruptedDateString(rawD)
+        ? `Format ${dateColLabel} rusak ("${rawD}").`
+        : (rawD ? `Format ${dateColLabel} tidak valid ("${rawD}").` : `Kolom ${dateColLabel} kosong.`);
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', dateColLabel, rawD, msg, XLSX.utils.encode_col(dateIdx)));
+    }
+
+    const rawWeight = r[weightIdx];
+    if (rawWeight !== undefined && rawWeight !== null && String(rawWeight).trim() !== '' && String(rawWeight).trim() !== '-' && !isSpreadsheetFormulaError(rawWeight)) {
+      const wNum = parseFloat(String(rawWeight).replace(',', '.'));
+      if (isNaN(wNum)) {
+        issues.push(makeIssue(item, item.sheetName, excelRow, 'warning', weightColLabel, rawWeight, `Nilai ${weightColLabel} bukan angka ("${rawWeight}").`, XLSX.utils.encode_col(weightIdx)));
+      }
+    }
+  }
+
+  return { sheetName: item.sheetName, totalRowsScanned, issues };
+}
+
+module.exports = { scanGbbTable };

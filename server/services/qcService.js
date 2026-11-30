@@ -65,20 +65,22 @@ function averageQcRows(rows) {
   return aggregated;
 }
 
-async function queryQcTable(tableName, batch, noBatchFull, customCol = null) {
+async function queryQcTable(tableName, batch, noBatchFull, customCol = null, tahun = null) {
   try {
     const bStr = String(batch);
     const fullStr = noBatchFull ? String(noBatchFull).trim() : bStr;
     const pad3 = String(batch).padStart(3, '0');
-    const yrSuffix = noBatchFull && noBatchFull.includes('/') ? noBatchFull.split('/')[1] : '26';
-    const aBatch = `A${pad3}/${yrSuffix}`;
+    const yrSuffix = noBatchFull && noBatchFull.includes('/') ? noBatchFull.split('/')[1] : (tahun ? String(tahun).slice(-2) : '26');
+    const fullYear = tahun ? parseInt(tahun, 10) : (2000 + parseInt(yrSuffix, 10));
+    const pfx = tableName.endsWith('_t2') ? 'B' : 'A';
+    const tBatch = `${pfx}${pad3}/${yrSuffix}`;
     const candidates = [...new Set([
       fullStr,
-      aBatch,
-      `A${bStr}/${yrSuffix}`,
-      `A ${pad3}/${yrSuffix}`,
-      `A${bStr}`,
-      `A${pad3}`,
+      tBatch,
+      `${pfx}${bStr}/${yrSuffix}`,
+      `${pfx} ${pad3}/${yrSuffix}`,
+      `${pfx}${bStr}`,
+      `${pfx}${pad3}`,
       bStr,
       pad3,
       `${bStr}/${yrSuffix}`,
@@ -97,10 +99,18 @@ async function queryQcTable(tableName, batch, noBatchFull, customCol = null) {
     let [rows] = await pool.query(sql, params);
 
     if (rows.length === 0) {
-      const likePats = [`%${aBatch}%`, `%${pad3}/${yrSuffix}%`, `%${bStr}/${yrSuffix}%`];
+      const likePats = [`%${tBatch}%`, `%${pad3}/${yrSuffix}%`, `%${bStr}/${yrSuffix}%`];
       const likeClause = likePats.map(() => (customCol ? `\`${customCol}\` LIKE ? OR \`Batch\` LIKE ?` : `\`Batch\` LIKE ?`)).join(' OR ');
       const likeParams = customCol ? likePats.flatMap(p => [p, p]) : likePats;
       [rows] = await pool.query(`SELECT * FROM \`${tableName}\` WHERE ${likeClause} ORDER BY id ASC`, likeParams);
+    }
+
+    if (fullYear && rows.length > 0) {
+      rows = rows.filter(r => {
+        if (!r.Tanggal) return true;
+        const d = String(r.Tanggal);
+        return d.startsWith(String(fullYear)) || d.includes(`/${fullYear}`) || d.includes(`/${yrSuffix}`);
+      });
     }
 
     const averagedData = averageQcRows(rows);
@@ -133,16 +143,16 @@ async function getQcFlow(batch, tahun, tower, noBatchFull) {
     grinding,
     mesh,
   ] = await Promise.all([
-    queryQcTable(`qc_dryer_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_feed_tank_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_final_tank_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_evaporasi_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_tank_system_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_pure_aroma_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_hydro_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_aroma_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_grinding_${twKey}`, batch, noBatchFull),
-    queryQcTable(`qc_mesh_${twKey}`, batch, noBatchFull),
+    queryQcTable(`qc_dryer_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_feed_tank_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_final_tank_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_evaporasi_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_tank_system_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_pure_aroma_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_hydro_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_aroma_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_grinding_${twKey}`, batch, noBatchFull, null, tahun),
+    queryQcTable(`qc_mesh_${twKey}`, batch, noBatchFull, null, tahun),
   ]);
 
   // Separate Finished Goods from VF2 monitoring in qc_dryer_t1
@@ -151,10 +161,10 @@ async function getQcFlow(batch, tahun, tower, noBatchFull) {
   const vf2Rows = allDryerRows.filter((r) => String(r['Nomor Box'] || '').trim().toUpperCase() === 'VF2');
 
   const dryer = {
-    found: fgRows.length > 0 || dryerRaw.found,
-    totalRows: fgRows.length || dryerRaw.totalRows,
+    found: allDryerRows.length > 0 || dryerRaw.found,
+    totalRows: allDryerRows.length || dryerRaw.totalRows,
     data: averageQcRows(fgRows.length > 0 ? fgRows : allDryerRows),
-    raw_rows: fgRows.length > 0 ? fgRows : allDryerRows,
+    raw_rows: allDryerRows,
   };
 
   const dryerVf2 = {

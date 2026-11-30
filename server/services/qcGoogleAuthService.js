@@ -40,7 +40,7 @@ async function getQcAccessToken() {
   return tokenResponse.token;
 }
 
-async function fetchQcSheetBuffer(sheetId) {
+async function fetchQcSheetBuffer(sheetId, options = {}) {
   const token = await getQcAccessToken();
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
   const res = await fetch(url, {
@@ -49,6 +49,7 @@ async function fetchQcSheetBuffer(sheetId) {
       'User-Agent': 'Traceability-SJA-QC/1.0',
     },
     redirect: 'follow',
+    signal: options.signal,
   });
 
   if (!res.ok) {

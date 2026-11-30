@@ -37,7 +37,8 @@ async function loginUser(username, password) {
     department: user.department,
   };
 
-  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '12h' });
+  const expiresIn = process.env.JWT_EXPIRES_IN || '5m';
+  const token = jwt.sign(payload, JWT_SECRET, { expiresIn });
 
   return {
     user: payload,
@@ -66,7 +67,7 @@ async function createNewUser({ username, password, full_name, role = 'viewer', d
     throw new Error('Username, password, dan nama lengkap wajib diisi.');
   }
 
-  const validRoles = ['admin', 'produksi', 'qc', 'viewer'];
+  const validRoles = ['admin', 'produksi', 'qc', 'pa', 'viewer'];
   if (!validRoles.includes(role)) {
     throw new Error(`Role '${role}' tidak valid. Pilihan: ${validRoles.join(', ')}`);
   }
@@ -96,9 +97,52 @@ async function createNewUser({ username, password, full_name, role = 'viewer', d
   };
 }
 
+async function changeUserPassword(userId, currentPassword, newPassword) {
+  if (!userId || !currentPassword || !newPassword) {
+    throw new Error('ID pengguna, kata sandi saat ini, dan kata sandi baru wajib diisi.');
+  }
+
+  const [rows] = await pool.query(
+    'SELECT id, username, password_hash FROM `users` WHERE `id` = ? LIMIT 1',
+    [userId]
+  );
+  if (rows.length === 0) {
+    throw new Error('Pengguna tidak ditemukan.');
+  }
+
+  const user = rows[0];
+  const isMatch = bcrypt.compareSync(currentPassword, user.password_hash);
+  if (!isMatch) {
+    throw new Error('Kata sandi saat ini tidak sesuai.');
+  }
+
+  const policy = validatePasswordPolicy(newPassword, user.username);
+  if (!policy.valid) {
+    throw new Error(policy.error);
+  }
+
+  const newHash = bcrypt.hashSync(newPassword, 10);
+  await pool.query('UPDATE `users` SET password_hash = ? WHERE `id` = ?', [newHash, userId]);
+
+  return { success: true, message: 'Kata sandi berhasil diperbarui.' };
+}
+
+async function toggleUserStatus(targetUserId, actingUserId) {
+  if (Number(targetUserId) === Number(actingUserId)) {
+    throw new Error('Tidak dapat menonaktifkan akun Anda sendiri yang sedang aktif.');
+  }
+  const [rows] = await pool.query('SELECT id, username, is_active FROM `users` WHERE id = ? LIMIT 1', [targetUserId]);
+  if (rows.length === 0) throw new Error('Pengguna tidak ditemukan.');
+  const nextActive = rows[0].is_active ? 0 : 1;
+  await pool.query('UPDATE `users` SET is_active = ? WHERE id = ?', [nextActive, targetUserId]);
+  return { id: rows[0].id, username: rows[0].username, is_active: nextActive };
+}
+
 module.exports = {
   loginUser,
   getUserProfile,
   listAllUsers,
   createNewUser,
+  changeUserPassword,
+  toggleUserStatus,
 };

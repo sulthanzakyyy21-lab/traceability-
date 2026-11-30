@@ -1,0 +1,314 @@
+const { test, describe, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const crypto = require('node:crypto');
+
+const pool = require('../server/db');
+const { createBackup } = require('../scripts/backup-db');
+const { restoreFromJsonPath } = require('../server/services/restoreService');
+const { computeExcelDiff } = require('../server/services/excelDiffSync');
+const { reconcileAndUpsertRows } = require('../server/services/specialSyncHelper');
+const { assertIsolatedTestDb } = require('./helpers/testDbGuard');
+const { seedPaBaseline } = require('../server/db/migrations/seedPaBaseline');
+const { checkDatabaseReadiness } = require('../server/routes/health');
+const traceRouter = require('../server/routes/trace');
+
+function getRouteHandler(router, routePath, method = 'get') {
+  const layer = router.stack.find((l) => l.route && l.route.path === routePath && l.route.methods[method]);
+  assert.ok(layer, `Route ${method.toUpperCase()} ${routePath} harus ada`);
+  return layer.route.stack[layer.route.stack.length - 1].handle;
+}
+
+describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
+
+  after(async () => {
+    try {
+      await pool.end();
+    } catch {}
+  });
+
+  test('FIX-1A: createBackup menolak menulis file jika SELECT tabel wajib gagal', async () => {
+    const origQuery = pool.query;
+    const backupDir = path.resolve(__dirname, '../backups');
+    const beforeFiles = fs.existsSync(backupDir) ? new Set(fs.readdirSync(backupDir)) : new Set();
+
+    pool.query = async () => {
+      throw new Error('Simulated MySQL connection lost');
+    };
+    try {
+      await assert.rejects(
+        () => createBackup(),
+        /Backup dibatalkan karena gagal membaca database/
+      );
+      const afterFiles = fs.existsSync(backupDir) ? fs.readdirSync(backupDir) : [];
+      const created = afterFiles.filter((f) => !beforeFiles.has(f));
+      assert.strictEqual(created.length, 0, 'File backup atau checksum tidak boleh dibuat saat query gagal');
+    } finally {
+      pool.query = origQuery;
+    }
+  });
+
+  test('FIX-1B: restoreFromJsonPath menolak dump kosong (totalTables=0 / 0 baris) sebelum DELETE', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sja-restore-test-'));
+    const dumpPath = path.join(tmpDir, 'broken.json');
+    const brokenDump = {
+      version: '1.0',
+      tables: { packing_tower_1: [], dryer_tower_1: [] },
+      summary: { totalTables: 0, totalRows: 0 },
+    };
+    const raw = JSON.stringify(brokenDump);
+    fs.writeFileSync(dumpPath, raw, 'utf8');
+    fs.writeFileSync(`${dumpPath}.sha256`, `${crypto.createHash('sha256').update(raw).digest('hex')}  broken.json\n`, 'utf8');
+
+    let deleteCalled = false;
+    const origQuery = pool.query;
+    const origGetConn = pool.getConnection;
+    pool.query = async () => [[{ COLUMN_NAME: 'batch' }]];
+    pool.getConnection = async () => ({
+      beginTransaction: async () => {},
+      execute: async (sql) => {
+        if (sql.includes('DELETE')) deleteCalled = true;
+        return [{ affectedRows: 0 }];
+      },
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+    });
+
+    try {
+      await assert.rejects(
+        () => restoreFromJsonPath(dumpPath, { requireShaFile: true }),
+        /0 tabel terbaca|0 baris/
+      );
+      assert.strictEqual(deleteCalled, false, 'Tidak boleh ada perintah DELETE pada dump gagal');
+    } finally {
+      pool.query = origQuery;
+      pool.getConnection = origGetConn;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test('FIX-2: restoreFromJsonPath bersifat atomik dan melakukan ROLLBACK penuh jika INSERT gagal di tengah jalan', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sja-atomic-test-'));
+    const dumpPath = path.join(tmpDir, 'valid.json');
+    const validDump = {
+      version: '1.1',
+      tables: {
+        packing_tower_1: [{ batch: 370, nama_produk: 'SIC 18 T' }],
+        dryer_tower_1: [{ batch: 370 }],
+      },
+      tableStatus: { packing_tower_1: 'ok', dryer_tower_1: 'ok' },
+      summary: { totalTables: 2, totalRows: 2 },
+    };
+    const raw = JSON.stringify(validDump);
+    fs.writeFileSync(dumpPath, raw, 'utf8');
+    fs.writeFileSync(`${dumpPath}.sha256`, `${crypto.createHash('sha256').update(raw).digest('hex')}  valid.json\n`, 'utf8');
+
+    const txEvents = [];
+    const origQuery = pool.query;
+    const origGetConn = pool.getConnection;
+    const backupDir = path.resolve(__dirname, '../backups');
+    const beforeBackups = fs.existsSync(backupDir) ? new Set(fs.readdirSync(backupDir)) : new Set();
+
+    pool.query = async (sql) => {
+      if (sql.includes('information_schema.COLUMNS')) {
+        return [[{ COLUMN_NAME: 'batch' }, { COLUMN_NAME: 'nama_produk' }]];
+      }
+      return [[{ batch: 999 }]];
+    };
+    pool.getConnection = async () => ({
+      beginTransaction: async () => { txEvents.push('BEGIN'); },
+      execute: async (sql) => {
+        txEvents.push(sql);
+        if (sql.includes('INSERT INTO `dryer_tower_1`')) {
+          throw new Error('Simulated mid-restore insert failure');
+        }
+        return [{ affectedRows: 1 }];
+      },
+      commit: async () => { txEvents.push('COMMIT'); },
+      rollback: async () => { txEvents.push('ROLLBACK'); },
+      release: () => { txEvents.push('RELEASE'); },
+    });
+
+    try {
+      await assert.rejects(
+        () => restoreFromJsonPath(dumpPath, { requireShaFile: true }),
+        /di-rollback ke kondisi awal/
+      );
+      assert.ok(txEvents.includes('BEGIN'), 'Transaksi harus dimulai');
+      assert.ok(txEvents.includes('ROLLBACK'), 'Rollback wajib dipanggil saat insert gagal');
+      assert.strictEqual(txEvents.includes('COMMIT'), false, 'Commit tidak boleh dipanggil saat gagal');
+      assert.ok(txEvents.includes('RELEASE'), 'Koneksi harus dilepas di finally');
+    } finally {
+      pool.query = origQuery;
+      pool.getConnection = origGetConn;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      if (fs.existsSync(backupDir)) {
+        for (const f of fs.readdirSync(backupDir)) {
+          if (!beforeBackups.has(f)) {
+            try { fs.unlinkSync(path.join(backupDir, f)); } catch {}
+          }
+        }
+      }
+    }
+  });
+
+  test('FIX-3: Live Sync melindungi batas atas tanggal, pembulatan 70%, dan baris ditolak', async () => {
+    const origQuery = pool.query;
+    const cols = ['Tanggal', 'Batch', 'Produk'];
+
+    // A. Upper date bound + 70% ceiling (2 rows in DB for Aug 1 & Aug 2 vs 1 row in sheet for Aug 1)
+    pool.query = async () => [[
+      { id: 101, sheet_row: 2, Tanggal: '2026-08-01', Batch: '370', Produk: 'A' },
+      { id: 102, sheet_row: 3, Tanggal: '2026-08-02', Batch: '371', Produk: 'B' },
+    ]];
+    try {
+      const diffA = await computeExcelDiff(
+        'packing_tower_1',
+        cols,
+        [['2026-08-01', '370', 'A']],
+        [2],
+        { fullSheetSync: true }
+      );
+      assert.deepStrictEqual(diffA.toDeleteIds, [], 'Baris 2 Agustus di luar rentang sumber tidak boleh dihapus');
+
+      // B. 2 rows on Aug 1 in DB, only 1 row on Aug 1 in sheet (50% < 70%) -> Math.ceil prevents delete
+      pool.query = async () => [[
+        { id: 201, sheet_row: 2, Tanggal: '2026-08-01', Batch: '370', Produk: 'A' },
+        { id: 202, sheet_row: 3, Tanggal: '2026-08-01', Batch: '371', Produk: 'B' },
+      ]];
+      const diffB = await computeExcelDiff(
+        'packing_tower_1',
+        cols,
+        [['2026-08-01', '999', 'X']],
+        [2],
+        { fullSheetSync: true }
+      );
+      assert.deepStrictEqual(diffB.toDeleteIds, [], '1 dari 2 baris (50%) tidak boleh lolos ambang 70%');
+
+      // C. Rejected rows present -> disable deletes completely
+      const diffC = await computeExcelDiff(
+        'packing_tower_1',
+        cols,
+        [['2026-08-01', '370', 'A'], ['2026-08-01', '999', 'X']],
+        [2, 3],
+        { fullSheetSync: true, hasRejectedRows: true }
+      );
+      assert.deepStrictEqual(diffC.toDeleteIds, [], 'Jika ada baris ditolak, penghapusan wajib dinonaktifkan');
+
+      // D. specialSyncHelper upper bound check
+      const origGetConn = pool.getConnection;
+      const executed = [];
+      pool.query = async () => [[
+        { id: 301, sheet_row: 2, Tanggal: '2026-08-01', Batch: '370', Produk: 'A' },
+        { id: 302, sheet_row: 3, Tanggal: '2026-08-02', Batch: '371', Produk: 'B' },
+      ]];
+      pool.getConnection = async () => ({
+        beginTransaction: async () => {},
+        execute: async (sql) => { executed.push(sql); return [{ affectedRows: 1 }]; },
+        commit: async () => {},
+        rollback: async () => {},
+        release: () => {},
+      });
+      try {
+        const res = await reconcileAndUpsertRows(
+          'roasting_probat',
+          cols,
+          [['2026-08-01', '370', 'A']],
+          [2],
+          { keyCols: ['Tanggal', 'Batch'], dateColName: 'Tanggal', fullSheetSync: true }
+        );
+        assert.strictEqual(res.deleted, 0, 'specialSyncHelper tidak boleh menghapus 2 Agustus saat sumber hanya 1 Agustus');
+        assert.strictEqual(executed.some((s) => s.includes('DELETE')), false);
+      } finally {
+        pool.getConnection = origGetConn;
+      }
+    } finally {
+      pool.query = origQuery;
+    }
+  });
+
+  test('FIX-4: Guard test DB menolak eksekusi terhadap DB operasional db_traceability_sja', async () => {
+    const prevDb = process.env.DB_NAME;
+    const prevCi = process.env.CI;
+    const prevAllow = process.env.ALLOW_OPERATIONAL_DB_TEST;
+    try {
+      delete process.env.DB_NAME;
+      delete process.env.ALLOW_OPERATIONAL_DB_TEST;
+      delete process.env.CI;
+
+      assert.throws(() => assertIsolatedTestDb(), /Penolakan Keamanan Uji/);
+      process.env.DB_NAME = 'db_traceability_sja';
+      assert.throws(() => assertIsolatedTestDb(), /Penolakan Keamanan Uji/);
+      await assert.rejects(() => seedPaBaseline(), /seedPaBaseline ditolak/);
+
+      process.env.DB_NAME = 'db_traceability_sja_test';
+      assert.strictEqual(assertIsolatedTestDb(), 'db_traceability_sja_test');
+    } finally {
+      if (prevDb === undefined) delete process.env.DB_NAME; else process.env.DB_NAME = prevDb;
+      if (prevCi === undefined) delete process.env.CI; else process.env.CI = prevCi;
+      if (prevAllow === undefined) delete process.env.ALLOW_OPERATIONAL_DB_TEST; else process.env.ALLOW_OPERATIONAL_DB_TEST = prevAllow;
+    }
+  });
+
+  test('FIX-6: /api/trace/years mengembalikan [] saat kosong dan HTTP 500 saat DB gagal', async () => {
+    const handler = getRouteHandler(traceRouter, '/years', 'get');
+    const origQuery = pool.query;
+
+    const makeRes = () => {
+      const out = { statusCode: 200, body: null };
+      return {
+        out,
+        status(code) { out.statusCode = code; return this; },
+        json(payload) { out.body = payload; return this; },
+      };
+    };
+
+    try {
+      pool.query = async () => [[]];
+      const rEmpty = makeRes();
+      await handler({}, rEmpty);
+      assert.strictEqual(rEmpty.out.statusCode, 200);
+      assert.deepStrictEqual(rEmpty.out.body, { success: true, years: [] });
+
+      pool.query = async () => { throw new Error('DB down'); };
+      const rErr = makeRes();
+      await handler({}, rErr);
+      assert.strictEqual(rErr.out.statusCode, 500);
+      assert.strictEqual(rErr.out.body.success, false);
+      assert.deepStrictEqual(rErr.out.body.years, []);
+    } finally {
+      pool.query = origQuery;
+    }
+  });
+
+  test('FIX-7: checkDatabaseReadiness membedakan DB hidup, gagal, dan timeout', async () => {
+    const okRes = await checkDatabaseReadiness({ query: async () => [[{ ok: 1 }]] }, 100);
+    assert.strictEqual(okRes.connected, true);
+
+    const errRes = await checkDatabaseReadiness({ query: async () => { throw new Error('ECONNREFUSED'); } }, 100);
+    assert.strictEqual(errRes.connected, false);
+
+    const timeoutRes = await checkDatabaseReadiness({ query: () => new Promise(() => {}) }, 30);
+    assert.strictEqual(timeoutRes.connected, false);
+    assert.ok(timeoutRes.error.includes('Timeout'));
+  });
+
+  test('MODULAR: Semua file .js di server/ tetap <= 200 baris', () => {
+    const serverDir = path.resolve(__dirname, '../server');
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile() && entry.name.endsWith('.js')) {
+          const lines = fs.readFileSync(full, 'utf8').split('\n').length;
+          assert.ok(lines <= 200, `${path.relative(serverDir, full)} memiliki ${lines} baris (> 200)`);
+        }
+      }
+    };
+    walk(serverDir);
+  });
+
+});

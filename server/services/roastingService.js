@@ -4,11 +4,7 @@ const { formatDT, uniqueJoin } = require('../utils/traceHelpers');
 
 async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, packingOutputKg, batch) {
   if (!siloNumbers || siloNumbers.length === 0 || !extractionStartStr) {
-    return {
-      roasting: { error: 'Tidak ada data silo degassing dari extraction untuk melacak roasting.' },
-      upbm: null,
-      mass_balance: null,
-    };
+    return { roasting: { error: 'Tidak ada data silo degassing dari extraction untuk melacak roasting.' }, upbm: null, mass_balance: null };
   }
 
   try {
@@ -18,32 +14,21 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       { name: 'roasting_scolari_1', machine: 'SCL 1' },
       { name: 'roasting_scolari_2', machine: 'SCL 2' },
     ];
-
-    let roastRows = [];
-    let matchedMachine = 'PRB';
-    let matchedTable = 'roasting_probat';
+    let roastRows = [], matchedMachine = 'PRB', matchedTable = 'roasting_probat';
 
     for (const t of roastingTables) {
-      let [rows] = await pool.execute(
-        `SELECT * FROM \`${t.name}\`
-         WHERE CAST(\`Silo Degassing\` AS UNSIGNED) IN (${siloPlaceholders})
-           AND Stamp >= DATE_SUB(?, INTERVAL 48 HOUR)
-           AND Stamp <= ?
-         ORDER BY Stamp ASC`,
+      let [rows] = await pool.query(
+        `SELECT * FROM \`${t.name}\` WHERE CAST(\`Silo Degassing\` AS UNSIGNED) IN (${siloPlaceholders})
+         AND Stamp >= DATE_SUB(?, INTERVAL 48 HOUR) AND Stamp <= ? ORDER BY Stamp ASC`,
         [...siloNumbers, extractionStartStr, extractionStartStr]
       );
-
       if (rows.length === 0) {
-        [rows] = await pool.execute(
-          `SELECT * FROM \`${t.name}\`
-           WHERE CAST(\`Silo Degassing\` AS UNSIGNED) IN (${siloPlaceholders})
-             AND Stamp >= DATE_SUB(?, INTERVAL 96 HOUR)
-             AND Stamp <= ?
-           ORDER BY Stamp ASC`,
+        [rows] = await pool.query(
+          `SELECT * FROM \`${t.name}\` WHERE CAST(\`Silo Degassing\` AS UNSIGNED) IN (${siloPlaceholders})
+           AND Stamp >= DATE_SUB(?, INTERVAL 96 HOUR) AND Stamp <= ? ORDER BY Stamp ASC`,
           [...siloNumbers, extractionStartStr, extractionStartStr]
         );
       }
-
       if (rows.length > 0) {
         roastRows = rows;
         matchedMachine = t.machine;
@@ -56,11 +41,9 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       return {
         roasting: {
           error: `Tidak ada data roasting untuk silo [${siloNumbers.join(', ')}] sebelum ${extractionStartStr} di database MySQL.`,
-          columns: TABLE_COLUMNS_MAP['roasting_probat'] || [],
-          raw_rows: [],
+          columns: TABLE_COLUMNS_MAP['roasting_probat'] || [], raw_rows: [],
         },
-        upbm: null,
-        mass_balance: null,
+        upbm: null, mass_balance: null,
       };
     }
 
@@ -74,9 +57,7 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       'SiloCell 5', 'SiloCell 6', 'SiloCell 7', 'SiloCell 8'
     ];
     const usedSiloCells = [];
-    let totalKopiMentah = 0;
-    let totalKopiMatang = 0;
-
+    let totalKopiMentah = 0, totalKopiMatang = 0;
     roastRows.forEach((r) => {
       siloCellCols.forEach((cellCol, idx) => {
         const v = parseFloat(String(r[cellCol] || '').replace(',', '.'));
@@ -90,46 +71,118 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       if (!isNaN(v)) totalKopiMatang += v;
     });
 
-    const yieldRoastingNum = totalKopiMentah > 0 ? (totalKopiMatang / totalKopiMentah) * 100 : null;
-    const yieldRoastingStr = yieldRoastingNum !== null ? yieldRoastingNum.toFixed(2) + '%' : '-';
+    const yieldRoastingNum = null, yieldRoastingStr = '';
     const siloCellDisplay = usedSiloCells.length > 1
       ? usedSiloCells.slice(0, -1).join(', ') + ' & ' + usedSiloCells[usedSiloCells.length - 1]
       : (usedSiloCells.length === 1 ? String(usedSiloCells[0]) : null);
 
     const roasting = {
-      table: matchedTable,
-      totalRows: roastRows.length,
+      table: matchedTable, totalRows: roastRows.length,
       tanggal: first.Tanggal ? String(first.Tanggal).split('T')[0].split(' ')[0] : (first.Stamp ? String(first.Stamp).split(' ')[0] : null),
       waktu_proses: `${formatDT(first.Stamp, first.Stamp)} - ${formatDT(last.Stamp, last.Stamp)}`,
-      mesin_goreng: matchedMachine,
-      jenis_kopi_goreng: modeGoreng.join(', ') || null,
-      silo_degassing: siloNumbers.join(' & '),
-      jumlah_batch: roastRows.length,
-      operator_produksi: uniqueJoin(roastRows.map((r) => r['Nama Petugas'] === 'Heri' ? 'Heri S.' : r['Nama Petugas']), ', ') || '-',
-      jenis_biji_mentah: jenisKopi.join(', ') || null,
-      silo_cell_terpakai: siloCellDisplay || null,
-      total_kopi_mentah_kg: totalKopiMentah > 0 ? totalKopiMentah.toFixed(1) : null,
-      total_kopi_matang_kg: totalKopiMatang > 0 ? totalKopiMatang.toFixed(1) : null,
-      yield_roasting: yieldRoastingStr,
-      yield_roasting_num: yieldRoastingNum,
-      columns: TABLE_COLUMNS_MAP[matchedTable] || TABLE_COLUMNS_MAP['roasting_probat'] || [],
-      raw_rows: roastRows,
+      mesin_goreng: matchedMachine, jenis_kopi_goreng: modeGoreng.join(', ') || null,
+      silo_degassing: siloNumbers.join(' & '), jumlah_batch: roastRows.length,
+      operator_produksi: uniqueJoin(roastRows.map((r) => r['Nama Petugas']), ', ') || 'Data tidak ditemukan',
+      jenis_biji_mentah: jenisKopi.join(', ') || null, silo_cell_terpakai: siloCellDisplay || null,
+      total_kopi_mentah_kg: null, total_kopi_matang_kg: null, yield_roasting: '', yield_roasting_num: null,
+      columns: TABLE_COLUMNS_MAP[matchedTable] || TABLE_COLUMNS_MAP['roasting_probat'] || [], raw_rows: roastRows,
     };
 
-    // UPBM data is unpopulated (no database table/connecting key yet)
-    const upbm = null;
+    // UPBM data derived pure from MySQL tables (upbm_pengisian_silo)
+    let upbmInloadTime = null;
+    let upbmPalets = [];
+    let upbmRawRows = [];
+    const paletShiftMap = {};
 
-    const finalOutput = totalOutputVal || packingOutputKg || null;
+    if (usedSiloCells.length > 0) {
+      try {
+        const firstRoastDate = roastRows[0].Tanggal || roastRows[0].Stamp;
+        const lastRoastDate = roastRows[roastRows.length - 1].Tanggal || roastRows[roastRows.length - 1].Stamp;
+        const firstRoastDateStr = String(firstRoastDate).split('T')[0].split(' ')[0];
+        const lastRoastDateStr = String(lastRoastDate).split('T')[0].split(' ')[0];
+        const rawClean = (jenisKopi[0] || 'SK').replace(/\s+/g, '').replace(/^[0]+/, '').toUpperCase();
 
-    const mass_balance = {
-      total_output_produk: finalOutput ? `${finalOutput.toLocaleString()} kg` : '-',
-      total_kopi_goreng_transfer: totalKopiMatang > 0 ? `${totalKopiMatang.toLocaleString()} kg` : '-',
-      total_kopi_mentah: totalKopiMentah > 0 ? `${totalKopiMentah.toFixed(1)} kg (yield roasting ${yieldRoastingStr})` : '-',
-      yield: yieldRoastingNum,
-      yield_roasting: yieldRoastingStr,
-      rasio_ic: (finalOutput && totalKopiMentah > 0) ? (totalKopiMentah / finalOutput).toFixed(2) : null,
-      icRatio: (finalOutput && totalKopiMentah > 0) ? (totalKopiMentah / finalOutput).toFixed(2) : null,
+        const [psRows] = await pool.query(
+          `SELECT * FROM upbm_pengisian_silo 
+           WHERE silo_cell IN (?) 
+             AND (
+               (tanggal_inload = DATE_SUB(DATE(?), INTERVAL 1 DAY))
+               OR (tanggal_inload = DATE(?) AND jam_selesai <= '12:00:00')
+             )
+             AND REPLACE(UPPER(jenis_kopi), ' ', '') LIKE ?
+           ORDER BY tanggal_inload ASC, stamp_waktu ASC, jam_mulai ASC`,
+          [usedSiloCells, firstRoastDateStr, firstRoastDateStr, `%${rawClean}%`]
+        );
+
+        if (psRows.length > 0) {
+          upbmRawRows = psRows;
+          upbmPalets = [...new Set(psRows.map((p) => p.no_palet).filter(Boolean))];
+
+          const formatDmy = (iso) => {
+            const p = String(iso || '').split('-');
+            return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+          };
+
+          const byDate = {};
+          psRows.forEach((r) => {
+            if (!byDate[r.tanggal_inload]) byDate[r.tanggal_inload] = [];
+            byDate[r.tanggal_inload].push(r);
+
+            if (r.no_palet) {
+              const p = String(r.tanggal_inload || '').split('-');
+              const ddmmyyyy = p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : r.tanggal_inload;
+              const k = `${ddmmyyyy} ${r.shift || ''}`.trim();
+              if (!paletShiftMap[r.no_palet]) paletShiftMap[r.no_palet] = [];
+              if (!paletShiftMap[r.no_palet].includes(k)) paletShiftMap[r.no_palet].push(k);
+            }
+          });
+
+          const dateKeys = Object.keys(byDate).sort();
+          const runs = dateKeys.map((d, idx) => {
+            const dRows = byDate[d];
+            const first = dRows[0];
+            const last = dRows[dRows.length - 1];
+            const jAwal = String(first.jam_mulai || '').slice(0, 5);
+            const jAkhir = String(last.jam_selesai || '').slice(0, 5);
+            // If shift 3 started after midnight from the previous production day
+            let dStartStr = formatDmy(d);
+            if (first.shift === 'Shift 3' && idx > 0) {
+              const prevDate = dateKeys[idx - 1];
+              dStartStr = formatDmy(prevDate);
+            }
+            return `${dStartStr} ${first.shift || ''} ${jAwal} - ${formatDmy(d)} ${last.shift || ''} ${jAkhir}`.replace(/\s+/g, ' ').trim();
+          });
+
+          upbmInloadTime = runs.length > 2 ? runs.slice(0, 2).join(' & ') : (runs.length > 0 ? runs.join(' & ') : null);
+        }
+      } catch (_) {}
+    }
+
+    const rawOps = uniqueJoin(roastRows.map((r) => r['Nama Petugas']), ', ');
+    const notFound = 'Data tidak ditemukan';
+    const upbmOps = rawOps || notFound;
+    const upbmTotalDisplay = '-'; // Sesuai instruksi audit, dikosongkan karena nilai sama dengan Mass Balance
+
+    // Abnormalitas UPBM: jika tidak ada kecacatan nyata di proses pengisian silo, isi 'tidak ada'
+    const hasUpbmDefect = upbmRawRows.some((r) => {
+      const k = String(r.keterangan || '').trim().toLowerCase();
+      return k && !['ok', 'pass', 'tidak ada', 'manual'].includes(k) && !k.startsWith('total silo cell') && k !== 'split';
+    });
+    const upbmAbnorm = hasUpbmDefect
+      ? upbmRawRows.map((r) => r.keterangan).filter(Boolean).join('; ')
+      : 'tidak ada';
+
+    const upbm = {
+      waktu_inload: upbmInloadTime || notFound, bstb: notFound, nomor_bstb: notFound, pic_qc: notFound,
+      jenis_biji: jenisKopi.join(', ') || notFound, jenis_biji_kopi_mentah: jenisKopi.join(', ') || notFound,
+      silo_cell: siloCellDisplay || notFound, disposisi: upbmRawRows.length > 0 ? '100%' : notFound,
+      total_biji: upbmTotalDisplay, total_kopi_mentah_dipakai: upbmTotalDisplay,
+      abnormalitas: upbmAbnorm, catatan_abnormalitas: upbmAbnorm, operator: upbmOps, operator_produksi: upbmOps,
+      palets: upbmPalets, paletShiftMap, raw_rows: upbmRawRows,
     };
+
+    // Mass balance dikosongkan karena data transfer kopi matang belum ada di database
+    const mass_balance = null;
 
     return { roasting, upbm, mass_balance };
   } catch (e) {

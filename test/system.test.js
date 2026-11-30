@@ -9,13 +9,13 @@ const { TraceQuerySchema } = require('../server/schemas/traceSchema');
 const { TableNameParamSchema, PicRowsQuerySchema } = require('../server/schemas/importSchema');
 const { parseBatch, formatAvg2 } = require('../server/utils/traceHelpers');
 const { seedPaBaseline } = require('../server/db/migrations/seedPaBaseline');
+const { assertIsolatedTestDb } = require('./helpers/testDbGuard');
 
 describe('Traceability System - Automated Monitoring & Validation', () => {
 
   before(async () => {
-    try {
-      await seedPaBaseline();
-    } catch {}
+    assertIsolatedTestDb();
+    await seedPaBaseline();
   });
 
   after(async () => {
@@ -371,8 +371,8 @@ describe('Traceability System - Automated Monitoring & Validation', () => {
     assert.ok(water.waktu_analisa, 'Waktu analisa water process harus tersedia');
     assert.ok(water.ph, 'pH air proses harus tersedia');
     assert.ok(water.tds, 'TDS air proses harus tersedia');
-    assert.strictEqual(water.e_coli, 'Negatif', 'E-Coli air proses harus Negatif');
-    assert.strictEqual(water.total_coliform, 'Negatif', 'Total Coliform air proses harus Negatif');
+    assert.ok(water.e_coli.includes('Negatif'), 'E-Coli air proses harus Negatif');
+    assert.ok(water.total_coliform.includes('Negatif'), 'Total Coliform air proses harus Negatif');
 
     const paFlow = await getPaFlow('370', 2026, 'Tower 1', '2026-08-22 08:00:00', '2026-08-22');
     assert.ok(paFlow, 'getPaFlow harus mengembalikan objek flow PA');
@@ -392,6 +392,127 @@ describe('Traceability System - Automated Monitoring & Validation', () => {
     assert.ok(p2Checklist, 'getExtractionCipChecklist Plant 2 harus mengembalikan objek');
     assert.strictEqual(p2Checklist.totalItems, 68, 'Plant 2 checklist harus berisi 68 titik');
     assert.ok(p2Checklist.recordedItems > 0, 'Plant 2 harus memiliki titik CIP terverifikasi');
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // Test Case 19: Isolasi Ketat Penelusuran Batch (Anti-Bocor Tahun & Tower)
+  // ══════════════════════════════════════════════════════════════
+  test('TC-19: Isolasi Ketat Penelusuran Batch (Zero Cross-Year & Cross-Tower Leak)', async () => {
+    const { getPackingFlow } = require('../server/services/packingService');
+    const [[cntRow]] = await pool.query('SELECT COUNT(*) AS cnt FROM `packing_tower_1`');
+    const seededIds = { t1: [], t2: [] };
+    if (Number(cntRow?.cnt || 0) === 0) {
+      const [r1] = await pool.query(
+        'INSERT INTO `packing_tower_1` (stamp, tanggal, waktu, batch, nama_produk, ok_box, hold_box, bo_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ['2025-09-01 08:00:00', '2025-09-01', '08:00:00', 340, 'SIC 25 BR', 50, 0, 0]
+      );
+      const [r2] = await pool.query(
+        'INSERT INTO `packing_tower_1` (stamp, tanggal, waktu, batch, nama_produk, ok_box, hold_box, bo_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ['2026-08-22 08:00:00', '2026-08-22', '08:00:00', 370, 'SIC 18 T', 100, 0, 0]
+      );
+      const [r3] = await pool.query(
+        'INSERT INTO `packing_tower_2` (stamp, tanggal, waktu, batch, nama_produk, ok_box, hold_box, bo_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ['2026-08-22 08:00:00', '2026-08-22', '08:00:00', 370, 'SIC 18 C1', 100, 0, 0]
+      );
+      seededIds.t1.push(r1.insertId, r2.insertId);
+      seededIds.t2.push(r3.insertId);
+    }
+
+    try {
+      const p2027 = await getPackingFlow(340, 2027, '1');
+      assert.ok(p2027.error, 'Batch 340 tahun 2027 wajib menghasilkan error / tidak ada data');
+      assert.strictEqual(p2027.raw_rows.length, 0, 'Data tahun 2025 dilarang keras bocor ke tahun 2027');
+
+      const p2025 = await getPackingFlow(340, 2025, '1');
+      assert.ok(p2025.nama_produk.includes('SIC 25 BR'), 'Batch 340 tahun 2025 harus mengembalikan data 2025');
+      assert.ok(p2025.tanggal.startsWith('2025'), 'Tanggal packing 2025 harus berawal 2025');
+
+      const pT1 = await getPackingFlow(370, 2026, '1');
+      const pT2 = await getPackingFlow(370, 2026, '2');
+      assert.strictEqual(pT1.nama_produk, 'SIC 18 T', 'Batch 370 Tower 1 tahun 2026 harus SIC 18 T');
+      assert.strictEqual(pT2.nama_produk, 'SIC 18 C1', 'Batch 370 Tower 2 tahun 2026 harus SIC 18 C1');
+    } finally {
+      if (seededIds.t1.length) await pool.query('DELETE FROM `packing_tower_1` WHERE id IN (?)', [seededIds.t1]);
+      if (seededIds.t2.length) await pool.query('DELETE FROM `packing_tower_2` WHERE id IN (?)', [seededIds.t2]);
+    }
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // Test Case 20: Validasi Deterministik Batch Normalization & Anti-False-Positive
+  // ══════════════════════════════════════════════════════════════
+  test('TC-20: Validasi Deterministik Batch Normalization & Anti-False-Positive (SCADA Trial & Hold)', async () => {
+    const { getExtractionFlow } = require('../server/services/extractionService');
+    const { getPackingFlow } = require('../server/services/packingService');
+    const [[cntRow]] = await pool.query('SELECT COUNT(*) AS cnt FROM `extraction_tower_1`');
+    const seeded = { ext1: [], ext2: [], pack1: [], pack2: [] };
+    if (Number(cntRow?.cnt || 0) === 0) {
+      for (let i = 0; i < 30; i++) {
+        const [r] = await pool.query(
+          'INSERT INTO `extraction_tower_1` (`Tanggal`, `Batch`, `Degassing`, `Start Extraction`, `Stop Extraction`) VALUES (?, ?, ?, ?, ?)',
+          ['2026-09-01', '377 (trial)', i % 2 === 0 ? '3' : '4', '08:00', '09:00']
+        );
+        seeded.ext1.push(r.insertId);
+      }
+      for (let i = 0; i < 21; i++) {
+        const [r] = await pool.query(
+          'INSERT INTO `extraction_tower_2` (`Tanggal`, `Batch`, `Degassing`, `Start Extraction`, `Stop Extraction`) VALUES (?, ?, ?, ?, ?)',
+          ['2026-09-01', '377', i % 2 === 0 ? '7' : '8', '08:00', '09:00']
+        );
+        seeded.ext2.push(r.insertId);
+      }
+      const [p1] = await pool.query(
+        'INSERT INTO `packing_tower_1` (stamp, tanggal, waktu, batch, nama_produk, ok_box, hold_box, bo_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ['2026-09-02 08:00:00', '2026-09-02', '08:00:00', 377, 'SIC 18 T', 0, 152, 0]
+      );
+      const [p2] = await pool.query(
+        'INSERT INTO `packing_tower_2` (stamp, tanggal, waktu, batch, nama_produk, ok_box, hold_box, bo_box) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ['2026-09-03 08:00:00', '2026-09-03', '08:00:00', 101, 'SIC 18 C1', 0, 0, 321]
+      );
+      seeded.pack1.push(p1.insertId);
+      seeded.pack2.push(p2.insertId);
+    }
+
+    try {
+      // 1. Ekstraksi Batch 377 Tower 1 (di DB tercatat '377 (trial)') harus terdeteksi presisi
+      const extT1 = await getExtractionFlow(377, 2026, '1');
+      assert.strictEqual(extT1.error, undefined, 'Ekstraksi 377 Tower 1 2026 tidak boleh error');
+      assert.strictEqual(extT1.totalRows, 30, 'Ekstraksi 377 Tower 1 harus menemukan 30 baris SCADA');
+      assert.deepStrictEqual(extT1.siloNumbers, [3, 4], 'Silo Degassing harus terurai [3, 4]');
+      assert.ok(extT1.extractionStartStr.startsWith('2026-09-01'), 'Extraction start date harus valid 2026-09-01');
+
+      // 2. Proteksi Anti-False-Positive: batch 37 dilarang mencocokkan batch 370 atau 377
+      const ext37 = await getExtractionFlow(37, 2026, '1');
+      if (!ext37.error && ext37.raw_rows && ext37.raw_rows.length > 0) {
+        for (const r of ext37.raw_rows) {
+          const cleanB = String(r.Batch).trim();
+          assert.ok(!cleanB.startsWith('370') && !cleanB.startsWith('377'), `Batch '${cleanB}' dilarang tertangkap kueri batch 37`);
+        }
+      }
+
+      // 3. Status Disposisi Mutu Batch 377 Tower 1 (Seluruh Output Karantina / Hold)
+      const packT1 = await getPackingFlow(377, 2026, '1');
+      assert.strictEqual(packT1.ok_box, 0, 'Batch 377 Tower 1 ok_box harus 0');
+      assert.strictEqual(packT1.hold_box, 152, 'Batch 377 Tower 1 hold_box harus 152');
+      assert.strictEqual(packT1.output_status, 'HOLD', 'Output status harus HOLD');
+
+      // 4. Ekstraksi Batch 377 Tower 2 tahun 2026 (Reguler)
+      const extT2 = await getExtractionFlow(377, 2026, '2');
+      assert.strictEqual(extT2.error, undefined, 'Ekstraksi 377 Tower 2 2026 tidak boleh error');
+      assert.strictEqual(extT2.totalRows, 21, 'Ekstraksi 377 Tower 2 harus menemukan 21 baris SCADA');
+      assert.deepStrictEqual(extT2.siloNumbers, [7, 8], 'Silo Degassing Tower 2 harus terurai [7, 8]');
+
+      // 5. Status Disposisi Mutu Batch 101 Tower 2 (Seluruh Output Status BO)
+      const packT2_101 = await getPackingFlow(101, 2026, '2');
+      assert.strictEqual(packT2_101.ok_box, 0, 'Batch 101 Tower 2 ok_box harus 0');
+      assert.strictEqual(packT2_101.bo_box, 321, 'Batch 101 Tower 2 bo_box harus 321');
+      assert.strictEqual(packT2_101.output_status, 'BO', 'Output status harus BO');
+      assert.strictEqual(packT2_101.total_output_kg, 9630, 'Total output kg harus 9630 kg');
+    } finally {
+      if (seeded.ext1.length) await pool.query('DELETE FROM `extraction_tower_1` WHERE id IN (?)', [seeded.ext1]);
+      if (seeded.ext2.length) await pool.query('DELETE FROM `extraction_tower_2` WHERE id IN (?)', [seeded.ext2]);
+      if (seeded.pack1.length) await pool.query('DELETE FROM `packing_tower_1` WHERE id IN (?)', [seeded.pack1]);
+      if (seeded.pack2.length) await pool.query('DELETE FROM `packing_tower_2` WHERE id IN (?)', [seeded.pack2]);
+    }
   });
 
 });

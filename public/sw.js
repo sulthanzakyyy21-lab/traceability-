@@ -1,13 +1,19 @@
-// Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v3.0)
-const CACHE_NAME = 'sja-traceability-v3';
+// Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v9.20)
+const CACHE_NAME = 'sja-traceability-v9.20';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
+  '/css/industrial-theme.css?v=9.16',
+  '/css/custom-styles.css?v=9.16',
+  '/css/dashboard-bento.css?v=1.3',
+  '/css/data-explorer.css?v=1.0',
   '/images/coffee-beans-bg.jpg',
-  '/flowSections.js?v=4',
-  '/js/authStore.js?v=4',
-  '/js/pipelineData.js?v=4',
-  '/js/clusterTraceStore.js?v=4'
+  '/images/sja-building-hero.jpg?v=2',
+  '/flowSections.js?v=9.16',
+  '/js/authStore.js?v=9.16',
+  '/js/clusterTraceStore.js?v=9.16',
+  '/js/dataScannerModule.js?v=9.16',
+  '/js/app-main.js?v=9.15'
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,12 +39,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. NEVER intercept cross-origin requests (Tailwind CDN, Fonts, UNPKG)
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // 2. Mandatory Single Source of Truth: API queries are ALWAYS network-first (NEVER serve stale/mock DB data)
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(event.request).catch(() => {
@@ -51,20 +55,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Static application shell: Stale-While-Revalidate for instant load
+  // Network-First with Cache Fallback so UI updates appear immediately on refresh
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-        }
-        return networkResponse;
-      }).catch(() => cachedResponse);
-
-      return cachedResponse || fetchPromise;
-    })
+    fetch(event.request).then((networkResponse) => {
+      if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+        const responseToCache = networkResponse.clone();
+        caches.open(CACHE_NAME).then((cache) => {
+          cache.put(event.request, responseToCache);
+        });
+      }
+      return networkResponse;
+    }).catch(() => caches.match(event.request))
   );
 });

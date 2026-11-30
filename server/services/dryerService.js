@@ -9,7 +9,7 @@ async function getDryerFlow(batch, tahun, tower) {
   try {
     const [tableCols] = await pool.query(
       `SELECT COLUMN_NAME FROM information_schema.COLUMNS 
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME != 'id'
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME NOT IN ('id', 'sheet_row')
        ORDER BY ORDINAL_POSITION`,
       [dryerTable]
     );
@@ -20,16 +20,17 @@ async function getDryerFlow(batch, tahun, tower) {
     const batchVariants = [String(batch), `${batch}.0`];
     const placeholders = batchVariants.map(() => '?').join(', ');
 
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       `SELECT *, ${finalTankCol} as _finalTank
        FROM \`${dryerTable}\`
        WHERE (TRIM(Batch) IN (${placeholders})
           OR TRIM(Batch) LIKE CONCAT(?, '-%')
           OR TRIM(Batch) LIKE CONCAT(?, '.%')
-          OR TRIM(Batch) REGEXP CONCAT('^', ?, '[A-Za-z]'))
+          OR TRIM(Batch) LIKE CONCAT(?, ' %')
+          OR TRIM(Batch) REGEXP CONCAT('^0*', ?, '([^0-9]|$)'))
          AND (YEAR(Tanggal) = ? OR Tanggal LIKE CONCAT(?, '%') OR Tanggal LIKE CONCAT('%/', ?))
        ORDER BY Tanggal ASC, Waktu ASC`,
-      [...batchVariants, batch, batch, batch, tahun, tahun, tahun]
+      [...batchVariants, batch, batch, batch, batch, tahun, tahun, tahun]
     );
 
     if (rows.length === 0) {

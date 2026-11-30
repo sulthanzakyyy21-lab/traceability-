@@ -1,0 +1,944 @@
+window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
+  const { ref, reactive, computed } = Vue;
+
+  const scanCatalogGrouped = ref([]);
+  const scanScope = ref('all');
+  const scanLoading = ref(false);
+  const scanCancelling = ref(false);
+  const scanningSingleTable = ref('');
+  const scanError = ref('');
+  const scanData = ref(null);
+  const scanActiveDivision = ref('all');
+  const scanViewFilter = ref('problems');
+  const scanSearchQuery = ref('');
+  const scanExpandedTables = reactive({});
+  const scanTableRowLimits = reactive({});
+
+  // ── Option C: Slide-over Drawer State ──
+  const scanDrawerOpen = ref(false);
+  const scanDrawerTable = ref(null);
+  const scanDrawerSearch = ref('');
+  const scanDrawerLvl = ref('all'); // 'all' | 'error' | 'warning'
+
+  // ── Scan Division Picker Dropdown State ──
+  const scanDropdownOpen = ref(false);
+  const scanProgress = reactive({
+    isScanning: false,
+    cancelling: false,
+    completedCount: 0,
+    totalCount: 0,
+    currentTable: null,
+    currentLabel: null,
+  });
+
+  let progressTimer = null;
+  let scanAbortController = null;
+
+  function showToast(msg, duration = 3500) {
+    if (!copiedToast) return;
+    copiedToast.value = msg;
+    setTimeout(() => {
+      if (copiedToast.value === msg) copiedToast.value = '';
+    }, duration);
+  }
+
+  function getAuthHeaders() {
+    return window.sjaAuth && typeof window.sjaAuth.getAuthHeaders === 'function'
+      ? window.sjaAuth.getAuthHeaders()
+      : {};
+  }
+
+  function syncExpandedDefaults(data) {
+    if (!data || !Array.isArray(data.tables)) return;
+    for (const t of data.tables) {
+      // Default tertutup rapi: semua tabel collapsed agar UI tidak berantakan
+      scanExpandedTables[t.table_name] = false;
+    }
+  }
+
+  async function loadScannerCatalog() {
+    try {
+      const res = await fetch('/api/scanner/catalog', { headers: getAuthHeaders() });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.success && Array.isArray(json.grouped)) {
+        scanCatalogGrouped.value = json.grouped;
+      }
+    } catch (err) {
+      console.warn('[Scanner] Catalog load error:', err.message);
+    }
+  }
+
+  async function loadScannerResults() {
+    try {
+      const res = await fetch('/api/scanner/results', { headers: getAuthHeaders() });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.success && json.data) {
+        scanData.value = json.data;
+        syncExpandedDefaults(json.data);
+        triggerDashboardEntranceAnimations();
+      }
+      if (json.success && json.progress && json.progress.isScanning) {
+        scanLoading.value = true;
+        Object.assign(scanProgress, json.progress);
+        startProgressPolling();
+      }
+    } catch (err) {
+      console.warn('[Scanner] Results load error:', err.message);
+    }
+  }
+
+  function startProgressPolling() {
+    stopProgressPolling();
+    progressTimer = setInterval(async () => {
+      try {
+        const res = await fetch('/api/scanner/progress', { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json.success && json.progress) {
+          Object.assign(scanProgress, json.progress);
+          if (json.data) {
+            scanData.value = json.data;
+            syncLiveDiagrams(json.data, false);
+          }
+          if (!json.progress.isScanning) {
+            stopProgressPolling();
+            scanLoading.value = false;
+            scanningSingleTable.value = '';
+            await loadScannerResults();
+          }
+        }
+      } catch {}
+    }, 800);
+  }
+
+  function stopProgressPolling() {
+    if (progressTimer) {
+      clearInterval(progressTimer);
+      progressTimer = null;
+    }
+    scanProgress.isScanning = false;
+    scanProgress.cancelling = false;
+    scanProgress.currentTable = null;
+    scanProgress.currentLabel = null;
+  }
+
+  async function cancelDataScan() {
+    if (!scanLoading.value || scanCancelling.value) return;
+    scanCancelling.value = true;
+    scanProgress.cancelling = true;
+    scanProgress.currentLabel = 'Membatalkan pemindaian...';
+    try {
+      const res = await fetch('/api/scanner/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || 'Gagal membatalkan pemindaian.');
+      }
+      if (!json.cancelled) {
+        // Jika backend sudah selesai lebih dulu
+        stopProgressPolling();
+        scanLoading.value = false;
+        scanCancelling.value = false;
+        await loadScannerResults();
+      }
+    } catch (err) {
+      if (scanAbortController) {
+        try { scanAbortController.abort(); } catch {}
+      }
+      showToast(err.message || 'Permintaan batal pemindaian dikirim.', 3000);
+    }
+  }
+
+  async function runDataScan(customTableName = null) {
+    if (scanLoading.value) return;
+    scanError.value = '';
+    scanLoading.value = true;
+    scanCancelling.value = false;
+    scanningSingleTable.value = customTableName || '';
+    scanAbortController = new AbortController();
+
+    let payload = { scope: 'all' };
+    if (customTableName) {
+      payload = { tableName: customTableName };
+    } else if (scanScope.value.startsWith('div:')) {
+      payload = { division: scanScope.value.slice(4) };
+    } else if (scanScope.value.startsWith('tbl:')) {
+      payload = { tableName: scanScope.value.slice(4) };
+    }
+
+    scanProgress.isScanning = true;
+    scanProgress.completedCount = 0;
+    scanProgress.totalCount = customTableName || payload.tableName ? 1 : 45;
+    scanProgress.currentLabel = customTableName ? customTableName : 'Menghubungkan ke Google Sheets...';
+    if (!customTableName && (!payload.division || payload.division === 'all')) {
+      const resetData = {
+        totalErrors: 0,
+        totalWarnings: 0,
+        scannedTables: 0,
+        problemTables: 0,
+        totalTables: 45,
+        divisionSummary: ['Produksi', 'QC', 'PA', 'RMW'].map((d) => ({
+          division: d,
+          errorCount: 0,
+          warningCount: 0,
+          scannedTables: 0,
+          problemTables: 0,
+        })),
+        tables: (scanData.value?.tables || []).map((t) => ({ ...t, status: 'unscanned', error_count: 0, warning_count: 0, issues: [] })),
+      };
+      scanData.value = resetData;
+      syncLiveDiagrams(resetData, true);
+    }
+    startProgressPolling();
+
+    try {
+      const res = await fetch('/api/scanner/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify(payload),
+        signal: scanAbortController ? scanAbortController.signal : undefined,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Gagal menjalankan pemindaian data.');
+      }
+      scanData.value = json.data;
+      if (customTableName) {
+        const tbl = json.data?.tables?.find((t) => t.table_name === customTableName);
+        if (tbl) {
+          scanExpandedTables[customTableName] = tbl.error_count > 0 || tbl.warning_count > 0 || tbl.status === 'failed';
+        }
+      } else {
+        for (const k of Object.keys(scanExpandedTables)) delete scanExpandedTables[k];
+        syncExpandedDefaults(json.data);
+      }
+
+      if (json.cancelled) {
+        showToast(`Pemindaian dibatalkan (${json.scannedTableCount || 0} tabel sempat dipindai & disimpan).`, 4000);
+      } else {
+        const totalFound = (json.scannedErrors || 0) + (json.scannedWarnings || 0);
+        if (totalFound > 0) {
+          showToast(`Pemindaian selesai (${json.durationSeconds}): ditemukan ${json.scannedErrors} error & ${json.scannedWarnings} peringatan di ${json.affectedTables} tabel.`, 4500);
+        } else {
+          showToast(`Pemindaian selesai (${json.durationSeconds}): seluruh ${json.scannedTableCount} tabel bersih tanpa error.`, 4000);
+        }
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError' || scanCancelling.value) {
+        showToast('Pemindaian data dibatalkan oleh pengguna.', 3500);
+        await loadScannerResults();
+      } else {
+        scanError.value = err.message || 'Gagal memindai Google Sheets.';
+        showToast(scanError.value, 4000);
+      }
+    } finally {
+      stopProgressPolling();
+      scanLoading.value = false;
+      scanCancelling.value = false;
+      scanAbortController = null;
+      scanningSingleTable.value = '';
+    }
+  }
+
+  async function clearScannerResults() {
+    if (scanLoading.value) return;
+    if (!confirm('Bersihkan seluruh riwayat hasil pemindaian dari tampilan? (Tidak mengubah data database produksi)')) return;
+    try {
+      const res = await fetch('/api/scanner/results', {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Gagal membersihkan hasil.');
+      scanData.value = json.data;
+      for (const k of Object.keys(scanExpandedTables)) delete scanExpandedTables[k];
+      syncLiveDiagrams(json.data, true);
+      showToast('Hasil pemindaian berhasil dibersihkan.', 3000);
+    } catch (err) {
+      scanError.value = err.message;
+    }
+  }
+
+  const scanTableSwitching = ref(false);
+
+  function updateSlidingPill(containerId, indicatorId, activeSelector) {
+    if (typeof document === 'undefined') return;
+    const container = document.getElementById(containerId);
+    const indicator = document.getElementById(indicatorId);
+    if (!container || !indicator) return;
+    const activeBtn = container.querySelector(activeSelector);
+    if (!activeBtn) return;
+
+    const left = activeBtn.offsetLeft;
+    const width = activeBtn.offsetWidth;
+    indicator.style.transform = `translateX(${left}px)`;
+    indicator.style.width = `${width}px`;
+    indicator.style.opacity = '1';
+  }
+
+  function updateKpiSlider() {
+    if (typeof document === 'undefined') return;
+    const grid = document.getElementById('bentoKpiGrid');
+    const slider = document.getElementById('kpiSliderIndicator');
+    if (!grid || !slider) return;
+
+    const divList = ['Produksi', 'QC', 'PA', 'RMW'];
+    const targetDiv = scanActiveDivision.value === 'all' ? 'Produksi' : scanActiveDivision.value;
+    const idx = Math.max(0, divList.indexOf(targetDiv));
+    grid.style.setProperty('--kpi-idx', String(idx));
+
+    if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+      const card = grid.querySelector(`[data-kpi-div="${targetDiv}"]`);
+      if (card) {
+        slider.style.transform = `translate3d(${card.offsetLeft}px, ${card.offsetTop}px, 0)`;
+        slider.style.width = `${card.offsetWidth}px`;
+        slider.style.height = `${card.offsetHeight}px`;
+      }
+    }
+    slider.style.opacity = '1';
+  }
+
+  function setScanDivision(div) {
+    if (!div) div = 'all';
+    scanActiveDivision.value = div;
+    
+    // Sync scope parameter untuk tombol scan
+    if (div === 'all') {
+      scanScope.value = 'all';
+    } else {
+      scanScope.value = 'div:' + div;
+    }
+
+    // Silky slow table crossfade transition (280ms)
+    scanTableSwitching.value = true;
+    setTimeout(() => {
+      scanTableSwitching.value = false;
+    }, 280);
+
+    // Animate sliding pill pada topbar dan physical slider pada 4 kartu KPI
+    setTimeout(() => {
+      updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${div}"]`);
+      updateKpiSlider();
+    }, 15);
+  }
+
+  function toggleScanDivisionFilter(div) {
+    const next = scanActiveDivision.value === div ? 'all' : div;
+    setScanDivision(next);
+  }
+
+  function setScanViewFilter(filter) {
+    scanViewFilter.value = filter;
+    scanTableSwitching.value = true;
+    setTimeout(() => {
+      scanTableSwitching.value = false;
+    }, 280);
+
+    setTimeout(() => {
+      updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${filter}"]`);
+    }, 15);
+  }
+
+  function syncAllBentoSlidersNow() {
+    updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${scanActiveDivision.value}"]`);
+    updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${scanViewFilter.value}"]`);
+    updateKpiSlider();
+  }
+
+  function initBentoAnimations() {
+    syncAllBentoSlidersNow();
+
+    setTimeout(syncAllBentoSlidersNow, 80);
+
+    // Re-posisi setelah animasi cascade entrance selesai (700ms)
+    setTimeout(syncAllBentoSlidersNow, 700);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => {
+      initBentoAnimations();
+    });
+  }
+
+  function toggleScanTableExpand(tableName) {
+    scanExpandedTables[tableName] = !scanExpandedTables[tableName];
+  }
+
+  function getScanRowLimit(tableName) {
+    return scanTableRowLimits[tableName] || 25;
+  }
+
+  function showMoreScanRows(tableName) {
+    scanTableRowLimits[tableName] = (scanTableRowLimits[tableName] || 25) + 50;
+  }
+
+  function formatScanTimestamp(ts) {
+    if (!ts) return 'Belum pernah dipindai';
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    return d.toLocaleString('id-ID', {
+      day: '2-digit', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    }) + ' WIB';
+  }
+
+  const scanDivisionCards = computed(() => {
+    if (scanData.value && Array.isArray(scanData.value.divisionSummary)) {
+      return scanData.value.divisionSummary;
+    }
+    return ['Produksi', 'QC', 'PA', 'RMW'].map((division) => ({
+      division,
+      totalTables: 0,
+      scannedTables: 0,
+      problemTables: 0,
+      errorCount: 0,
+      warningCount: 0,
+      failedCount: 0,
+    }));
+  });
+
+  const scanHasAnyScanned = computed(() => Boolean(scanData.value && scanData.value.scannedTables > 0));
+
+  const scanFilteredGroups = computed(() => {
+    if (!scanData.value || !Array.isArray(scanData.value.tables)) return [];
+    const divs = scanActiveDivision.value === 'all'
+      ? ['Produksi', 'QC', 'PA', 'RMW']
+      : [scanActiveDivision.value];
+    const q = (scanSearchQuery.value || '').trim().toLowerCase();
+
+    return divs.map((div) => {
+      const divTables = scanData.value.tables.filter((t) => t.division === div);
+      const filteredTables = divTables
+        .map((t) => {
+          let filteredIssues = t.issues || [];
+          if (scanViewFilter.value === 'error') {
+            filteredIssues = filteredIssues.filter((i) => i.severity === 'error');
+          } else if (scanViewFilter.value === 'warning') {
+            filteredIssues = filteredIssues.filter((i) => i.severity === 'warning');
+          }
+          if (q) {
+            filteredIssues = filteredIssues.filter((i) =>
+              (i.column_name || '').toLowerCase().includes(q) ||
+              (i.reason || '').toLowerCase().includes(q) ||
+              String(i.excel_row || '').includes(q) ||
+              (i.raw_value || '').toLowerCase().includes(q)
+            );
+          }
+          return { ...t, filteredIssues };
+        })
+        .filter((t) => {
+          if (q) {
+            const matchTable = (t.label || '').toLowerCase().includes(q) ||
+              (t.sheet_name || '').toLowerCase().includes(q) ||
+              (t.pic || '').toLowerCase().includes(q) ||
+              t.filteredIssues.length > 0;
+            if (!matchTable) return false;
+          }
+          if (scanViewFilter.value === 'all') return true;
+          if (scanViewFilter.value === 'error') return t.error_count > 0 || t.status === 'failed';
+          if (scanViewFilter.value === 'warning') return t.warning_count > 0;
+          return t.error_count > 0 || t.warning_count > 0 || t.status === 'failed';
+        });
+
+      const totalErr = divTables.reduce((s, t) => s + t.error_count, 0);
+      const totalWarn = divTables.reduce((s, t) => s + t.warning_count, 0);
+      const scannedCount = divTables.filter((t) => t.status !== 'unscanned').length;
+
+      return {
+        division: div,
+        totalTables: divTables.length,
+        scannedCount,
+        errorCount: totalErr,
+        warningCount: totalWarn,
+        tables: filteredTables,
+      };
+    }).filter((g) => g.tables.length > 0 || scanViewFilter.value === 'all');
+  });
+
+  const scanMaxDivisionIssues = computed(() => {
+    const cards = scanDivisionCards.value || [];
+    let max = 1;
+    for (const c of cards) {
+      const sum = (c.errorCount || 0) + (c.warningCount || 0);
+      if (sum > max) max = sum;
+    }
+    return max;
+  });
+
+  const scanRingStats = computed(() => {
+    const sc = scanData.value?.scannedTables || 0;
+    const pr = scanData.value?.problemTables || 0;
+    const percentFloat = sc > 0 ? (pr / sc) * 100 : 0;
+    const percent = Math.round(percentFloat);
+    const offset = Math.round(339.29 - (339.29 * (percentFloat / 100)));
+    return {
+      scanned: sc,
+      problem: pr,
+      clean: Math.max(0, sc - pr),
+      percent,
+      percentFloat: Number(percentFloat.toFixed(1)),
+      dashOffset: Math.max(0, Math.min(339.29, offset)),
+      totalAnomalies: (scanData.value?.totalErrors || 0) + (scanData.value?.totalWarnings || 0),
+    };
+  });
+
+  const scanProgressPercent = computed(() => {
+    if (!scanProgress.totalCount) return 0;
+    return Math.min(100, Math.round((scanProgress.completedCount / scanProgress.totalCount) * 100));
+  });
+
+  // ── Entrance & Tab-Switch Animated Telemetry ──
+  const animKpiValues = reactive({
+    Produksi: { error: 0, warning: 0 },
+    QC: { error: 0, warning: 0 },
+    PA: { error: 0, warning: 0 },
+    RMW: { error: 0, warning: 0 },
+  });
+
+  const animRingStats = reactive({
+    problem: 0,
+    clean: 0,
+    percent: 0,
+    percentText: '0%',
+    totalAnomalies: 0,
+    dashOffset: 339.29,
+  });
+
+  const animTotalErrors = ref(0);
+  const animTotalWarnings = ref(0);
+
+  const animBarWidths = reactive({
+    Produksi_error: 0,
+    Produksi_warning: 0,
+    QC_error: 0,
+    QC_warning: 0,
+    PA_error: 0,
+    PA_warning: 0,
+    RMW_error: 0,
+    RMW_warning: 0,
+  });
+
+  let activeAnimRaf = null;
+  let activeAnimTimer = null;
+
+  function cancelActiveAnimation() {
+    if (activeAnimRaf) {
+      cancelAnimationFrame(activeAnimRaf);
+      activeAnimRaf = null;
+    }
+    if (activeAnimTimer) {
+      clearTimeout(activeAnimTimer);
+      activeAnimTimer = null;
+    }
+  }
+
+  function syncLiveDiagrams(data, immediate = false) {
+    if (!data) return;
+    cancelActiveAnimation();
+
+    const sc = data.scannedTables || 0;
+    const pr = data.problemTables || 0;
+    const percentFloat = sc > 0 ? (pr / sc) * 100 : 0;
+    const percent = Math.round(percentFloat);
+    const offset = Math.round(339.29 - (339.29 * (percentFloat / 100)));
+    const dashOffset = Math.max(0, Math.min(339.29, offset));
+    const totalAnomalies = (data.totalErrors || 0) + (data.totalWarnings || 0);
+
+    const cards = data.divisionSummary || [];
+    let maxIssues = 1;
+    for (const c of cards) {
+      const sum = (c.errorCount || 0) + (c.warningCount || 0);
+      if (sum > maxIssues) maxIssues = sum;
+    }
+
+    const tgtErrors = data.totalErrors || 0;
+    const tgtWarnings = data.totalWarnings || 0;
+
+    animTotalErrors.value = tgtErrors;
+    animTotalWarnings.value = tgtWarnings;
+
+    ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+      const card = cards.find((c) => c.division === div);
+      const e = card?.errorCount || 0;
+      const w = card?.warningCount || 0;
+      animKpiValues[div].error = e;
+      animKpiValues[div].warning = w;
+      animBarWidths[div + '_error'] = e > 0 ? Math.max(3, Math.round((e / maxIssues) * 100)) : 0;
+      animBarWidths[div + '_warning'] = w > 0 ? Math.max(3, Math.round((w / maxIssues) * 100)) : 0;
+    });
+
+    animRingStats.problem = pr;
+    animRingStats.clean = Math.max(0, sc - pr);
+    animRingStats.percent = percent;
+    const pFloatNum = Number(percentFloat.toFixed(1));
+    animRingStats.percentText = (pFloatNum % 1 === 0 ? pFloatNum : pFloatNum.toFixed(1)).toString().replace('.', ',') + '%';
+    animRingStats.totalAnomalies = totalAnomalies;
+    animRingStats.dashOffset = dashOffset;
+
+    if (typeof document !== 'undefined') {
+      const ringEl = document.getElementById('bentoScanRing');
+      if (ringEl) {
+        ringEl.style.transition = immediate ? 'none' : 'stroke-dashoffset 0.6s cubic-bezier(0.16, 1, 0.3, 1)';
+        ringEl.style.strokeDashoffset = String(dashOffset);
+      }
+      const container = document.getElementById('dashboard-view-container');
+      if (container) {
+        const barSpans = container.querySelectorAll('.bento-track span');
+        barSpans.forEach((sp) => {
+          sp.style.transition = immediate ? 'none' : 'width 0.6s cubic-bezier(0.16, 1, 0.3, 1)';
+        });
+      }
+    }
+  }
+
+  function getAnimKpiNum(card) {
+    if (!card || card.scannedTables === 0) return 0;
+    const div = card.division;
+    if (card.errorCount > 0) return animKpiValues[div]?.error ?? card.errorCount;
+    if (card.warningCount > 0) return animKpiValues[div]?.warning ?? card.warningCount;
+    return 0;
+  }
+
+  function triggerDashboardEntranceAnimations() {
+    cancelActiveAnimation();
+
+    // 1. Restart CSS slideUpFade cascade entrance
+    const container = typeof document !== 'undefined' ? document.getElementById('dashboard-view-container') : null;
+    if (container) {
+      const cascadeEls = container.querySelectorAll('.cascade-entry');
+      cascadeEls.forEach((el) => {
+        el.style.animation = 'none';
+        void el.offsetHeight;
+        el.style.animation = '';
+      });
+    }
+
+    // 2. Resolve target metrics
+    const summary = scanDivisionCards.value || [];
+    const ring = scanRingStats.value || { problem: 0, clean: 0, percent: 0, percentFloat: 0, totalAnomalies: 0, dashOffset: 339.29 };
+    const maxIssues = scanMaxDivisionIssues.value || 1;
+    const tgtErrors = scanData.value?.totalErrors || 0;
+    const tgtWarnings = scanData.value?.totalWarnings || 0;
+    const targetPercent = ring.percentFloat || ring.percent || 0;
+
+    const targets = {
+      Produksi: { error: 0, warning: 0 },
+      QC: { error: 0, warning: 0 },
+      PA: { error: 0, warning: 0 },
+      RMW: { error: 0, warning: 0 },
+    };
+
+    summary.forEach((c) => {
+      if (targets[c.division]) {
+        targets[c.division].error = c.errorCount || 0;
+        targets[c.division].warning = c.warningCount || 0;
+      }
+    });
+
+    const targetBarWidths = {};
+    ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+      const e = targets[div]?.error || 0;
+      const w = targets[div]?.warning || 0;
+      targetBarWidths[div + '_error'] = e > 0 ? Math.max(3, Math.round((e / maxIssues) * 100)) : 0;
+      targetBarWidths[div + '_warning'] = w > 0 ? Math.max(3, Math.round((w / maxIssues) * 100)) : 0;
+    });
+
+    // 3. Immediately snap bars and ring to 0 / empty WITHOUT transition
+    const ringEl = typeof document !== 'undefined' ? document.getElementById('bentoScanRing') : null;
+    const barSpans = container ? container.querySelectorAll('.bento-track span') : [];
+
+    if (ringEl) {
+      ringEl.style.transition = 'none';
+      ringEl.style.strokeDashoffset = '339.29';
+    }
+    barSpans.forEach((sp) => {
+      sp.style.transition = 'none';
+      sp.style.width = '0%';
+    });
+
+    // Reset reactive animated states
+    ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+      animKpiValues[div].error = 0;
+      animKpiValues[div].warning = 0;
+      animBarWidths[div + '_error'] = 0;
+      animBarWidths[div + '_warning'] = 0;
+    });
+    animRingStats.problem = 0;
+    animRingStats.clean = 0;
+    animRingStats.percent = 0;
+    animRingStats.percentText = '0%';
+    animRingStats.totalAnomalies = 0;
+    animRingStats.dashOffset = 339.29;
+    animTotalErrors.value = 0;
+    animTotalWarnings.value = 0;
+
+    // Force browser reflow to seal the 0 / empty state
+    if (ringEl) void ringEl.getBoundingClientRect();
+    if (barSpans.length && barSpans[0]) void barSpans[0].getBoundingClientRect();
+
+    // 4. Stagger: Trigger gradual diagram growth at 200ms as card settles into view
+    activeAnimTimer = setTimeout(() => {
+      // Re-enable smooth spring transitions on DOM elements
+      if (ringEl) {
+        ringEl.style.transition = 'stroke-dashoffset 1.35s cubic-bezier(0.16, 1, 0.3, 1)';
+        ringEl.style.strokeDashoffset = String(ring.dashOffset);
+      }
+      barSpans.forEach((sp) => {
+        sp.style.transition = 'width 1.1s cubic-bezier(0.16, 1, 0.3, 1)';
+        const targetW = sp.getAttribute('data-target-w');
+        if (targetW) {
+          sp.style.width = targetW;
+        }
+      });
+
+      // Update reactive bindings as well
+      animRingStats.dashOffset = ring.dashOffset;
+      Object.keys(targetBarWidths).forEach((k) => {
+        animBarWidths[k] = targetBarWidths[k];
+      });
+
+      // 5. Start smooth RAF count-up (1000ms, cubic ease out)
+      const duration = 1000;
+      const startTime = performance.now();
+
+      function step(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = 1 - Math.pow(1 - progress, 3);
+
+        ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+          animKpiValues[div].error = Math.round(targets[div].error * ease);
+          animKpiValues[div].warning = Math.round(targets[div].warning * ease);
+        });
+
+        animRingStats.problem = Math.round(ring.problem * ease);
+        animRingStats.clean = Math.round(ring.clean * ease);
+        const currentPct = (targetPercent * ease).toFixed(1);
+        animRingStats.percent = Math.round(targetPercent * ease);
+        animRingStats.percentText = currentPct.replace('.', ',') + '%';
+        animRingStats.totalAnomalies = Math.round(ring.totalAnomalies * ease);
+        animTotalErrors.value = Math.round(tgtErrors * ease);
+        animTotalWarnings.value = Math.round(tgtWarnings * ease);
+
+        if (progress < 1) {
+          activeAnimRaf = requestAnimationFrame(step);
+        } else {
+          // Snap exact targets on finish
+          ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+            animKpiValues[div].error = targets[div].error;
+            animKpiValues[div].warning = targets[div].warning;
+          });
+          animRingStats.problem = ring.problem;
+          animRingStats.clean = ring.clean;
+          animRingStats.percent = ring.percent;
+          animRingStats.percentText = (targetPercent % 1 === 0 ? targetPercent : targetPercent.toFixed(1)).toString().replace('.', ',') + '%';
+          animRingStats.totalAnomalies = ring.totalAnomalies;
+          animRingStats.dashOffset = ring.dashOffset;
+          animTotalErrors.value = tgtErrors;
+          animTotalWarnings.value = tgtWarnings;
+          activeAnimRaf = null;
+        }
+      }
+
+      activeAnimRaf = requestAnimationFrame(step);
+
+      // Reposition sliding pill elements
+      initBentoAnimations();
+    }, 200);
+  }
+
+  // ── Option C: Slide-over Drawer Methods ──
+  function openScanDrawer(tbl) {
+    if (!tbl) return;
+    scanDrawerTable.value = tbl;
+    scanDrawerSearch.value = '';
+    scanDrawerLvl.value = 'all';
+    scanDrawerOpen.value = true;
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = 'hidden';
+    }
+  }
+
+  function closeScanDrawer() {
+    scanDrawerOpen.value = false;
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function setScanDrawerLvl(lvl) {
+    scanDrawerLvl.value = lvl;
+  }
+
+  const scanDrawerIssues = computed(() => {
+    const tbl = scanDrawerTable.value;
+    if (!tbl || !Array.isArray(tbl.issues)) return [];
+    const lvl = scanDrawerLvl.value;
+    const q = (scanDrawerSearch.value || '').trim().toLowerCase();
+
+    return tbl.issues.filter((iss) => {
+      const isImport = (iss.reason || '').startsWith('[IMPORT]');
+      if (lvl === 'import') {
+        if (!isImport) return false;
+      } else if (lvl === 'scanner') {
+        if (isImport) return false;
+      } else if (lvl !== 'all') {
+        if (iss.severity !== lvl) return false;
+      }
+      if (!q) return true;
+      return (
+        String(iss.excel_row || '').toLowerCase().includes(q) ||
+        (iss.column_name || '').toLowerCase().includes(q) ||
+        (iss.reason || '').toLowerCase().includes(q) ||
+        (iss.raw_value || '').toLowerCase().includes(q)
+      );
+    });
+  });
+
+  function copyScanAnomalyInfo(tblLabel, iss) {
+    const text = `[PT. SJA Traceability - Anomali Data]\nTabel: ${tblLabel || '-'}\nLokasi: Baris ${iss.excel_row || '-'} (Kolom: ${iss.column_name || '-'})\nTingkat: ${iss.severity === 'error' ? 'Error' : 'Peringatan'}\nMasalah: ${iss.reason || '-'}\nNilai Mentah: ${iss.raw_value || '-'}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast(`Info Baris ${iss.excel_row} disalin ke clipboard!`, 2500);
+      }).catch(() => {
+        showToast(`Info Baris ${iss.excel_row} disalin!`, 2500);
+      });
+    } else {
+      showToast(`Info Baris ${iss.excel_row} disalin!`, 2500);
+    }
+  }
+
+  // ── Scan Division Picker Dropdown Methods ──
+  function toggleScanDropdown() {
+    if (scanLoading.value) return;
+    scanDropdownOpen.value = !scanDropdownOpen.value;
+  }
+
+  function closeScanDropdown() {
+    scanDropdownOpen.value = false;
+  }
+
+  function startScanWithScope(scopeStr) {
+    scanDropdownOpen.value = false;
+    scanScope.value = scopeStr;
+    if (scopeStr.startsWith('div:')) {
+      const divName = scopeStr.slice(4);
+      setScanDivision(divName);
+    } else if (scopeStr === 'all') {
+      setScanDivision('all');
+    }
+    runDataScan();
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('click', (e) => {
+      const scanBtnWrap = document.getElementById('scanBtnWrap');
+      if (scanBtnWrap && !scanBtnWrap.contains(e.target)) {
+        scanDropdownOpen.value = false;
+      }
+    });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (scanDrawerOpen.value) closeScanDrawer();
+        if (scanDropdownOpen.value) closeScanDropdown();
+      }
+    });
+  }
+
+  function resolveIssueSheetUrl(iss, table) {
+    if (!iss) return table?.sheet_url || null;
+    if (iss.sheet_url && iss.sheet_url.includes('&range=')) return iss.sheet_url;
+    const base = iss.sheet_url || table?.sheet_url;
+    if (!base) return null;
+    if (iss.excel_row) {
+      const sep = base.includes('#') ? '&' : '#';
+      return `${base}${sep}range=A${iss.excel_row}`;
+    }
+    return base;
+  }
+
+  // Hitung berapa baris import rejection vs scanner anomaly di suatu tabel
+  function countImportRejections(tbl) {
+    if (!tbl || !Array.isArray(tbl.issues)) return 0;
+    return tbl.issues.filter((i) => (i.reason || '').startsWith('[IMPORT]')).length;
+  }
+
+  function isScannerIssue(iss) {
+    return !(iss.reason || '').startsWith('[IMPORT]');
+  }
+
+  function isImportIssue(iss) {
+    return (iss.reason || '').startsWith('[IMPORT]');
+  }
+
+  return {
+    scanCatalogGrouped,
+    resolveIssueSheetUrl,
+    scanScope,
+    scanLoading,
+    scanCancelling,
+    scanningSingleTable,
+    scanError,
+    scanData,
+    scanActiveDivision,
+    scanViewFilter,
+    scanSearchQuery,
+    scanExpandedTables,
+    scanProgress,
+    scanProgressPercent,
+    scanDivisionCards,
+    scanMaxDivisionIssues,
+    scanRingStats,
+    scanHasAnyScanned,
+    scanFilteredGroups,
+    loadScannerCatalog,
+    loadScannerResults,
+    runDataScan,
+    cancelDataScan,
+    clearScannerResults,
+    toggleScanDivisionFilter,
+    setScanDivision,
+    setScanViewFilter,
+    scanTableSwitching,
+    initBentoAnimations,
+    toggleScanTableExpand,
+    getScanRowLimit,
+    showMoreScanRows,
+    formatScanTimestamp,
+    // Option C Exports
+    scanDrawerOpen,
+    scanDrawerTable,
+    scanDrawerSearch,
+    scanDrawerLvl,
+    scanDrawerIssues,
+    openScanDrawer,
+    closeScanDrawer,
+    setScanDrawerLvl,
+    copyScanAnomalyInfo,
+    // Animated Telemetry Exports
+    syncLiveDiagrams,
+    animKpiValues,
+    animRingStats,
+    animBarWidths,
+    animTotalErrors,
+    animTotalWarnings,
+    getAnimKpiNum,
+    triggerDashboardEntranceAnimations,
+    // Scan Dropdown Exports
+    scanDropdownOpen,
+    toggleScanDropdown,
+    closeScanDropdown,
+    startScanWithScope,
+    // Import Rejection Helpers
+    countImportRejections,
+    isScannerIssue,
+    isImportIssue,
+  };
+};

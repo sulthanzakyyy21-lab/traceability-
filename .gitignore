@@ -2,11 +2,16 @@
 node_modules/
 package-lock.json.bak
 
-# Confidential Data Files (Raw Excel, CSV, Production Sheets)
+# Confidential Data Files & Large Backups (Raw Excel, CSV, SQL Dumps, Checksums)
 data sa/
 *.xlsx
 *.xls
 *.csv
+backups/*.sql
+backups/*.sha256
+Traceability_PT_Santos_Jaya_Abadi.html
+public/preview-*.html
+public/test_*.html
 
 # Scratch Development Scripts & Temporary Inspect Dumps
 scratch/
@@ -31,6 +36,12 @@ yarn-error.log*
 # Operating System Files
 Thumbs.db
 .DS_Store
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
 
 # IDE / Editor
 .vscode/

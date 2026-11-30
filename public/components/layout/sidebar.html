@@ -1,0 +1,330 @@
+  <!-- ── SIDEBAR NAVIGATION (LIGHT LIQUID GLASS RAIL — UI PREVIEW + FULL SYSTEM INTERACTIVITY) ── -->
+  <aside
+    :class="{ 'is-collapsed': !sidebarOpen }"
+    class="app-sidebar no-print flex-shrink-0 flex flex-col sticky select-none z-40"
+  >
+    <!-- Brand / Panel Toggle Header -->
+    <div
+      class="sidebar-brand-header flex items-center relative"
+      :class="{ 'is-floating': !sidebarOpen && isScrolledPastHeader }"
+    >
+      <!-- Panel Toggle Button (Ikon Panel Bar) -->
+      <div class="relative group flex items-center">
+        <button
+          type="button"
+          class="sidebar-floating-logo w-12 h-11 flex items-center justify-center flex-shrink-0 relative cursor-pointer rounded-[15px] bg-white/95 border border-[#e1e7e5] text-[#0f625c] shadow-xs"
+          @click="sidebarOpen = !sidebarOpen"
+          title="Buka / Tutup Sidebar"
+        >
+          <svg class="w-5 h-5 sidebar-panel-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <line x1="9" y1="3" x2="9" y2="21"></line>
+            <path d="M14 9l3 3-3 3"></path>
+          </svg>
+        </button>
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Buka / Tutup Sidebar</div>
+        </div>
+      </div>
+
+      <!-- Brand text + collapse btn — fade/slide smooth tanpa display:none -->
+      <div class="sidebar-brand-text leading-tight select-none">
+        <div class="font-extrabold text-[12.5px] text-[#13201e] tracking-tight whitespace-nowrap">PT. Santos Jaya Abadi</div>
+        <div class="text-[10.5px] text-[#0f625c] font-bold tracking-tight whitespace-nowrap">Traceability Platform</div>
+      </div>
+      <button
+        type="button"
+        @click="sidebarOpen = false"
+        class="sidebar-collapse-btn text-slate-500 hover:text-[#13201e] p-1 rounded-[10px] hover:bg-[#0f625c]/10 transition-all cursor-pointer"
+        title="Ciutkan Sidebar"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Navigation Menu Items -->
+    <nav
+      id="sidebar-nav-container"
+      :class="sidebarOpen ? 'overflow-y-auto overflow-x-hidden' : 'overflow-visible'"
+      class="relative flex-1 py-3 bg-transparent flex flex-col gap-1.5"
+    >
+      <!-- KAPSUL MELUNCUR (SLIDING FLOATING PILL) - AKTIF PADA MODE TERBUKA & TERTUTUP -->
+      <div id="sidebar-active-pill" aria-hidden="true"></div>
+
+      <!-- Item 1: Dashboard -->
+      <div class="relative group" data-tab="dashboard">
+        <button
+          type="button"
+          @click="activeTab = 'dashboard'"
+          :class="[
+            activeTab === 'dashboard' ? 'active' : '',
+            !sidebarOpen ? 'sidebar-item-collapsed' : ''
+          ]"
+          class="sidebar-item"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <div class="sidebar-label-text sidebar-item-text">
+            <span class="truncate font-bold text-[13px]">Dashboard</span>
+          </div>
+        </button>
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Dashboard</div>
+        </div>
+      </div>
+
+      <!-- Item 2: Batch Traceability (Accordion with Sub-Menu) -->
+      <div class="relative group" data-tab="pipeline">
+        <button
+          type="button"
+          @click="toggleBatchTraceMenu()"
+          :class="[
+            (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
+            !sidebarOpen ? 'sidebar-item-collapsed' : ''
+          ]"
+          class="sidebar-item"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="6" cy="6" r="3"></circle>
+            <circle cx="18" cy="12" r="3"></circle>
+            <path d="M6 9v6"></path>
+            <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
+          </svg>
+          <div class="sidebar-label-text sidebar-item-text">
+            <span class="truncate font-bold text-[13px]">Batch Traceability</span>
+          </div>
+        </button>
+
+        <!-- Sub-menu Accordion (Saat Sidebar Terbuka) -->
+        <div
+          class="sidebar-submenu-wrap"
+          :class="{ 'is-open': sidebarOpen && batchTraceMenuOpen }"
+        >
+          <div id="batch-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
+            <!-- BATCH SUB-MENU SLIDING PILL (120 FPS HARDWARE ACCELERATED) -->
+            <div id="batch-submenu-active-pill" aria-hidden="true"></div>
+
+            <!-- Sub-item 1: Pelacakan Alur Batch -->
+            <button
+              type="button"
+              data-sub-tab="pipeline"
+              @click.stop="selectBatchPipeline()"
+              :class="activeTab === 'pipeline'
+                ? 'text-[#0f625c] font-extrabold'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+              title="Tampilkan peta alur pelacakan batch 8 simpul produksi visual"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                  :class="activeTab === 'pipeline'
+                    ? 'bg-[#0f625c] scale-125'
+                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                ></span>
+                <span class="truncate">Pelacakan Alur Batch</span>
+              </div>
+            </button>
+
+            <!-- Sub-item 2: Form F/QC/01.030 -->
+            <button
+              type="button"
+              data-sub-tab="report"
+              @click.stop="selectBatchReport()"
+              :class="activeTab === 'report'
+                ? 'text-[#0f625c] font-extrabold'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+              title="Buka dokumen formulir resmi audit F/QC/01.030"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                  :class="activeTab === 'report'
+                    ? 'bg-[#0f625c] scale-125'
+                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                ></span>
+                <span class="truncate">Form F/QC/01.030</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Batch Traceability</div>
+          <div class="text-[10px] text-stone-300 font-normal">Alur Visual &amp; Form F/QC/01.030</div>
+        </div>
+      </div>
+
+      <!-- Item 3: Data Ingestion -->
+      <div class="relative group" data-tab="sync">
+        <button
+          type="button"
+          @click="activeTab = 'sync'"
+          :class="[
+            activeTab === 'sync' ? 'active' : '',
+            !sidebarOpen ? 'sidebar-item-collapsed' : ''
+          ]"
+          class="sidebar-item"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+            <path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"></path>
+            <line x1="12" y1="12" x2="12" y2="21"></line>
+            <polyline points="8 17 12 21 16 17"></polyline>
+          </svg>
+          <div class="sidebar-label-text sidebar-item-text">
+            <span class="truncate font-bold text-[13px]">Data Ingestion</span>
+          </div>
+        </button>
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Data Ingestion</div>
+        </div>
+      </div>
+
+      <!-- Item 4: Data Explorer (With PIC Sub-Menu & Collapsed Mini-Rail) -->
+      <div class="relative group" data-tab="pic">
+        <button
+          type="button"
+          @click="toggleDataExplorerMenu()"
+          :class="[
+            activeTab === 'pic' ? 'active' : '',
+            !sidebarOpen ? 'sidebar-item-collapsed' : ''
+          ]"
+          class="sidebar-item"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+          </svg>
+          <div class="sidebar-label-text sidebar-item-text">
+            <span class="truncate font-bold text-[13px]">Data Explorer</span>
+          </div>
+        </button>
+
+        <!-- Sub-menu Accordion (Saat Sidebar Terbuka) -->
+        <div
+          class="sidebar-submenu-wrap"
+          :class="{ 'is-open': sidebarOpen && dataExplorerMenuOpen }"
+        >
+          <div id="sidebar-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
+            <!-- SUB-MENU SLIDING PILL -->
+            <div id="submenu-active-pill" aria-hidden="true"></div>
+
+            <button
+              v-for="pic in picList"
+              :key="pic"
+              :data-sub-pic="pic"
+              type="button"
+              @click.stop="selectPicFromSidebar(pic)"
+              :class="activeTab === 'pic' && selectedPic === pic
+                ? 'text-[#0f625c] font-extrabold'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="relative z-10 w-full flex items-center px-2.5 py-1 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub bg-transparent border-0"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                  :class="activeTab === 'pic' && selectedPic === pic
+                    ? 'bg-[#0f625c] scale-125'
+                    : (getPicTablesCount(pic) > 0 ? 'bg-slate-400 group-hover/sub:bg-[#0f625c]' : 'bg-slate-300')"
+                ></span>
+                <span class="truncate">{{ pic }}</span>
+              </div>
+            </button>
+
+            <!-- Opsi Semua Divisi -->
+            <button
+              type="button"
+              data-sub-pic="Semua"
+              @click.stop="selectPicFromSidebar('Semua')"
+              :class="activeTab === 'pic' && selectedPic === 'Semua'
+                ? 'text-[#0f625c] font-extrabold'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="relative z-10 w-full flex items-center px-2.5 py-1 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub bg-transparent border-0"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                  :class="activeTab === 'pic' && selectedPic === 'Semua'
+                    ? 'bg-[#0f625c] scale-125'
+                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                ></span>
+                <span class="truncate">Semua Divisi</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tooltip untuk Tombol Utama Data Explorer saat Collapsed -->
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Data Explorer</div>
+          <div class="text-[10px] text-stone-300 font-normal">Database Records</div>
+        </div>
+
+        <!-- Mini-Rail PIC Chips dengan Sliding Pill (Saat Sidebar Tertutup / Collapsed) -->
+        <div
+          class="sidebar-mini-rail-wrap flex flex-col items-center"
+          :class="{ 'is-open': !sidebarOpen && dataExplorerMenuOpen }"
+        >
+          <div
+            id="mini-rail-chips-container"
+            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs"
+          >
+            <!-- MINI SLIDING PILL INDICATOR -->
+            <div id="mini-rail-active-pill" aria-hidden="true"></div>
+
+            <button
+              v-for="item in miniPicList"
+              :key="item.key"
+              :data-mini-pic="item.key"
+              type="button"
+              @click.stop="selectPicFromSidebar(item.key)"
+              :class="activeTab === 'pic' && selectedPic === item.key
+                ? 'text-white font-black'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="relative z-10 w-[36px] h-[24px] rounded-lg text-[10px] tracking-wider flex items-center justify-center font-mono transition-colors duration-200 cursor-pointer select-none bg-transparent border-0"
+            >
+              {{ item.code }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Sidebar Bottom Toggle & DB Status -->
+    <div class="sidebar-bottom-foot pt-3 border-t border-slate-200/70 flex flex-col items-center gap-2">
+      <button
+        type="button"
+        @click="sidebarOpen = true"
+        class="sidebar-expand-chevron w-9 h-9 rounded-xl text-slate-600 hover:text-[#0f625c] hover:bg-white/85 flex items-center justify-center cursor-pointer transition-all"
+        title="Buka Sidebar"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
+
+      <div
+        class="sidebar-db-status-pill"
+        :class="dbConnected ? 'is-online' : 'is-offline'"
+        :title="'Database MySQL: ' + (dbConnected ? 'Active' : 'Offline')"
+      >
+        <span class="sidebar-db-label">Database MySQL:</span>
+        <span class="flex items-center gap-1.5 font-extrabold">
+          <span class="relative flex h-2.5 w-2.5 shrink-0">
+            <span v-if="dbConnected" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#169c68] opacity-70"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5" :class="dbConnected ? 'bg-[#169c68]' : 'bg-rose-500'"></span>
+          </span>
+          <span class="sidebar-db-label">{{ dbConnected ? 'Active' : 'Offline' }}</span>
+        </span>
+      </div>
+    </div>
+  </aside>

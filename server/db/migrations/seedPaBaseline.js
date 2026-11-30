@@ -1,6 +1,13 @@
 const pool = require('../../db');
 
-async function seedPaBaseline() {
+async function seedPaBaseline({ allowOperational = false } = {}) {
+  const targetDb = String(process.env.DB_NAME || 'db_traceability_sja').trim();
+  const allowedByEnv = process.env.CI === 'true' || process.env.ALLOW_SEED_OPERATIONAL_DB === 'true';
+  if ((!process.env.DB_NAME || targetDb === 'db_traceability_sja') && !allowOperational && !allowedByEnv) {
+    throw new Error(
+      `seedPaBaseline ditolak: target database "${targetDb}" adalah database operasional. Set DB_NAME ke database uji terisolasi.`
+    );
+  }
   const [fwtExisting] = await pool.query(
     'SELECT id FROM `pa_fwt_t1` WHERE `Tanggal & Waktu` LIKE ? LIMIT 1',
     ['2026-08-22%']

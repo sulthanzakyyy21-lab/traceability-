@@ -11,11 +11,11 @@ export const KpiSummaryCards: React.FC<Props> = ({ data }) => {
   if (!data) return null;
 
   const packing = data.packing;
-  const productName = packing?.nama_produk || packing?.product_name || 'KAPAL API SPECIAL MIX';
-  const yieldVal = packing?.yield_val ?? packing?.yield ?? '-';
-  const rasioVal = packing?.rasio_val ?? packing?.rasio ?? '-';
+  const productName = packing?.nama_produk || packing?.product_name || 'Data tidak ditemukan';
+  const yieldVal = data.mass_balance?.yield_roasting ?? data.roasting?.yield_roasting ?? '-';
+  const rasioVal = data.mass_balance?.rasio_ic ?? data.mass_balance?.icRatio ?? '-';
   const outputKg = packing?.total_output_kg ?? packing?.output_kg ?? '-';
-  const outputBox = packing?.total_output_box ?? packing?.output_box ?? '-';
+  const outputBox = packing?.total_output_box ?? packing?.output_box ?? packing?.ok_box ?? '-';
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">

@@ -6,17 +6,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
 
 :root {
-  --coffee-950: #26160c;
-  --coffee-900: #3c2415;
-  --coffee-800: #4a2c1d;
-  --coffee-700: #693e29;
-  --coffee-600: #875034;
-  --coffee-500: #a86543;
-  --coffee-200: #e2cebf;
-  --coffee-100: #f4ede6;
-  --coffee-50:  #fdfaf7;
-  --canvas-bg:   #fbfaf8;
-  --border-subtle: #e7e5e4;
+  --coffee-950: #083344;
+  --coffee-900: #164e63;
+  --coffee-800: #0e7490;
+  --coffee-700: #0891b2;
+  --coffee-600: #06b6d4;
+  --coffee-500: #22d3ee;
+  --coffee-200: #a5f3fc;
+  --coffee-100: #cffafe;
+  --coffee-50:  #ecfeff;
+  --canvas-bg:   #f8fafc;
+  --border-subtle: #e2e8f0;
 }
 
 html {
@@ -98,10 +98,9 @@ body {
 .stagger-4 { animation-delay: 0.32s; }
 
 .reveal-on-scroll {
-  opacity: 0;
-  transform: translateY(16px);
-  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .reveal-on-scroll.is-revealed {
@@ -183,9 +182,9 @@ body {
   transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .modern-card-interactive:hover {
-  border-color: #875034;
+  border-color: #0f625c;
   transform: translateY(-2px);
-  box-shadow: 0 10px 25px -4px rgba(74, 44, 29, 0.1);
+  box-shadow: 0 10px 25px -4px rgba(15, 98, 92, 0.15);
 }
 
 /* ── MODERN DATA TABLES ── */
@@ -210,7 +209,7 @@ body {
 
 /* ── PARALLAX AMBIENT DEPTH ── */
 .ambient-pattern {
-  background-image: radial-gradient(rgba(120, 53, 15, 0.035) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(15, 98, 92, 0.06) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
@@ -220,22 +219,22 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #fbfaf8;
+  background: #e2e8f0;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d6d3d1;
+  background: #94a3b8;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a29e;
+  background: #0f625c;
 }
 
 /* ── COFFEE ROAST HERO & CLUSTER AMBIENT STYLES ── */
 .bg-coffee-ambient {
-  background-color: #fbfaf8;
+  background-color: #f8fafc;
   background-image: 
-    radial-gradient(at 0% 0%, rgba(120, 53, 15, 0.04) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(69, 26, 3, 0.05) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(15, 98, 92, 0.04) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(13, 82, 77, 0.03) 0px, transparent 50%);
 }
 
 /* ── SPRING PHYSICS & 120HZ TRANSITION TOKENS ── */
@@ -245,21 +244,21 @@ body {
 }
 
 .hero-coffee-banner {
-  background: linear-gradient(135deg, rgba(28, 14, 8, 0.94) 0%, rgba(46, 20, 10, 0.88) 50%, rgba(15, 7, 3, 0.96) 100%),
-              url('https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?q=80&w=1600&auto=format&fit=crop');
-  background-size: cover;
-  background-position: center;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 .cluster-coffee-bg {
-  background: linear-gradient(90deg, rgba(30, 14, 7, 0.95) 0%, rgba(58, 28, 14, 0.88) 55%, rgba(20, 10, 5, 0.96) 100%),
-              url('https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?q=80&w=1200&auto=format&fit=crop');
-  background-size: cover;
-  background-position: right center;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+  color: #0f172a !important;
 }
 
 .flow-ribbon-bg {
-  background: linear-gradient(90deg, rgba(120, 53, 15, 0.08) 0%, rgba(245, 158, 11, 0.05) 35%, rgba(255, 255, 255, 0.8) 75%);
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
 }
 
 /* ── 120HZ FLOATING ICON ANIMATIONS ── */
@@ -376,6 +375,53 @@ body {
 .animate-step-2 { animation: fadeInSlide 0.36s var(--spring-easing) forwards 0.06s; }
 .animate-step-3 { animation: fadeInSlide 0.40s var(--spring-easing) forwards 0.12s; }
 
+/* ── STAGGERED SLIDE-UP ANIMATIONS (FLOW CONTAINERS & METRICS) ── */
+@keyframes slideUpBox {
+  0% {
+    opacity: 0;
+    transform: translateY(48px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes slideUpItem {
+  0% {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.slide-up-box {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: slideUpBox 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.slide-up-box-1 {
+  animation-delay: 0.04s;
+}
+
+.slide-up-box-2 {
+  animation-delay: 0.20s;
+}
+
+.slide-up-item {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: slideUpItem 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.slide-up-header {
+  animation-delay: 0.10s;
+}
+
 /* ── PULSE GLOW FOR DATABASE & STATUS DOT ── */
 @keyframes pulseGlow {
   0%, 100% {
@@ -401,6 +447,13 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+  .slide-up-box,
+  .slide-up-item {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
 }
 
 /* =========================================================================
@@ -409,19 +462,19 @@ body {
    ========================================================================= */
 
 :root {
-  --bg: #faf8f5;
+  --bg: #f8fafc;
   --sf: #ffffff;
-  --tx: #2b2118;
-  --mu: #7a6e63;
-  --bd: #ebe4db;
-  --ac: #4a2c1a;
+  --tx: #0f172a;
+  --mu: #64748b;
+  --bd: #e2e8f0;
+  --ac: #0f625c;
   --acx: #ffffff;
-  --hl: #f2b81c;
-  --ok: #1f7a4d;
-  --okb: #e6f4ec;
-  --er: #c0392b;
-  --erb: #fbe9e7;
-  --dp: #f1ede7;
+  --hl: #0d524d;
+  --ok: #059669;
+  --okb: #ecfdf5;
+  --er: #dc2626;
+  --erb: #fef2f2;
+  --dp: #f1f5f9;
   color-scheme: light;
 }
 
@@ -444,8 +497,9 @@ body {
 
 /* ── CLEAN DASHBOARD COMPONENTS ── */
 .clean-wrap {
-  max-width: 960px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
 }
 
 .clean-title {
@@ -605,7 +659,7 @@ body {
   background: var(--ac);
   color: var(--acx);
   border-color: var(--ac);
-  box-shadow: 0 2px 8px rgba(74, 44, 26, 0.2);
+  box-shadow: 0 2px 8px rgba(15, 98, 92, 0.25);
 }
 
 .clean-chip:disabled {
@@ -1165,7 +1219,7 @@ select.clean-select option {
 }
 
 .wo-card.status-completed {
-  border-left: 4px solid #4a2c1d;
+  border-left: 4px solid #06b6d4;
 }
 
 .wo-card.status-draft {
@@ -1185,14 +1239,15 @@ select.clean-select option {
 }
 
 .wo-stepper-tab.active {
-  background: #fdfaf7;
-  color: #4a2c1d;
-  border: 1px solid #e2cebf;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .wo-stepper-tab.inactive {
   background: transparent;
-  color: #78716c;
+  color: #64748b;
 }
 
 .wo-step-num {
@@ -1204,16 +1259,184 @@ select.clean-select option {
   justify-content: center;
   font-size: 0.75rem;
   font-weight: 800;
-  shrink: 0;
+  flex-shrink: 0;
 }
 
 .wo-stepper-tab.active .wo-step-num {
-  background: #4a2c1d;
+  background: #0f625c;
   color: #ffffff;
 }
 
 .wo-stepper-tab.inactive .wo-step-num {
-  background: #e7e5e4;
-  color: #78716c;
+  background: #e2e8f0;
+  color: #64748b;
 }
+
+/* ── ANIMATEICONS SVG MICRO-ANIMATIONS (6s Loop & Hover Immediate Trigger - Smooth & Calm) ── */
+/* 1. Box / Package (Card 1) */
+@keyframes boxPerimeterAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  22% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes boxSpineAnim {
+  0%, 10% { stroke-dashoffset: 100; opacity: 0; }
+  16% { opacity: 1; }
+  28% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes boxBounceAnim {
+  0%, 20% { transform: scale(1) rotate(0deg); }
+  26% { transform: scale(1.08) rotate(-2deg); }
+  31% { transform: scale(0.98) rotate(1deg); }
+  36% { transform: scale(1) rotate(0deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.anim-box .box-perimeter {
+  stroke-dasharray: 100;
+  animation: boxPerimeterAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-box .box-spine {
+  stroke-dasharray: 100;
+  animation: boxSpineAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-box {
+  animation: boxBounceAnim 6s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+/* 2. Calendar (Card 2) */
+@keyframes calHanger1Anim {
+  0% { transform: translateY(-4px); opacity: 0; }
+  10% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes calHanger2Anim {
+  0%, 4% { transform: translateY(-4px); opacity: 0; }
+  14% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes calBodyAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  24% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes calHeaderAnim {
+  0%, 12% { transform: scaleX(0); opacity: 0; }
+  25% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+@keyframes calDatePopAnim {
+  0%, 18% { transform: scale(0); opacity: 0; }
+  26% { transform: scale(1.25); opacity: 1; }
+  32% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.anim-cal .cal-hanger-1 {
+  animation: calHanger1Anim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-hanger-2 {
+  animation: calHanger2Anim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-body {
+  stroke-dasharray: 100;
+  animation: calBodyAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-header-line {
+  transform-origin: 3px 10px;
+  animation: calHeaderAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-cal .cal-date {
+  transform-origin: center;
+  animation: calDatePopAnim 6s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+/* 3. Scale / Weight (Card 3) */
+@keyframes scalePillarAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  20% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes scaleTiltAnim {
+  0%, 8% { transform: rotate(0deg); }
+  16% { transform: rotate(-5deg); }
+  24% { transform: rotate(3.5deg); }
+  30% { transform: rotate(-1deg); }
+  35% { transform: rotate(0deg); }
+  100% { transform: rotate(0deg); }
+}
+.anim-scale .scale-pillar {
+  stroke-dasharray: 100;
+  animation: scalePillarAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-scale .scale-tilt-group {
+  transform-origin: 12px 6px;
+  animation: scaleTiltAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* 4. Trend Up (Card 4) */
+@keyframes trendPolylineAnim {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  24% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes trendArrowAnim {
+  0%, 18% { transform: scale(0); opacity: 0; }
+  26% { transform: scale(1.2) translate(1px, -1px); opacity: 1; }
+  32% { transform: scale(1) translate(0, 0); opacity: 1; }
+  100% { transform: scale(1) translate(0, 0); opacity: 1; }
+}
+.anim-trend .trend-polyline {
+  stroke-dasharray: 100;
+  animation: trendPolylineAnim 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.anim-trend .trend-arrow {
+  transform-origin: 22px 7px;
+  animation: trendArrowAnim 6s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+/* ── HOVER IMMEDIATE TRIGGER ON CARD (PLAYS INSTANTLY IN 2.4S) ── */
+.group:hover .box-perimeter { animation: boxPerimeterAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .box-spine { animation: boxSpineAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .anim-box { animation: boxBounceAnim 2.4s cubic-bezier(0.34, 1.2, 0.64, 1) forwards !important; }
+
+.group:hover .cal-hanger-1 { animation: calHanger1Anim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-hanger-2 { animation: calHanger2Anim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-body { animation: calBodyAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-header-line { animation: calHeaderAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .cal-date { animation: calDatePopAnim 2.4s cubic-bezier(0.34, 1.2, 0.64, 1) forwards !important; }
+
+.group:hover .scale-pillar { animation: scalePillarAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .scale-tilt-group { animation: scaleTiltAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+
+.group:hover .trend-polyline { animation: trendPolylineAnim 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards !important; }
+.group:hover .trend-arrow { animation: trendArrowAnim 2.4s cubic-bezier(0.34, 1.2, 0.64, 1) forwards !important; }
+
+@keyframes livingCardGlow {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(1.04);
+  }
+}
+
+.living-glow {
+  animation: livingCardGlow 6s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-box, .anim-cal, .anim-scale, .anim-trend, .living-glow,
+  .box-perimeter, .box-spine, .cal-hanger-1, .cal-hanger-2, .cal-body, .cal-header-line, .cal-date,
+  .scale-pillar, .scale-tilt-group, .trend-polyline, .trend-arrow {
+    animation: none !important;
+  }
+}
+
 
