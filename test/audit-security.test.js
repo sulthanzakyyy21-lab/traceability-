@@ -1,4 +1,4 @@
-const { test, describe, after } = require('node:test');
+const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,8 +7,13 @@ const { validatePasswordPolicy, COMMON_BLOCKLIST } = require('../server/utils/pa
 const { loginRateLimiter, recordLoginFailure, resetLoginFailure, MAX_ATTEMPTS } = require('../server/middleware/loginRateLimiter');
 const { securityHeaders } = require('../server/middleware/securityHeaders');
 const { recordAuditLog, getRecentAuditLogs } = require('../server/services/auditLogService');
+const { assertIsolatedTestDb } = require('./helpers/testDbGuard');
 
 describe('SJA-PRAS v1.0 Security, Audit & DR Controls', () => {
+
+  before(() => {
+    assertIsolatedTestDb();
+  });
 
   after(async () => {
     try {

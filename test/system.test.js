@@ -9,13 +9,13 @@ const { TraceQuerySchema } = require('../server/schemas/traceSchema');
 const { TableNameParamSchema, PicRowsQuerySchema } = require('../server/schemas/importSchema');
 const { parseBatch, formatAvg2 } = require('../server/utils/traceHelpers');
 const { seedPaBaseline } = require('../server/db/migrations/seedPaBaseline');
+const { assertIsolatedTestDb } = require('./helpers/testDbGuard');
 
 describe('Traceability System - Automated Monitoring & Validation', () => {
 
   before(async () => {
-    try {
-      await seedPaBaseline();
-    } catch {}
+    assertIsolatedTestDb();
+    await seedPaBaseline();
   });
 
   after(async () => {

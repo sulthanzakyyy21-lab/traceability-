@@ -3989,19 +3989,22 @@ createApp({
       tahun: 2026,
     });
 
-    const availableYears = ref([2026, 2025]);
+    const availableYears = ref([]);
 
     async function loadAvailableYears() {
       try {
         const res = await fetch('/api/trace/years');
         const data = await res.json();
-        if (data.years && Array.isArray(data.years) && data.years.length > 0) {
+        if (res.ok && data.success && Array.isArray(data.years)) {
           availableYears.value = data.years;
-          if (!availableYears.value.includes(traceForm.tahun)) {
+          if (data.years.length > 0 && !availableYears.value.includes(traceForm.tahun)) {
             traceForm.tahun = availableYears.value[0];
           }
+        } else {
+          availableYears.value = [];
         }
       } catch (err) {
+        availableYears.value = [];
         console.error('loadAvailableYears error:', err);
       }
     }
@@ -6098,8 +6101,9 @@ createApp({
         }
       });
       try {
-        const r = await fetch('/api/health');
-        dbConnected.value = r.ok;
+        const r = await fetch('/api/health/db');
+        const healthData = await r.json().catch(() => null);
+        dbConnected.value = Boolean(r.ok && healthData && healthData.db === 'connected');
       } catch {
         dbConnected.value = false;
       }

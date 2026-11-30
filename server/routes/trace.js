@@ -26,9 +26,13 @@ router.get('/years', async (req, res) => {
        ORDER BY yr DESC`
     );
     const years = rows.map((r) => r.yr).filter(Boolean);
-    res.json({ success: true, years: years.length > 0 ? years : [2026, 2025] });
+    res.json({ success: true, years });
   } catch (err) {
-    res.json({ success: false, years: [2026, 2025] });
+    res.status(500).json({
+      success: false,
+      years: [],
+      error: 'Gagal memuat daftar tahun produksi dari database.',
+    });
   }
 });
 

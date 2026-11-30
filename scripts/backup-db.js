@@ -23,24 +23,62 @@ async function createBackup() {
     'audit_session_state',
     'traceability_work_orders'
   ];
+  const mandatoryTables = new Set([
+    'packing_tower_1',
+    'packing_tower_2',
+    'dryer_tower_1',
+    'dryer_tower_2',
+    'evaporation_tower_1',
+    'evaporation_tower_2',
+    'extraction_tower_1',
+    'extraction_tower_2',
+    'roasting_probat',
+    'pa_fwt_t1',
+    'pa_cip_t1',
+    'users',
+    'audit_logs',
+  ]);
   const dump = {
-    version: '1.0',
+    version: '1.1',
     createdAt: new Date().toISOString(),
     system: 'Traceability System PT. Santos Jaya Abadi',
     tables: {},
-    summary: { totalTables: 0, totalRows: 0 },
+    tableStatus: {},
+    failedTables: [],
+    summary: {
+      totalTables: 0,
+      totalRows: 0,
+      expectedTables: tablesToBackup.length,
+      skippedMissingTables: 0,
+    },
   };
 
   for (const table of tablesToBackup) {
     try {
       const [rows] = await pool.query(`SELECT * FROM \`${table}\``);
+      if (!Array.isArray(rows)) {
+        throw new Error(`Hasil query tabel ${table} tidak berbentuk array.`);
+      }
       dump.tables[table] = rows;
+      dump.tableStatus[table] = 'ok';
       dump.summary.totalRows += rows.length;
       dump.summary.totalTables += 1;
-    } catch {
-      // Table may not exist yet if uninitialized
-      dump.tables[table] = [];
+    } catch (err) {
+      const isMissingTable = err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146);
+      if (isMissingTable && !mandatoryTables.has(table)) {
+        dump.tableStatus[table] = 'missing_optional';
+        dump.summary.skippedMissingTables += 1;
+        continue;
+      }
+      dump.tableStatus[table] = 'error';
+      dump.failedTables.push({ table, error: err?.message || 'Gagal membaca tabel' });
     }
+  }
+
+  if (dump.failedTables.length > 0 || dump.summary.totalTables === 0) {
+    const firstErr = dump.failedTables[0];
+    const detail = firstErr ? `${firstErr.table}: ${firstErr.error}` : '0 tabel berhasil dibaca';
+    throw new Error(`Backup dibatalkan karena gagal membaca database (${dump.failedTables.length} tabel gagal; ${detail}).`);
   }
 
   const dumpContent = JSON.stringify(dump, null, 2);

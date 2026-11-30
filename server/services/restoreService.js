@@ -2,19 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const pool = require('../db');
-const { ALLOWED_TABLES } = require('../tableConfig');
 const { createBackup, BACKUP_DIR } = require('./backupService');
+const { validateDumpBeforeRestore, buildRestorePlan } = require('./restoreValidator');
 
-const RESTORABLE_TABLES = new Set([
-  ...ALLOWED_TABLES,
-  'users',
-  'audit_logs',
-  'audit_manual_verifications',
-  'audit_session_state',
-  'traceability_work_orders',
-]);
-
-async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true } = {}) {
+async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true, allowEmptyRestore = false } = {}) {
   if (!fs.existsSync(jsonFilePath)) {
     throw new Error('File backup tidak ditemukan.');
   }
@@ -40,34 +31,32 @@ async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true } = {})
     throw new Error('Format file backup bukan JSON yang valid.');
   }
 
-  if (!dump || !dump.tables || typeof dump.tables !== 'object') {
-    throw new Error('Struktur file backup tidak valid (objek tables tidak ditemukan).');
+  const restorableEntries = validateDumpBeforeRestore(dump, { allowEmptyRestore });
+  const plan = await buildRestorePlan(pool, restorableEntries);
+
+  if (plan.length === 0) {
+    throw new Error('Tidak ada tabel yang cocok di database untuk dipulihkan.');
   }
 
-  const safety = await createBackup();
+  let safety;
+  try {
+    safety = await createBackup();
+  } catch (err) {
+    throw new Error(`Gagal membuat snapshot pengaman sebelum restore: ${err.message}`);
+  }
+
   const conn = await pool.getConnection();
   let restoredTables = 0;
   let restoredRows = 0;
 
   try {
+    await conn.beginTransaction();
     await conn.execute('SET FOREIGN_KEY_CHECKS = 0');
-    for (const [tbl, rows] of Object.entries(dump.tables)) {
-      if (!RESTORABLE_TABLES.has(tbl) || !Array.isArray(rows)) continue;
-
-      const [dbCols] = await conn.query(
-        `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
-        [tbl]
-      );
-      if (dbCols.length === 0) continue;
-      const validColSet = new Set(dbCols.map((c) => c.COLUMN_NAME));
-
+    for (const { tbl, rows, insertCols } of plan) {
       await conn.execute(`DELETE FROM \`${tbl}\``);
       restoredTables++;
 
       if (rows.length === 0) continue;
-
-      const insertCols = Object.keys(rows[0]).filter((c) => validColSet.has(c));
-      if (insertCols.length === 0) continue;
 
       const escapedCols = insertCols.map((c) => `\`${c}\``).join(', ');
       const rowPh = `(${insertCols.map(() => '?').join(', ')})`;
@@ -81,6 +70,14 @@ async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true } = {})
       }
     }
     await conn.execute('SET FOREIGN_KEY_CHECKS = 1');
+    await conn.commit();
+  } catch (err) {
+    try {
+      await conn.rollback();
+    } catch (rbErr) {
+      throw new Error(`Restore gagal (${err.message}) dan rollback gagal (${rbErr.message}). Snapshot pengaman: ${safety.backupFile}`);
+    }
+    throw new Error(`Restore dibatalkan dan di-rollback ke kondisi awal (${err.message}). Snapshot pengaman: ${safety.backupFile}`);
   } finally {
     try { await conn.execute('SET FOREIGN_KEY_CHECKS = 1'); } catch {}
     conn.release();

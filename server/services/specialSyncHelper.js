@@ -20,6 +20,7 @@ function buildRowKey(rowOrObj, cols, keyIndices, isObj) {
 
 async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
   keyCols = [], dateColName = null, fullSheetSync = true, minSheetRow = null,
+  allowDelete = true, hasRejectedRows = false,
 } = {}) {
   if (!rawRows || rawRows.length === 0) return { inserted: 0, updated: 0, deleted: 0, total: 0 };
 
@@ -41,12 +42,19 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
   }
 
   let minWindowDate = null;
+  let maxWindowDate = null;
   if (dateIdx !== -1) {
     for (const r of validRows) {
       const d = parseNormalizedDate(r[dateIdx]);
-      if (d && d >= '2020-01-01' && (!minWindowDate || d < minWindowDate)) minWindowDate = d;
+      if (d && d >= '2020-01-01') {
+        if (!minWindowDate || d < minWindowDate) minWindowDate = d;
+        if (!maxWindowDate || d > maxWindowDate) maxWindowDate = d;
+      }
     }
   }
+  const validNums = sheetNums.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  const minValidRow = validNums.length > 0 ? Math.min(...validNums) : null;
+  const maxValidRow = validNums.length > 0 ? Math.max(...validNums) : null;
 
   const escapedCols = cols.map((c) => `\`${c}\``).join(', ');
   let whereSql = '';
@@ -88,27 +96,40 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
   }
 
   let toDeleteIds = [];
-  if (validRows.length > 0 && existingRows.length > 0) {
+  if (allowDelete && !hasRejectedRows && validRows.length > 0 && existingRows.length > 0) {
+    const isRowInWindow = (er) => {
+      const erDate = dateColName ? parseNormalizedDate(er[dateColName]) : null;
+      if (fullSheetSync) {
+        if (minWindowDate && maxWindowDate) {
+          if (erDate) return erDate >= minWindowDate && erDate <= maxWindowDate;
+          return (
+            er.sheet_row != null &&
+            minValidRow != null &&
+            maxValidRow != null &&
+            Number(er.sheet_row) >= minValidRow &&
+            Number(er.sheet_row) <= maxValidRow
+          );
+        }
+        return !dateColName || (!erDate && er.sheet_row != null);
+      }
+      return (
+        (minSheetRow != null && er.sheet_row != null && Number(er.sheet_row) >= minSheetRow) ||
+        (erDate && minWindowDate && maxWindowDate && erDate >= minWindowDate && erDate <= maxWindowDate)
+      );
+    };
+
     let inWindowCount = 0;
     const candidateDeletes = [];
     for (const er of existingRows) {
-      const erDate = dateColName ? parseNormalizedDate(er[dateColName]) : null;
-      const inWin = fullSheetSync
-        ? ((minWindowDate && erDate && erDate >= minWindowDate) || (!minWindowDate) || (!erDate && er.sheet_row != null))
-        : ((minSheetRow != null && er.sheet_row != null && Number(er.sheet_row) >= minSheetRow) || (erDate && minWindowDate && erDate >= minWindowDate));
-      if (inWin) inWindowCount++;
+      if (isRowInWindow(er)) inWindowCount++;
     }
     for (const bucket of sigBuckets.values()) {
       for (const er of bucket) {
         if (keyIndices.length > 0 && incomingKeySet.has(buildRowKey(er, cols, keyIndices, true))) continue;
-        const erDate = dateColName ? parseNormalizedDate(er[dateColName]) : null;
-        const inWin = fullSheetSync
-          ? ((minWindowDate && erDate && erDate >= minWindowDate) || (!minWindowDate) || (!erDate && er.sheet_row != null))
-          : ((minSheetRow != null && er.sheet_row != null && Number(er.sheet_row) >= minSheetRow) || (erDate && minWindowDate && erDate >= minWindowDate));
-        if (inWin) candidateDeletes.push(er.id);
+        if (isRowInWindow(er)) candidateDeletes.push(er.id);
       }
     }
-    if (inWindowCount === 0 || validRows.length >= Math.floor(inWindowCount * 0.7)) {
+    if (inWindowCount === 0 || validRows.length * 10 >= inWindowCount * 7) {
       toDeleteIds = candidateDeletes;
     }
   }

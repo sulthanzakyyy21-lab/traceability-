@@ -78,8 +78,10 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
     return { imported: 0, duplicates: inBatchDuplicates, table: tableName, message: 'Tidak ada baris data unik untuk diproses. Database tidak diubah.' };
   }
 
+  const allowDelete = fullSheetSync && options.allowDelete !== false && rejectedRows.length === 0;
   const { toInsert, toDeleteIds, sheetRowUpdates, dbDuplicates } = await computeExcelDiff(
-    tableName, columns, rowsToProcess, rowSheetNums, { fullSheetSync }
+    tableName, columns, rowsToProcess, rowSheetNums,
+    { fullSheetSync, allowDelete, hasRejectedRows: rejectedRows.length > 0 }
   );
 
   if (toInsert.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {

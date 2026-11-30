@@ -117,10 +117,8 @@ require('./services/auditSessionService').initSessionTable().catch(e => console.
 require('./services/workOrderService').initWorkOrderTable().catch(e => console.error('[WorkOrderMigration] Error:', e.message));
 require('./services/scannerStorageService').initScannerTables().catch(e => console.error('[ScannerMigration] Error:', e.message));
 
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
+// Health check (liveness at /api/health, MySQL readiness at /api/health/db)
+app.use('/api/health', require('./routes/health'));
 
 // Reject unknown /api/* routes with JSON 404 instead of SPA HTML
 app.use('/api', (req, res) => {

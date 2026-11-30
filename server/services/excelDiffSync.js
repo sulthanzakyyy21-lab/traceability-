@@ -28,7 +28,13 @@ function extractRowDate(rowOrObj, columns, dateIndices, isObj) {
   return null;
 }
 
-async function computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums, { fullSheetSync = false } = {}) {
+async function computeExcelDiff(
+  tableName,
+  columns,
+  rowsToProcess,
+  rowSheetNums,
+  { fullSheetSync = false, allowDelete = true, hasRejectedRows = false } = {}
+) {
   const escapedCols = columns.map((c) => `\`${c}\``).join(', ');
   const [existingRows] = await pool.query(`SELECT id, sheet_row, ${escapedCols} FROM \`${tableName}\``);
 
@@ -67,32 +73,48 @@ async function computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums,
   }
 
   let toDeleteIds = [];
-  if (fullSheetSync && rowsToProcess.length > 0) {
+  if (fullSheetSync && allowDelete && !hasRejectedRows && rowsToProcess.length > 0) {
     const dateIndices = findDateColIndices(columns);
     let minSheetDate = null;
+    let maxSheetDate = null;
     for (const r of rowsToProcess) {
       const d = extractRowDate(r, columns, dateIndices, false);
-      if (d && (!minSheetDate || d < minSheetDate)) minSheetDate = d;
+      if (d) {
+        if (!minSheetDate || d < minSheetDate) minSheetDate = d;
+        if (!maxSheetDate || d > maxSheetDate) maxSheetDate = d;
+      }
     }
 
-    if (minSheetDate) {
+    const validSheetNums = (rowSheetNums || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    const minSheetRow = validSheetNums.length > 0 ? Math.min(...validSheetNums) : null;
+    const maxSheetRow = validSheetNums.length > 0 ? Math.max(...validSheetNums) : null;
+
+    if (minSheetDate && maxSheetDate) {
+      const isInWindow = (er) => {
+        const erDate = extractRowDate(er, columns, dateIndices, true);
+        if (erDate) return erDate >= minSheetDate && erDate <= maxSheetDate;
+        return (
+          er.sheet_row != null &&
+          minSheetRow != null &&
+          maxSheetRow != null &&
+          Number(er.sheet_row) >= minSheetRow &&
+          Number(er.sheet_row) <= maxSheetRow
+        );
+      };
+
       let inWindowCount = 0;
       for (const er of existingRows) {
-        const erDate = extractRowDate(er, columns, dateIndices, true);
-        if ((erDate && erDate >= minSheetDate) || (!erDate && er.sheet_row != null)) inWindowCount++;
+        if (isInWindow(er)) inWindowCount++;
       }
 
       const candidateDeletes = [];
       for (const bucket of sigBuckets.values()) {
         for (const er of bucket) {
-          const erDate = extractRowDate(er, columns, dateIndices, true);
-          if ((erDate && erDate >= minSheetDate) || (!erDate && er.sheet_row != null)) {
-            candidateDeletes.push(er.id);
-          }
+          if (isInWindow(er)) candidateDeletes.push(er.id);
         }
       }
 
-      if (inWindowCount === 0 || rowsToProcess.length >= Math.floor(inWindowCount * 0.7)) {
+      if (inWindowCount === 0 || rowsToProcess.length * 10 >= inWindowCount * 7) {
         toDeleteIds = candidateDeletes;
       }
     }
