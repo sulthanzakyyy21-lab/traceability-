@@ -1,26 +1,17 @@
 const pool = require('../db');
+const { migrateVerificationSchema } = require('../db/migrations/migrateVerificationSchema');
+const { recordAuditLog } = require('./auditLogService');
+const {
+  createHttpError,
+  isVerificationComplete,
+  validateDivisionRequest,
+  resolveAuditActionAndReason,
+} = require('./verificationHelpers');
+const { buildDivisionUpdate, syncRelatedStatusTx } = require('./verificationTxHelpers');
 
 async function initVerificationTable() {
-  const sql = `
-  CREATE TABLE IF NOT EXISTS \`audit_manual_verifications\` (
-    \`id\` INT AUTO_INCREMENT PRIMARY KEY,
-    \`no_batch\` VARCHAR(64) NOT NULL,
-    \`tahun\` INT NOT NULL,
-    \`tower\` VARCHAR(10) NOT NULL,
-    \`konsentrasi_lye\` VARCHAR(64) DEFAULT NULL,
-    \`helper_packing\` VARCHAR(255) DEFAULT NULL,
-    \`pic_pa\` VARCHAR(100) DEFAULT NULL,
-    \`pic_produksi\` VARCHAR(100) DEFAULT NULL,
-    \`duration_seconds\` INT DEFAULT 0,
-    \`status_pa\` VARCHAR(20) NOT NULL DEFAULT 'draft',
-    \`status_produksi\` VARCHAR(20) NOT NULL DEFAULT 'draft',
-    \`verified_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY \`uq_batch_year_tower\` (\`no_batch\`, \`tahun\`, \`tower\`)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-  `;
   try {
-    await pool.query(sql);
+    await migrateVerificationSchema();
   } catch (err) {
     console.error('[VerificationService] Init table error:', err.message);
   }
@@ -42,107 +33,143 @@ async function getVerification(batch, tahun, tower) {
   }
 }
 
-async function saveVerification(payload) {
-  const {
-    no_batch, tahun, tower, konsentrasi_lye, helper_packing,
-    pic_pa, pic_produksi, duration_seconds,
-    status_pa, status_produksi, action
-  } = payload;
+async function saveVerification(payload, actor, auditMeta = {}) {
+  validateDivisionRequest(actor, payload);
 
-  const cleanBatch = String(no_batch || '').trim();
-  const cleanYear = parseInt(tahun, 10) || 2026;
-  const cleanTower = String(tower || '1').trim();
-  const durSec = parseInt(duration_seconds, 10) || 0;
+  const cleanBatch = String(payload.no_batch || '').trim();
+  if (!cleanBatch) throw createHttpError(400, 'no_batch wajib diisi.');
+  const cleanYear = parseInt(payload.tahun, 10) || 2026;
+  const cleanTower = String(payload.tower || '1').trim();
 
-  const existing = await getVerification(cleanBatch, cleanYear, cleanTower);
-  let newStatusPa = status_pa || existing?.status_pa || 'draft';
-  let newStatusProd = status_produksi || existing?.status_produksi || 'draft';
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
 
-  if (action === 'unverify_pa') newStatusPa = 'draft';
-  if (action === 'unverify_produksi') newStatusProd = 'draft';
+    const [insRes] = await conn.query(
+      `INSERT IGNORE INTO \`audit_manual_verifications\`
+         (\`no_batch\`, \`tahun\`, \`tower\`, \`status_pa\`, \`status_produksi\`, \`verified_at\`)
+       VALUES (?, ?, ?, 'draft', 'draft', NULL)`,
+      [cleanBatch, cleanYear, cleanTower]
+    );
+    const isNewRow = insRes.affectedRows === 1;
 
-  const sql = `
-    INSERT INTO \`audit_manual_verifications\`
-      (\`no_batch\`, \`tahun\`, \`tower\`, \`konsentrasi_lye\`, \`helper_packing\`, \`pic_pa\`, \`pic_produksi\`, \`duration_seconds\`, \`status_pa\`, \`status_produksi\`, \`verified_at\`)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
-    ON DUPLICATE KEY UPDATE
-      \`konsentrasi_lye\` = COALESCE(VALUES(\`konsentrasi_lye\`), \`konsentrasi_lye\`),
-      \`helper_packing\` = COALESCE(VALUES(\`helper_packing\`), \`helper_packing\`),
-      \`pic_pa\` = COALESCE(VALUES(\`pic_pa\`), \`pic_pa\`),
-      \`pic_produksi\` = COALESCE(VALUES(\`pic_produksi\`), \`pic_produksi\`),
-      \`status_pa\` = VALUES(\`status_pa\`),
-      \`status_produksi\` = VALUES(\`status_produksi\`),
-      \`duration_seconds\` = CASE WHEN VALUES(\`duration_seconds\`) > 0 THEN VALUES(\`duration_seconds\`) ELSE \`duration_seconds\` END,
-      \`verified_at\` = NOW();
-  `;
+    const [lockedRows] = await conn.query(
+      'SELECT * FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = ? AND `tower` = ? LIMIT 1 FOR UPDATE',
+      [cleanBatch, cleanYear, cleanTower]
+    );
+    const existing = lockedRows[0];
+    const beforeData = isNewRow ? null : { ...existing };
 
-  await pool.query(sql, [
-    cleanBatch, cleanYear, cleanTower,
-    konsentrasi_lye !== undefined ? konsentrasi_lye : (existing?.konsentrasi_lye || null),
-    helper_packing !== undefined ? helper_packing : (existing?.helper_packing || null),
-    pic_pa !== undefined ? pic_pa : (existing?.pic_pa || null),
-    pic_produksi !== undefined ? pic_produksi : (existing?.pic_produksi || null),
-    durSec, newStatusPa, newStatusProd
-  ]);
+    const { sets, params, durSec, action } = buildDivisionUpdate(actor, payload, existing);
+    await conn.query(
+      `UPDATE \`audit_manual_verifications\` SET ${sets.join(', ')} WHERE \`id\` = ?`,
+      [...params, existing.id]
+    );
 
-  const verified = await getVerification(cleanBatch, cleanYear, cleanTower);
-  const isComplete = Boolean(
-    verified && verified.konsentrasi_lye && verified.helper_packing &&
-    verified.status_pa === 'verified' && verified.status_produksi === 'verified'
-  );
+    const [afterRows] = await conn.query('SELECT * FROM `audit_manual_verifications` WHERE `id` = ? LIMIT 1', [existing.id]);
+    let verified = afterRows[0];
+    const isComplete = isVerificationComplete(verified);
 
-  if (isComplete) {
-    try {
-      const dur = durSec || verified.duration_seconds || 1;
-      await pool.query(
-        "UPDATE `audit_session_state` SET `status` = 'completed', `end_time` = NOW(), `duration_seconds` = CASE WHEN `duration_seconds` = 0 THEN ? ELSE `duration_seconds` END WHERE `no_batch` = ? OR `session_key` = ?",
-        [dur, cleanBatch, cleanBatch]
-      );
-      await pool.query(
-        "UPDATE `traceability_work_orders` SET `status` = 'completed', `duration` = ?, `manual_total_waktu` = ? WHERE `no_batch` = ?",
-        [`${dur} detik`, `${dur} detik`, cleanBatch]
-      );
-    } catch (_) {}
-  } else if (action === 'unverify_pa' || action === 'unverify_produksi') {
-    try {
-      await pool.query(
-        "UPDATE `audit_session_state` SET `status` = 'running' WHERE `no_batch` = ? OR `session_key` = ?",
-        [cleanBatch, cleanBatch]
-      );
-      await pool.query(
-        "UPDATE `traceability_work_orders` SET `status` = 'running' WHERE `no_batch` = ?",
-        [cleanBatch]
-      );
-    } catch (_) {}
+    if (isComplete && !verified.verified_at) {
+      await conn.query('UPDATE `audit_manual_verifications` SET `verified_at` = NOW() WHERE `id` = ?', [existing.id]);
+      const [reRead] = await conn.query('SELECT * FROM `audit_manual_verifications` WHERE `id` = ? LIMIT 1', [existing.id]);
+      verified = reRead[0];
+    } else if (!isComplete && verified.verified_at) {
+      await conn.query('UPDATE `audit_manual_verifications` SET `verified_at` = NULL WHERE `id` = ?', [existing.id]);
+      const [reRead] = await conn.query('SELECT * FROM `audit_manual_verifications` WHERE `id` = ? LIMIT 1', [existing.id]);
+      verified = reRead[0];
+    }
+
+    await syncRelatedStatusTx(conn, { cleanBatch, durSec, verified, isComplete, action, actorRole: actor.role });
+
+    const { auditAction, reason } = resolveAuditActionAndReason({
+      actor,
+      action,
+      batch: cleanBatch,
+      verified,
+      isComplete,
+      reason: payload.reason,
+    });
+
+    await recordAuditLog({
+      userId: actor.id,
+      username: actor.username,
+      role: actor.role,
+      action: auditAction,
+      tableName: 'audit_manual_verifications',
+      recordId: cleanBatch,
+      beforeData,
+      afterData: verified,
+      ipAddress: auditMeta.ipAddress || null,
+      reason,
+      conn,
+      throwOnError: true,
+    });
+
+    await conn.commit();
+    return verified;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
   }
-  return verified;
 }
 
-async function resetVerification(batch, tahun, tower) {
+async function resetVerification(batch, tahun, tower, actor, auditMeta = {}) {
+  const cleanBatch = String(batch || '').trim();
+  if (!cleanBatch) throw createHttpError(400, 'no_batch wajib diisi.');
+  const cleanYear = parseInt(tahun, 10) || 2026;
+  const cleanTower = String(tower || '1').trim();
+  const numOnly = cleanBatch.replace(/^[a-zA-Z]/, '');
+  const withA = cleanBatch.startsWith('A') ? cleanBatch : `A${cleanBatch}`;
+
+  const conn = await pool.getConnection();
   try {
-    const cleanBatch = String(batch || '').trim();
-    const cleanYear = parseInt(tahun, 10) || 2026;
-    const cleanTower = String(tower || '1').trim();
-    const numOnly = cleanBatch.replace(/^[a-zA-Z]/, '');
-    const withA = cleanBatch.startsWith('A') ? cleanBatch : `A${cleanBatch}`;
-    await pool.query(
+    await conn.beginTransaction();
+
+    const [beforeRows] = await conn.query(
+      'SELECT * FROM `audit_manual_verifications` WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ? FOR UPDATE',
+      [cleanBatch, numOnly, withA, cleanYear, cleanTower]
+    );
+
+    const [delRes] = await conn.query(
       'DELETE FROM `audit_manual_verifications` WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ?',
       [cleanBatch, numOnly, withA, cleanYear, cleanTower]
     );
-    try {
-      await pool.query(
-        "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)",
-        [cleanBatch, numOnly, withA, cleanBatch, numOnly, withA]
-      );
-      await pool.query(
-        "UPDATE `traceability_work_orders` SET `status` = 'draft', `duration` = '', `manual_total_waktu` = '', `timer_data` = JSON_OBJECT('status', 'idle', 'elapsedSeconds', 0, 'startTime', null, 'endTime', null, 'intervalId', null) WHERE `no_batch` IN (?, ?, ?)",
-        [cleanBatch, numOnly, withA]
-      );
-    } catch (_) {}
-    return true;
+
+    await conn.query(
+      "UPDATE `audit_session_state` SET `status` = 'idle', `start_time` = NULL, `end_time` = NULL, `duration_seconds` = 0 WHERE `no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)",
+      [cleanBatch, numOnly, withA, cleanBatch, numOnly, withA]
+    );
+
+    await conn.query(
+      "UPDATE `traceability_work_orders` SET `status` = 'draft', `duration` = '', `manual_total_waktu` = '', `timer_data` = JSON_OBJECT('status', 'idle', 'elapsedSeconds', 0, 'startTime', null, 'endTime', null, 'intervalId', null) WHERE `no_batch` IN (?, ?, ?)",
+      [cleanBatch, numOnly, withA]
+    );
+
+    await recordAuditLog({
+      userId: actor?.id || null,
+      username: actor?.username || 'system',
+      role: actor?.role || 'system',
+      action: 'RESET_VERIF',
+      tableName: 'audit_manual_verifications',
+      recordId: cleanBatch,
+      beforeData: beforeRows,
+      afterData: null,
+      ipAddress: auditMeta.ipAddress || null,
+      reason: `Reset verifikasi manual batch ${cleanBatch} (Tower ${cleanTower})`,
+      conn,
+      throwOnError: true,
+    });
+
+    await conn.commit();
+    return { deleted: delRes.affectedRows, beforeCount: beforeRows.length };
   } catch (err) {
-    console.error('[VerificationService] resetVerification error:', err.message);
-    return false;
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
   }
 }
 
@@ -150,5 +177,5 @@ module.exports = {
   initVerificationTable,
   getVerification,
   saveVerification,
-  resetVerification
+  resetVerification,
 };

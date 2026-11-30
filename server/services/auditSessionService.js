@@ -1,5 +1,6 @@
 const pool = require('../db');
 const { getVerification } = require('./verificationService');
+const { isVerificationComplete } = require('./verificationHelpers');
 const { initSessionTable } = require('./sessionInit');
 
 function getBatchVariants(b) {
@@ -52,10 +53,7 @@ async function getActiveSession(filter = {}) {
     }
 
     const verification = await getVerification(row.no_batch, row.tahun, row.tower);
-    const isVerifDone = Boolean(
-      verification?.konsentrasi_lye && verification?.helper_packing &&
-      verification?.status_pa === 'verified' && verification?.status_produksi === 'verified'
-    );
+    const isVerifDone = isVerificationComplete(verification);
 
     if (row.status === 'running' && isVerifDone) {
       const startMs = row.start_time ? new Date(row.start_time).getTime() : Date.now();

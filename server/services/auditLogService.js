@@ -16,12 +16,15 @@ async function recordAuditLog({
   afterData = null,
   ipAddress = null,
   reason = null,
+  conn = null,
+  throwOnError = false,
 }) {
   try {
     const beforeStr = beforeData ? (typeof beforeData === 'string' ? beforeData : JSON.stringify(beforeData)) : null;
     const afterStr = afterData ? (typeof afterData === 'string' ? afterData : JSON.stringify(afterData)) : null;
+    const executor = conn || pool;
 
-    const [res] = await pool.query(
+    const [res] = await executor.query(
       `INSERT INTO \`audit_logs\` 
         (user_id, username, role, action, table_name, record_id, before_data, after_data, ip_address, reason)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -41,8 +44,10 @@ async function recordAuditLog({
 
     return { success: true, id: res.insertId };
   } catch (err) {
-    // Non-blocking for production operations, logged to stderr
     console.error('[AuditLog] Gagal mencatat audit log:', err.message);
+    if (throwOnError) {
+      throw err;
+    }
     return { success: false, error: err.message };
   }
 }

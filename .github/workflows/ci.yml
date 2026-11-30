@@ -56,6 +56,7 @@ jobs:
           sed -e '/^USE `db_traceability_sja`/Id' pa_schema.sql | mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja_test
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/migrateVerificationSchema.js
           node server/db/migrations/createGbbTables.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
@@ -85,7 +86,7 @@ jobs:
           JWT_SECRET: ci-ephemeral-jwt-secret-sja-pras-v1-test-only
         run: |
           npm test
-          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js
+          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/verification-security.test.js
 
   # ══════════════════════════════════════════════════════════════
   # 2. Frontend Build & Bundle Verification
