@@ -13,6 +13,7 @@ jobs:
   backend-verification:
     name: Backend Test, Coverage & Schema (${{ matrix.db_type }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +58,7 @@ jobs:
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
           node server/db/migrations/migrateVerificationSchema.js
+          node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
           node server/db/migrations/createGbbTables.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung

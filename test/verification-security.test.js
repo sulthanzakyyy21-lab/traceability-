@@ -118,8 +118,12 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
     ({ toggleUserStatus } = require('../server/services/authService'));
     verificationRouter = require('../server/routes/verificationRoute');
     ({ migrateVerificationSchema } = require('../server/db/migrations/migrateVerificationSchema'));
+    const { initSessionTable } = require('../server/services/sessionInit');
+    const { initWorkOrderTable } = require('../server/services/workOrderInit');
 
     await migrateVerificationSchema();
+    await initSessionTable();
+    await initWorkOrderTable();
 
     const passHash = bcrypt.hashSync('SjaTestStrongPassword2026!', 8);
     const defs = [
@@ -154,8 +158,9 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
         'regr_prod_user',
         'regr_admin_user',
       ]);
-      await pool.end();
-    } catch {}
+    } catch {} finally {
+      try { await pool.end(); } catch {}
+    }
   });
 
   test('REGR-1 (#1): Server memaksa pemisahan peran PA vs Produksi, identitas penandatangan dari sesi, dan koreksi admin terpisah', async () => {
