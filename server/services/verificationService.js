@@ -2,7 +2,7 @@ const pool = require('../db');
 const { migrateVerificationSchema } = require('../db/migrations/migrateVerificationSchema');
 const { recordAuditLog } = require('./auditLogService');
 const {
-  createHttpError,
+  validateBatchContext,
   isVerificationComplete,
   validateDivisionRequest,
   resolveAuditActionAndReason,
@@ -20,8 +20,8 @@ async function initVerificationTable() {
 async function getVerification(batch, tahun, tower) {
   try {
     const cleanBatch = String(batch || '').trim();
-    const cleanYear = parseInt(tahun, 10) || 2026;
-    const cleanTower = String(tower || '1').trim();
+    if (!cleanBatch) return null;
+    const { cleanYear, cleanTower } = validateBatchContext(cleanBatch, tahun, tower);
     const [rows] = await pool.query(
       'SELECT * FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = ? AND `tower` = ? LIMIT 1',
       [cleanBatch, cleanYear, cleanTower]
@@ -35,11 +35,7 @@ async function getVerification(batch, tahun, tower) {
 
 async function saveVerification(payload, actor, auditMeta = {}) {
   validateDivisionRequest(actor, payload);
-
-  const cleanBatch = String(payload.no_batch || '').trim();
-  if (!cleanBatch) throw createHttpError(400, 'no_batch wajib diisi.');
-  const cleanYear = parseInt(payload.tahun, 10) || 2026;
-  const cleanTower = String(payload.tower || '1').trim();
+  const { cleanBatch, cleanYear, cleanTower } = validateBatchContext(payload.no_batch, payload.tahun, payload.tower);
 
   const conn = await pool.getConnection();
   try {
@@ -117,10 +113,7 @@ async function saveVerification(payload, actor, auditMeta = {}) {
 }
 
 async function resetVerification(batch, tahun, tower, actor, auditMeta = {}) {
-  const cleanBatch = String(batch || '').trim();
-  if (!cleanBatch) throw createHttpError(400, 'no_batch wajib diisi.');
-  const cleanYear = parseInt(tahun, 10) || 2026;
-  const cleanTower = String(tower || '1').trim();
+  const { cleanBatch, cleanYear, cleanTower } = validateBatchContext(batch, tahun, tower);
   const numOnly = cleanBatch.replace(/^[a-zA-Z]/, '');
   const withA = cleanBatch.startsWith('A') ? cleanBatch : `A${cleanBatch}`;
 

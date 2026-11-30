@@ -663,4 +663,81 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
     assert.strictEqual(unverifyRes.body.verification.created_at, initialCreatedAt);
     assert.strictEqual(unverifyRes.body.verification.verified_at_pa, null, 'verified_at_pa harus direset ke null saat unverify_pa');
   });
+
+  test('REGR-8 (Prioritas 1): Tolak verifikasi tanpa konteks batch/tahun/tower valid dan cegah nilai cadangan 3% atau A370/26', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const paToken = signTokenFor(testUsers.pa);
+    const prodToken = signTokenFor(testUsers.produksi);
+
+    const noYear = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: 'REGR-NOYR/26', tower: '1', konsentrasi_lye: '3%', status_pa: 'verified' },
+      })
+    );
+    assert.strictEqual(noYear.statusCode, 400, 'Tanpa tahun wajib ditolak HTTP 400');
+
+    const noTower = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: 'REGR-NOTW/26', tahun: 2026, konsentrasi_lye: '3%', status_pa: 'verified' },
+      })
+    );
+    assert.strictEqual(noTower.statusCode, 400, 'Tanpa tower wajib ditolak HTTP 400');
+
+    const noBatch = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { tahun: 2026, tower: '1', konsentrasi_lye: '3%', status_pa: 'verified' },
+      })
+    );
+    assert.strictEqual(noBatch.statusCode, 400, 'Tanpa no_batch wajib ditolak HTTP 400');
+
+    const emptyBatch = 'REGR-EMPTY/26';
+    createdBatches.push({ noBatch: emptyBatch, tahun: 2026, tower: '1' });
+
+    const immediatePaConfirm = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: emptyBatch, tahun: 2026, tower: '1', konsentrasi_lye: '', status_pa: 'verified', action: 'verify_pa' },
+      })
+    );
+    assert.strictEqual(immediatePaConfirm.statusCode, 400, 'Konfirmasi langsung tanpa nilai terisi wajib ditolak');
+
+    const immediateProdConfirm = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${prodToken}` },
+        body: { no_batch: emptyBatch, tahun: 2026, tower: '1', helper_packing: '', status_produksi: 'verified', action: 'verify_produksi' },
+      })
+    );
+    assert.strictEqual(immediateProdConfirm.statusCode, 400, 'Konfirmasi Produksi tanpa helper wajib ditolak');
+
+    const [createdRows] = await pool.query('SELECT id FROM `audit_manual_verifications` WHERE `no_batch` = ?', [emptyBatch]);
+    assert.strictEqual(createdRows.length, 0, 'Konfirmasi kosong tidak boleh membuat baris baru di DB');
+
+    const appMainSrc = fs.readFileSync(path.resolve(__dirname, '../public/js/app-main.js'), 'utf8');
+    assert.strictEqual(appMainSrc.includes("verifForm.konsentrasi_lye = v?.konsentrasi_lye || '3%'"), false, 'Form tidak boleh mengisi nilai cadangan 3%');
+    assert.strictEqual(appMainSrc.includes("konsentrasi_lye: '3%'"), false, 'verifForm default tidak boleh 3%');
+    assert.strictEqual(appMainSrc.includes("activeSession.value?.noBatch || 'A370/26'"), false, 'Jalur pengiriman verifikasi/sesi dilarang memakai batch cadangan A370/26');
+
+    const modalSrc = fs.readFileSync(path.resolve(__dirname, '../public/components/modals/verification-modal.html'), 'utf8');
+    assert.strictEqual(modalSrc.includes("verifForm.konsentrasi_lye = '3%'"), false, 'Tombol shortcut Set 3% harus dihapus agar input eksplisit');
+    assert.strictEqual(modalSrc.includes('Budi H &amp; Supandi'), false, 'Fallback operator hardcoded harus diganti Data tidak ditemukan');
+  });
 });

@@ -8,6 +8,25 @@ function hasField(obj, key) {
   return Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined);
 }
 
+function validateBatchContext(no_batch, tahun, tower) {
+  const cleanBatch = String(no_batch || '').trim();
+  if (!cleanBatch) {
+    throw createHttpError(400, 'no_batch wajib diisi.');
+  }
+  if (tahun === undefined || tahun === null || String(tahun).trim() === '') {
+    throw createHttpError(400, 'tahun wajib diisi.');
+  }
+  const cleanYear = Number(tahun);
+  if (!Number.isInteger(cleanYear) || cleanYear < 2000 || cleanYear > 2100) {
+    throw createHttpError(400, 'tahun tidak valid (harus tahun 2000–2100).');
+  }
+  const cleanTower = String(tower ?? '').trim();
+  if (!['1', '2'].includes(cleanTower)) {
+    throw createHttpError(400, 'tower wajib diisi dan bernilai 1 atau 2.');
+  }
+  return { cleanBatch, cleanYear, cleanTower };
+}
+
 function isVerificationComplete(v) {
   if (!v) return false;
   return Boolean(
@@ -99,6 +118,7 @@ function resolveAuditActionAndReason({ actor, action, batch, verified, isComplet
 module.exports = {
   createHttpError,
   hasField,
+  validateBatchContext,
   isVerificationComplete,
   validateDivisionRequest,
   resolveAuditActionAndReason,
