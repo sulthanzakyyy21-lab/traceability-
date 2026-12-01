@@ -172,6 +172,7 @@ module.exports = {
   getSyncStatus,
   updateLiveSyncProgress,
   resetLiveSyncProgress,
+  endSyncSession: resetLiveSyncProgress,
   getLiveSyncProgress,
   beginSyncSession,
   requestCancelSync,

@@ -1274,10 +1274,13 @@
                           <span class="param-metric-label" :title="m.label">{{ m.label }}</span>
                         </div>
                         <div class="my-0.5 min-w-0 min-h-[1.5rem] flex items-center">
-                          <span
+                          <span v-if="formatMetricVal(m.value)"
                             class="text-xs sm:text-[13px] md:text-sm font-extrabold text-stone-900 break-words leading-tight"
                             :title="formatMetricVal(m.value)">
                             {{ formatMetricVal(m.value) }}
+                          </span>
+                          <span v-else class="text-[11px] font-mono text-slate-400 italic">
+                            Data tidak ditemukan
                           </span>
                         </div>
                         <span v-if="m.spec"
@@ -1316,10 +1319,13 @@
                             <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1"></span>
                           </div>
                           <div class="my-0.5 min-w-0 min-h-[1.5rem] flex items-center">
-                            <span
+                            <span v-if="formatMetricVal(c.value)"
                               class="text-xs sm:text-[13px] md:text-sm font-extrabold text-slate-900 font-mono break-words leading-tight"
                               :title="formatMetricVal(c.value)">
                               {{ formatMetricVal(c.value) }}
+                            </span>
+                            <span v-else class="text-[11px] font-mono text-slate-400 italic">
+                              Data tidak ditemukan
                             </span>
                           </div>
                           <span class="text-[10px] font-mono text-amber-800 font-medium">Skala Organoleptik</span>
@@ -1385,10 +1391,13 @@
                           <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1"></span>
                         </div>
                         <div class="my-1 min-w-0 min-h-[1.5rem] flex items-center">
-                          <span
+                          <span v-if="formatMetricVal(c.value)"
                             class="text-xs sm:text-[13px] md:text-sm font-extrabold text-slate-900 font-mono break-words leading-tight"
                             :title="formatMetricVal(c.value)">
                             {{ formatMetricVal(c.value) }}
+                          </span>
+                          <span v-else class="text-[11px] font-mono text-slate-400 italic">
+                            Data tidak ditemukan
                           </span>
                         </div>
                         <span class="text-[10px] font-mono text-amber-800 font-medium">Skala Organoleptik</span>
