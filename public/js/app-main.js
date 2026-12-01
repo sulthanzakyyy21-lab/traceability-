@@ -1454,12 +1454,14 @@ createApp({
       };
     }
 
+    const inspectSearchOpen = ref(false);
     const inspectActiveRowIndex = ref(0);
     const inspectActiveColKey = ref('No');
     const inspectActiveCellCoord = ref('A1');
     const inspectActiveCellValue = ref('');
 
     function resetInspectSelection() {
+      inspectSearchOpen.value = false;
       inspectActiveRowIndex.value = 0;
       inspectActiveColKey.value = 'No';
       inspectActiveCellCoord.value = 'A1';
@@ -6659,6 +6661,7 @@ createApp({
       activeInspectModal,
       inspectSearchInput,
       inspectSearchQuery,
+      inspectSearchOpen,
       inspectCipFilter,
       openInspectCip,
       openInspectEmp,
