@@ -3029,7 +3029,12 @@ createApp({
         v.konsentrasi_lye &&
         v.helper_packing &&
         v.status_pa === 'verified' &&
-        v.status_produksi === 'verified'
+        v.status_produksi === 'verified' &&
+        v.verified_by_pa_username &&
+        v.verified_by_produksi_username &&
+        v.verified_by_pa_username !== v.verified_by_produksi_username &&
+        v.verified_at_pa &&
+        v.verified_at_produksi
       );
     }
 
@@ -3143,7 +3148,7 @@ createApp({
         const data = await res.json();
         if (data.success && data.verification) {
           const v = data.verification;
-          const sess = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+          const sess = findSessionByContext(batch, tahun, tower);
           if (sess) {
             sess.verification = v;
             if (isVerificationConsensusComplete(v)) {
@@ -3156,8 +3161,8 @@ createApp({
               saveSessionsToStorage();
             }
           }
-          const currActive = traceForm.noBatch || activeSession.value?.noBatch;
-          if (currActive && extractBatchNum(currActive) === extractBatchNum(batch)) {
+          const currCtx = getVerificationBatchContext();
+          if (currCtx && extractBatchNum(currCtx.no_batch) === extractBatchNum(batch) && Number(currCtx.tahun) === Number(tahun) && String(currCtx.tower) === String(tower)) {
             auditVerification.value = v;
             if (isVerificationConsensusComplete(v)) {
               auditTimer.status = 'completed';
@@ -3174,8 +3179,10 @@ createApp({
     let syncWorkOrderTick = 0;
     async function syncActiveAuditSession() {
       try {
-        const batch = traceForm.noBatch || activeSession.value?.noBatch;
-        const url = batch ? `/api/trace/session/active?no_batch=${encodeURIComponent(batch)}` : '/api/trace/session/active';
+        const ctx = getVerificationBatchContext();
+        const url = ctx
+          ? `/api/trace/session/active?no_batch=${encodeURIComponent(ctx.no_batch)}&tahun=${ctx.tahun}&tower=${encodeURIComponent(ctx.tower)}`
+          : '/api/trace/session/active';
         const res = await fetch(url);
         const data = await res.json();
         if (data.success && data.session) {
@@ -3191,12 +3198,12 @@ createApp({
     function applyServerSession(s) {
       if (!s) return;
 
-      // Proteksi Mutlak: Jangan terapkan sesi server jika nomor batch tidak cocok dengan sesi yang sedang aktif!
-      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
-      if (s.no_batch && activeBatch) {
-        const activeNum = extractBatchNum(activeBatch);
+      // Proteksi Mutlak: Jangan terapkan sesi server jika batch, tahun, atau tower tidak cocok!
+      const currCtx = getVerificationBatchContext();
+      if (s.no_batch && currCtx) {
+        const activeNum = extractBatchNum(currCtx.no_batch);
         const serverNum = extractBatchNum(s.no_batch);
-        if (activeNum && serverNum && activeNum !== serverNum) {
+        if ((activeNum && serverNum && activeNum !== serverNum) || Number(s.tahun || 2026) !== currCtx.tahun || String(s.tower || '1') !== currCtx.tower) {
           return;
         }
       }
@@ -3204,7 +3211,7 @@ createApp({
       // 1. Jika sesi server berada dalam status 'idle', prioritaskan reset total ke draft/idle!
       if (s.status === 'idle') {
         auditVerification.value = null;
-        const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(s.no_batch));
+        const matchedWo = findSessionByContext(s.no_batch, s.tahun || 2026, s.tower || '1');
         if (matchedWo) {
           matchedWo.status = 'draft';
           if (!matchedWo.timer) matchedWo.timer = {};
@@ -3366,7 +3373,12 @@ createApp({
       }
 
       if (auditSession.jenis === 'Backward' && !traceForm.noBatch) {
-        traceForm.noBatch = activeSession.value?.noBatch || 'A370/26';
+        traceForm.noBatch = activeSession.value?.noBatch || '';
+      }
+      if (!traceForm.noBatch && !activeSession.value?.noBatch) {
+        copiedToast.value = 'Nomor batch wajib diisi sebelum memulai simulasi audit.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
       }
       applyBatchFormatting();
 
@@ -3376,8 +3388,10 @@ createApp({
       auditTimer.endTime = null;
       auditTimer.elapsedSeconds = 0;
 
-      const targetBatch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
-      const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(targetBatch));
+      const ctx = getVerificationBatchContext();
+      if (!ctx) return;
+      const targetBatch = ctx.no_batch;
+      const matchedWo = findSessionByContext(ctx.no_batch, ctx.tahun, ctx.tower);
       if (matchedWo) {
         matchedWo.status = 'running';
         if (!matchedWo.timer) matchedWo.timer = {};
@@ -3409,9 +3423,9 @@ createApp({
             ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
           },
           body: JSON.stringify({
-            no_batch: traceForm.noBatch || activeSession.value?.noBatch || 'A370/26',
-            tahun: traceForm.tahun || 2026,
-            tower: traceForm.tower || '1'
+            no_batch: ctx.no_batch,
+            tahun: ctx.tahun,
+            tower: ctx.tower
           })
         });
         const data = await res.json();
@@ -3437,9 +3451,11 @@ createApp({
       // Hentikan timer lokal segera secara responsif
       auditTimer.status = 'completed';
       auditTimer.endTime = new Date();
-      const targetBatch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
+      const ctx = getVerificationBatchContext();
+      if (!ctx) return;
+      const targetBatch = ctx.no_batch;
       const durationFormatted = formatElapsedDuration(auditTimer.elapsedSeconds);
-      const matchedWo = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(targetBatch));
+      const matchedWo = findSessionByContext(ctx.no_batch, ctx.tahun, ctx.tower);
       if (matchedWo) {
         matchedWo.status = 'completed';
         if (!matchedWo.timer) matchedWo.timer = {};
@@ -3467,9 +3483,9 @@ createApp({
             ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
           },
           body: JSON.stringify({
-            no_batch: traceForm.noBatch || activeSession.value?.noBatch || 'A370/26',
-            tahun: traceForm.tahun || 2026,
-            tower: traceForm.tower || '1'
+            no_batch: ctx.no_batch,
+            tahun: ctx.tahun,
+            tower: ctx.tower
           })
         });
         const data = await res.json();
@@ -3491,9 +3507,13 @@ createApp({
         return;
       }
       try {
-        const batch = traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
-        const tahun = traceForm.tahun || activeSession.value?.tahun || 2026;
-        const tower = traceForm.tower || activeSession.value?.tower || '1';
+        const ctx = getVerificationBatchContext();
+        if (!ctx) {
+          copiedToast.value = 'Batch, tahun, dan tower wajib valid untuk reset audit.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        const { no_batch: batch, tahun, tower } = ctx;
 
         const res = await fetch('/api/trace/session/reset', {
           method: 'POST',
@@ -3595,9 +3615,12 @@ createApp({
       }
 
       try {
-        const batch = s.noBatch || 'A370/26';
-        const yr = s.tahun || 2026;
-        const tw = s.tower || '1';
+        const batch = String(s.noBatch || '').trim();
+        const yr = parseInt(s.tahun, 10);
+        const tw = String(s.tower || '').trim();
+        if (!batch || !Number.isInteger(yr) || !['1', '2'].includes(tw)) {
+          throw new Error('Konteks batch/tahun/tower Work Order tidak valid.');
+        }
         await fetch('/api/trace/session/reset', {
           method: 'POST',
           headers: {
@@ -3627,28 +3650,45 @@ createApp({
     const isVerificationModalOpen = ref(false);
     const verifSubmitting = ref(false);
     const verifForm = reactive({
-      konsentrasi_lye: '3%',
+      konsentrasi_lye: '',
       helper_packing: '',
       pic_pa: '',
       pic_produksi: ''
     });
 
-    function openVerificationModal() {
-      const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
-      const v = activeSession.value?.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(activeBatch) ? auditVerification.value : null);
-      verifForm.konsentrasi_lye = v?.konsentrasi_lye || '3%';
-      verifForm.helper_packing = v?.helper_packing || '';
-      const userFullName = authUser.value?.full_name || '';
-      if (authRole.value === 'pa') {
-        verifForm.pic_pa = v?.pic_pa || userFullName || 'Analis PA';
-        verifForm.pic_produksi = v?.pic_produksi || 'Frengky Wahyudi';
-      } else if (authRole.value === 'produksi') {
-        verifForm.pic_pa = v?.pic_pa || 'Huda';
-        verifForm.pic_produksi = v?.pic_produksi || userFullName || 'Operator Produksi';
-      } else {
-        verifForm.pic_pa = v?.pic_pa || 'Huda';
-        verifForm.pic_produksi = v?.pic_produksi || (userFullName || 'Frengky Wahyudi');
+    function getVerificationBatchContext() {
+      const batch = String(traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || '').trim();
+      const rawYear = traceResult.value?.input?.tahun ?? traceForm.tahun ?? activeSession.value?.tahun;
+      const tahun = parseInt(rawYear, 10);
+      const tower = String(traceResult.value?.input?.tower ?? traceForm.tower ?? activeSession.value?.tower ?? '').trim();
+      if (!batch || !Number.isInteger(tahun) || !['1', '2'].includes(tower)) {
+        return null;
       }
+      return { no_batch: batch, tahun, tower };
+    }
+
+    function findSessionByContext(batch, tahun, tower) {
+      const cleanNum = extractBatchNum(batch);
+      return traceabilitySessions.find(x =>
+        extractBatchNum(x.noBatch) === cleanNum &&
+        Number(x.tahun || 2026) === Number(tahun) &&
+        String(x.tower || '1') === String(tower)
+      );
+    }
+
+    function openVerificationModal() {
+      const ctx = getVerificationBatchContext();
+      if (!ctx) {
+        copiedToast.value = 'Pilih batch, tahun, dan tower terlebih dahulu sebelum membuka verifikasi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
+      }
+      const v = activeSession.value?.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(ctx.no_batch) && Number(auditVerification.value?.tahun) === ctx.tahun && String(auditVerification.value?.tower) === ctx.tower ? auditVerification.value : null);
+      verifForm.konsentrasi_lye = v?.konsentrasi_lye || '';
+      verifForm.helper_packing = v?.helper_packing || '';
+      const userFullName = authUser.value?.full_name || authUser.value?.username || '';
+      verifForm.pic_pa = v?.pic_pa || (authRole.value === 'pa' ? userFullName : '');
+      verifForm.pic_produksi = v?.pic_produksi || (authRole.value === 'produksi' ? userFullName : '');
       isVerificationModalOpen.value = true;
     }
 
@@ -3721,9 +3761,13 @@ createApp({
     async function submitVerificationDraft(role) {
       verifSubmitting.value = true;
       try {
-        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
-        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
-        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+        const ctx = getVerificationBatchContext();
+        if (!ctx) {
+          copiedToast.value = 'Batch, tahun, dan tower wajib valid sebelum menyimpan draft.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        const { no_batch: batch, tahun, tower } = ctx;
 
         const payload = {
           no_batch: batch,
@@ -3732,15 +3776,18 @@ createApp({
           duration_seconds: auditTimer.elapsedSeconds
         };
 
-        if (role === 'pa' || (isAdmin.value && role !== 'produksi')) {
+        if (role === 'pa' && isPa.value) {
           payload.konsentrasi_lye = verifForm.konsentrasi_lye;
-          payload.pic_pa = verifForm.pic_pa || authUser.value?.full_name || 'Analis PA';
           payload.status_pa = 'draft';
-        }
-        if (role === 'produksi' || (isAdmin.value && role !== 'pa')) {
+          payload.action = 'save_draft_pa';
+        } else if (role === 'produksi' && isProduksi.value) {
           payload.helper_packing = verifForm.helper_packing;
-          payload.pic_produksi = verifForm.pic_produksi || authUser.value?.full_name || 'Operator Produksi';
           payload.status_produksi = 'draft';
+          payload.action = 'save_draft_produksi';
+        } else {
+          copiedToast.value = 'Aksi hanya dapat dilakukan oleh divisi terkait.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
         }
 
         const res = await fetch('/api/trace/verify', {
@@ -3752,15 +3799,15 @@ createApp({
           body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (!data.success) {
-          copiedToast.value = data.error || 'Gagal menyimpan draft verifikasi.';
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal menyimpan draft verifikasi.';
           setTimeout(() => { copiedToast.value = ''; }, 3000);
           return;
         }
 
         auditVerification.value = data.verification;
         if (activeSession.value) activeSession.value.verification = data.verification;
-        const targetSession = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+        const targetSession = findSessionByContext(batch, tahun, tower);
         if (targetSession) targetSession.verification = data.verification;
 
         if (traceResult.value) {
@@ -3791,9 +3838,13 @@ createApp({
     async function submitVerificationFinal(role) {
       verifSubmitting.value = true;
       try {
-        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
-        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
-        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+        const ctx = getVerificationBatchContext();
+        if (!ctx) {
+          copiedToast.value = 'Batch, tahun, dan tower wajib valid sebelum mengonfirmasi verifikasi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        const { no_batch: batch, tahun, tower } = ctx;
 
         const payload = {
           no_batch: batch,
@@ -3802,15 +3853,18 @@ createApp({
           duration_seconds: auditTimer.elapsedSeconds
         };
 
-        if (role === 'pa' || (isAdmin.value && role !== 'produksi')) {
+        if (role === 'pa' && isPa.value) {
           payload.konsentrasi_lye = verifForm.konsentrasi_lye;
-          payload.pic_pa = verifForm.pic_pa || authUser.value?.full_name || 'Analis PA';
           payload.status_pa = 'verified';
-        }
-        if (role === 'produksi' || (isAdmin.value && role !== 'pa')) {
+          payload.action = 'verify_pa';
+        } else if (role === 'produksi' && isProduksi.value) {
           payload.helper_packing = verifForm.helper_packing;
-          payload.pic_produksi = verifForm.pic_produksi || authUser.value?.full_name || 'Operator Produksi';
           payload.status_produksi = 'verified';
+          payload.action = 'verify_produksi';
+        } else {
+          copiedToast.value = 'Konfirmasi persetujuan hanya dapat dilakukan oleh akun divisi PA atau Produksi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3500);
+          return;
         }
 
         const res = await fetch('/api/trace/verify', {
@@ -3822,15 +3876,15 @@ createApp({
           body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (!data.success) {
-          copiedToast.value = data.error || 'Gagal mengonfirmasi verifikasi.';
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal mengonfirmasi verifikasi.';
           setTimeout(() => { copiedToast.value = ''; }, 3000);
           return;
         }
 
         auditVerification.value = data.verification;
         if (activeSession.value) activeSession.value.verification = data.verification;
-        const targetSession = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+        const targetSession = findSessionByContext(batch, tahun, tower);
         if (targetSession) targetSession.verification = data.verification;
 
         if (traceResult.value) {
@@ -3897,9 +3951,13 @@ createApp({
     async function unverifyPa() {
       verifSubmitting.value = true;
       try {
-        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
-        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
-        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+        const ctx = getVerificationBatchContext();
+        if (!ctx) {
+          copiedToast.value = 'Batch, tahun, dan tower wajib valid.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        const { no_batch: batch, tahun, tower } = ctx;
 
         const res = await fetch('/api/trace/verify', {
           method: 'POST',
@@ -3915,7 +3973,12 @@ createApp({
           })
         });
         const data = await res.json();
-        if (data.success && data.verification) {
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal membatalkan konfirmasi PA.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        if (data.verification) {
           auditVerification.value = data.verification;
           if (activeSession.value) activeSession.value.verification = data.verification;
           copiedToast.value = 'Konfirmasi PA dibatalkan. Anda dapat mengedit kembali.';
@@ -3923,6 +3986,8 @@ createApp({
         }
       } catch (err) {
         console.error('unverifyPa error:', err);
+        copiedToast.value = 'Gagal membatalkan konfirmasi PA.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
       } finally {
         verifSubmitting.value = false;
       }
@@ -3931,9 +3996,13 @@ createApp({
     async function unverifyProduksi() {
       verifSubmitting.value = true;
       try {
-        const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || activeSession.value?.noBatch || 'A370/26';
-        const tahun = traceResult.value?.input?.tahun || traceForm.tahun || activeSession.value?.tahun || 2026;
-        const tower = traceResult.value?.input?.tower || traceForm.tower || activeSession.value?.tower || '1';
+        const ctx = getVerificationBatchContext();
+        if (!ctx) {
+          copiedToast.value = 'Batch, tahun, dan tower wajib valid.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        const { no_batch: batch, tahun, tower } = ctx;
 
         const res = await fetch('/api/trace/verify', {
           method: 'POST',
@@ -3949,7 +4018,12 @@ createApp({
           })
         });
         const data = await res.json();
-        if (data.success && data.verification) {
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal membatalkan konfirmasi Produksi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        if (data.verification) {
           auditVerification.value = data.verification;
           if (activeSession.value) activeSession.value.verification = data.verification;
           copiedToast.value = 'Konfirmasi Produksi dibatalkan. Anda dapat mengedit kembali.';
@@ -3957,21 +4031,76 @@ createApp({
         }
       } catch (err) {
         console.error('unverifyProduksi error:', err);
+        copiedToast.value = 'Gagal membatalkan konfirmasi Produksi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+      } finally {
+        verifSubmitting.value = false;
+      }
+    }
+
+    async function submitAdminCorrection(division) {
+      if (!isAdmin.value) return;
+      verifSubmitting.value = true;
+      try {
+        const ctx = getVerificationBatchContext();
+        if (!ctx) {
+          copiedToast.value = 'Batch, tahun, dan tower wajib valid sebelum koreksi admin.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
+        const { no_batch: batch, tahun, tower } = ctx;
+
+        const payload = {
+          no_batch: batch,
+          tahun,
+          tower,
+          action: 'admin_correction',
+          reason: `Koreksi admin parameter ${division === 'pa' ? 'PA' : 'Produksi'}`,
+        };
+        if (division === 'pa') payload.konsentrasi_lye = verifForm.konsentrasi_lye;
+        else payload.helper_packing = verifForm.helper_packing;
+
+        const res = await fetch('/api/trace/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal menyimpan koreksi admin.';
+          setTimeout(() => { copiedToast.value = ''; }, 3500);
+          return;
+        }
+        auditVerification.value = data.verification;
+        if (activeSession.value) activeSession.value.verification = data.verification;
+        copiedToast.value = `Koreksi admin (${division.toUpperCase()}) tersimpan. Menunggu tanda tangan ulang oleh PIC ${division.toUpperCase()}.`;
+        setTimeout(() => { copiedToast.value = ''; }, 4000);
+      } catch (err) {
+        console.error('submitAdminCorrection error:', err);
+        copiedToast.value = 'Gagal menyimpan koreksi admin.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
       } finally {
         verifSubmitting.value = false;
       }
     }
 
     async function submitVerification() {
-      return submitVerificationFinal(isAdmin.value ? 'admin' : (isPa.value ? 'pa' : 'produksi'));
+      return submitVerificationFinal(isPa.value ? 'pa' : 'produksi');
     }
 
     async function resetAuditVerification() {
-      const batch = traceResult.value?.input?.noBatchFull || traceForm.noBatch || 'A370/26';
-      const tahun = traceResult.value?.input?.tahun || traceForm.tahun || 2026;
-      const tower = traceResult.value?.input?.tower || traceForm.tower || '1';
+      const ctx = getVerificationBatchContext();
+      if (!ctx) {
+        copiedToast.value = 'Batch, tahun, dan tower wajib valid untuk reset verifikasi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return;
+      }
+      const { no_batch: batch, tahun, tower } = ctx;
       try {
-        await fetch('/api/trace/verify/reset', {
+        const res = await fetch('/api/trace/verify/reset', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -3979,11 +4108,17 @@ createApp({
           },
           body: JSON.stringify({ no_batch: batch, tahun, tower })
         });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || data.message || 'Gagal mereset verifikasi.';
+          setTimeout(() => { copiedToast.value = ''; }, 3000);
+          return;
+        }
         auditVerification.value = null;
         if (activeSession.value) {
           activeSession.value.verification = null;
         }
-        const targetSession = traceabilitySessions.find(x => extractBatchNum(x.noBatch) === extractBatchNum(batch));
+        const targetSession = findSessionByContext(batch, tahun, tower);
         if (targetSession) {
           targetSession.verification = null;
         }
@@ -3998,6 +4133,8 @@ createApp({
         }
       } catch (err) {
         console.error('resetAuditVerification error:', err);
+        copiedToast.value = 'Gagal mereset verifikasi.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
       }
     }
 
@@ -6688,6 +6825,7 @@ createApp({
       submitVerification,
       submitVerificationDraft,
       submitVerificationFinal,
+      submitAdminCorrection,
       unverifyPa,
       unverifyProduksi,
       isVerificationConsensusComplete,

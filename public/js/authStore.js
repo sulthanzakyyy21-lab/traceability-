@@ -28,7 +28,7 @@
       localStorage.removeItem('sja_auth_token');
       localStorage.removeItem('sja_auth_user');
     }
-  } catch (_) {}
+  } catch (_) { }
 
   const authState = reactive({
     user: _initUsr,
@@ -74,7 +74,19 @@
           }
         }
       }
-      return _originalFetch.call(this, url, options);
+      return _originalFetch.call(this, url, options).then((res) => {
+        if (
+          res &&
+          res.status === 401 &&
+          typeof url === 'string' &&
+          url.startsWith('/api/') &&
+          !url.includes('/api/auth/login') &&
+          authState.token
+        ) {
+          logout();
+        }
+        return res;
+      });
     };
   }
 

@@ -5,7 +5,18 @@ const pool = require('../db');
 const { createBackup, BACKUP_DIR } = require('./backupService');
 const { validateDumpBeforeRestore, buildRestorePlan } = require('./restoreValidator');
 
-async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true, allowEmptyRestore = false } = {}) {
+function serializeRestoreParam(v) {
+  if (v === undefined) return null;
+  if (v !== null && typeof v === 'object' && !(v instanceof Date) && !Buffer.isBuffer(v)) {
+    return JSON.stringify(v);
+  }
+  return v;
+}
+
+async function restoreFromJsonPath(
+  jsonFilePath,
+  { requireShaFile = true, allowEmptyRestore = false, targetPool = pool, skipSafetyBackup = false } = {}
+) {
   if (!fs.existsSync(jsonFilePath)) {
     throw new Error('File backup tidak ditemukan.');
   }
@@ -32,20 +43,22 @@ async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true, allowE
   }
 
   const restorableEntries = validateDumpBeforeRestore(dump, { allowEmptyRestore });
-  const plan = await buildRestorePlan(pool, restorableEntries);
+  const plan = await buildRestorePlan(targetPool, restorableEntries);
 
   if (plan.length === 0) {
     throw new Error('Tidak ada tabel yang cocok di database untuk dipulihkan.');
   }
 
-  let safety;
-  try {
-    safety = await createBackup();
-  } catch (err) {
-    throw new Error(`Gagal membuat snapshot pengaman sebelum restore: ${err.message}`);
+  let safety = null;
+  if (!skipSafetyBackup) {
+    try {
+      safety = await createBackup();
+    } catch (err) {
+      throw new Error(`Gagal membuat snapshot pengaman sebelum restore: ${err.message}`);
+    }
   }
 
-  const conn = await pool.getConnection();
+  const conn = await targetPool.getConnection();
   let restoredTables = 0;
   let restoredRows = 0;
 
@@ -64,7 +77,7 @@ async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true, allowE
       for (let i = 0; i < rows.length; i += 300) {
         const chunk = rows.slice(i, i + 300);
         const sql = `INSERT INTO \`${tbl}\` (${escapedCols}) VALUES ${chunk.map(() => rowPh).join(', ')}`;
-        const params = chunk.flatMap((r) => insertCols.map((c) => (r[c] === undefined ? null : r[c])));
+        const params = chunk.flatMap((r) => insertCols.map((c) => serializeRestoreParam(r[c])));
         await conn.execute(sql, params);
         restoredRows += chunk.length;
       }
@@ -72,12 +85,13 @@ async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true, allowE
     await conn.execute('SET FOREIGN_KEY_CHECKS = 1');
     await conn.commit();
   } catch (err) {
+    const snapNote = safety ? ` Snapshot pengaman: ${safety.backupFile}` : '';
     try {
       await conn.rollback();
     } catch (rbErr) {
-      throw new Error(`Restore gagal (${err.message}) dan rollback gagal (${rbErr.message}). Snapshot pengaman: ${safety.backupFile}`);
+      throw new Error(`Restore gagal (${err.message}) dan rollback gagal (${rbErr.message}).${snapNote}`);
     }
-    throw new Error(`Restore dibatalkan dan di-rollback ke kondisi awal (${err.message}). Snapshot pengaman: ${safety.backupFile}`);
+    throw new Error(`Restore dibatalkan dan di-rollback ke kondisi awal (${err.message}).${snapNote}`);
   } finally {
     try { await conn.execute('SET FOREIGN_KEY_CHECKS = 1'); } catch {}
     conn.release();
@@ -87,7 +101,8 @@ async function restoreFromJsonPath(jsonFilePath, { requireShaFile = true, allowE
     restoredTables,
     restoredRows,
     sha256: actualHash,
-    safetyBackupFile: safety.backupFile,
+    safetyBackupFile: safety ? safety.backupFile : null,
+    planTables: plan.map((p) => p.tbl),
   };
 }
 

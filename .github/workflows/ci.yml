@@ -2,7 +2,7 @@ name: SJA Traceability CI & Production Quality Gate
 
 on:
   push:
-    branches: [ main, master, 'fix/**' ]
+    branches: [ main, master, 'fix/**', 'feat/**' ]
   pull_request:
     branches: [ main, master ]
 
@@ -13,6 +13,7 @@ jobs:
   backend-verification:
     name: Backend Test, Coverage & Schema (${{ matrix.db_type }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +57,8 @@ jobs:
           sed -e '/^USE `db_traceability_sja`/Id' pa_schema.sql | mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja_test
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/migrateVerificationSchema.js
+          node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
           node server/db/migrations/createGbbTables.js
           node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
@@ -86,7 +89,14 @@ jobs:
           JWT_SECRET: ci-ephemeral-jwt-secret-sja-pras-v1-test-only
         run: |
           npm test
-          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/distribusi.test.js
+          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/verification-security.test.js test/restore-drill.test.js test/distribusi.test.js
+          node -e "const fs=require('fs'); fs.mkdirSync('docs/audit',{recursive:true}); fs.writeFileSync('docs/audit/LATEST_TEST_EVIDENCE_${{ matrix.db_type }}.json', JSON.stringify({ dbType:'${{ matrix.db_type }}', commitSha: process.env.GITHUB_SHA, passed: true, recordedAt: new Date().toISOString() }, null, 2));"
+
+      - name: 7. Upload Backend Test Evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-evidence-${{ matrix.db_type }}
+          path: docs/audit/LATEST_TEST_EVIDENCE_${{ matrix.db_type }}.json
 
   # ══════════════════════════════════════════════════════════════
   # 2. Frontend Build & Bundle Verification
@@ -141,19 +151,14 @@ jobs:
         with:
           node-version: 20
 
-      - name: 3. Verify No Secrets Exposed in Git (.gitignore & .env check)
-        run: |
-          if git ls-files --error-unmatch .env 2>/dev/null; then
-            echo "🔴 CRITICAL: .env committed in git!" && exit 1
-          fi
-          echo "✅ Tidak ada rahasia file .env yang bocor ke git."
+      - name: 3. Run Dependency Vulnerability Audit & Secret Scan
+        run: node scripts/security-scan.js
 
-      - name: 4. Check NIST SP 800-63B-4 Password Policy & Policy Docs
-        run: |
-          test -f docs/audit/CVE_EXCEPTION_POLICY.md
-          test -f docs/audit/DISASTER_RECOVERY_PLAN.md
-          test -f docs/audit/AUDIT_TRAIL_SPECIFICATION.md
-          echo "✅ Kebijakan DR, CVE exception, dan audit trail lengkap."
+      - name: 4. Upload Security Scan Evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-evidence
+          path: docs/audit/LATEST_SECURITY_SCAN_EVIDENCE.json
 
   # ══════════════════════════════════════════════════════════════
   # 4. Historical Migration Rehearsal & DR Integrity Gate
@@ -194,6 +199,9 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja < pa_schema.sql
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/migrateVerificationSchema.js
+          node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
+          node server/db/migrations/createGbbTables.js
           node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
@@ -218,6 +226,12 @@ jobs:
           node scripts/restore-drill.js
           test -f docs/audit/LATEST_RESTORE_DRILL_EVIDENCE.json
           echo "✅ Bukti eksekusi nyata restore drill tervalidasi."
+
+      - name: 6. Upload Restore Drill Evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-evidence
+          path: docs/audit/LATEST_RESTORE_DRILL_EVIDENCE.json
 
   # ══════════════════════════════════════════════════════════════
   # 5. GMS-PRAS Production Readiness Score & Release Gate
@@ -258,18 +272,27 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja < pa_schema.sql
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/migrateVerificationSchema.js
+          node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
+          node server/db/migrations/createGbbTables.js
           node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
           echo '{"client_email":"cheklist-produksi@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/produksi.json
 
-      - name: 4. Run SJA-PRAS Automated Audit Engine
+      - name: 3.1 Download Same-Commit Evidence Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: docs/audit
+          merge-multiple: true
+
+      - name: 4. Run SJA-PRAS Automated Audit Engine (Strict Commit Verification)
         env:
           DB_HOST: 127.0.0.1
           DB_USER: root
           DB_PASSWORD: ''
           DB_NAME: db_traceability_sja
         run: |
-          npm run audit:sja
+          node scripts/audit-engine.js --strict
           echo "✅ SJA-PRAS v1.0 Production Readiness Quality Gate: LULUS (Status GO)."
