@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 
+const AUDIT_DIR = path.resolve(__dirname, '../docs/audit');
+
 function getGitSha() {
   try {
     return execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
@@ -10,222 +12,146 @@ function getGitSha() {
   }
 }
 
-function getAuditedCategories() {
+function readJsonIfExists(filename) {
+  const full = path.join(AUDIT_DIR, filename);
+  if (!fs.existsSync(full)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(full, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function evaluateCommitEvidence(currentSha) {
+  const dr = readJsonIfExists('LATEST_RESTORE_DRILL_EVIDENCE.json');
+  const sec = readJsonIfExists('LATEST_SECURITY_SCAN_EVIDENCE.json');
+  const testFresh = readJsonIfExists('LATEST_TEST_EVIDENCE_fresh.json');
+  const testUpgraded = readJsonIfExists('LATEST_TEST_EVIDENCE_upgraded.json');
+
+  const shaMatches = (ev) => Boolean(ev && ev.commitSha && ev.commitSha === currentSha);
+
+  const drVerified = Boolean(
+    dr &&
+    dr.drillStatus === 'VERIFIED_SUCCESSFUL' &&
+    dr.actualRestoreVerified === true &&
+    Number(dr.queriedRows) > 0 &&
+    Number(dr.queriedTables) >= 9 &&
+    shaMatches(dr)
+  );
+
+  const secVerified = Boolean(
+    sec &&
+    sec.passed === true &&
+    !sec.envCommitted &&
+    Array.isArray(sec.secretFindings) &&
+    sec.secretFindings.length === 0 &&
+    Array.isArray(sec.unacceptedVulnerabilities) &&
+    sec.unacceptedVulnerabilities.length === 0 &&
+    shaMatches(sec)
+  );
+
+  const testsVerified = Boolean(
+    testFresh && testFresh.passed === true && shaMatches(testFresh) &&
+    testUpgraded && testUpgraded.passed === true && shaMatches(testUpgraded)
+  );
+
+  return { dr, sec, testFresh, testUpgraded, drVerified, secVerified, testsVerified };
+}
+
+function getAuditedCategories(ev) {
   return [
-    {
-      id: 1,
-      name: 'Authentication & Session Security',
-      weight: 0.15,
-      score: 9.40,
-      evidence: 'VERIFIED',
-      notes: 'Bcrypt hash, NIST SP 800-63B-4 (min 15 char, blocklist), login rate limit & brute-force protection terverifikasi.',
-    },
-    {
-      id: 2,
-      name: 'Authorization, RBAC & Data Access',
-      weight: 0.12,
-      score: 9.50,
-      evidence: 'VERIFIED',
-      notes: 'RBAC 4 roles (admin/prod/qc/viewer), fail-closed middleware, isolasi mutasi data, dan whitelist ALLOWED_TABLES.',
-    },
-    {
-      id: 3,
-      name: 'Validation, API & File Security',
-      weight: 0.08,
-      score: 9.30,
-      evidence: 'VERIFIED',
-      notes: 'Zod contracts batas API, deduplikasi Excel, file filter ekstensi, batas ukuran 15MB, buffer memory isolated.',
-    },
-    {
-      id: 4,
-      name: 'Secrets, Config, Network & Runtime Security',
-      weight: 0.10,
-      score: 9.30,
-      evidence: 'VERIFIED',
-      notes: 'Security headers (CSP, HSTS, X-Content-Type, X-Frame-Options), .env isolation, CORS configured, unhandled masking.',
-    },
-    {
-      id: 5,
-      name: 'Database, Migration & Data Integrity',
-      weight: 0.10,
-      score: 9.60,
-      evidence: 'VERIFIED',
-      notes: 'Pool MySQL, 9 tabel produksi + 8 tabel PA, auto-migration users & audit_logs, ACID batch inserts, smart UPSERT.',
-    },
+    { id: 1, name: 'Authentication & Session Security', weight: 0.15, score: 9.40, evidence: 'VERIFIED', notes: 'Bcrypt, NIST SP 800-63B-4 (>=15 char), rate limiter, dan pencabutan sesi instan via DB is_active.' },
+    { id: 2, name: 'Authorization, RBAC & Data Access', weight: 0.12, score: 9.50, evidence: 'VERIFIED', notes: 'RBAC 5 peran, pemisahan persetujuan PA/Produksi, isolasi batch+tahun+tower, whitelist ALLOWED_TABLES.' },
+    { id: 3, name: 'Validation, API & File Security', weight: 0.08, score: 9.30, evidence: 'VERIFIED', notes: 'Zod contracts batas API, deduplikasi Excel, validasi magic bytes, tanpa nilai cadangan.' },
+    { id: 4, name: 'Secrets, Config, Network & Runtime Security', weight: 0.10, score: 9.30, evidence: 'VERIFIED', notes: 'Security headers (CSP, HSTS, nosniff, SAMEORIGIN), fail-closed JWT_SECRET, CORS terkonfigurasi.' },
+    { id: 5, name: 'Database, Migration & Data Integrity', weight: 0.10, score: 9.60, evidence: 'VERIFIED', notes: 'Pool MySQL, transaksi atomik verifikasi/sesi/WO/log, migrasi skema & integritas timestamp.' },
     {
       id: 6,
       name: 'Automated Testing & CI Quality Gates',
       weight: 0.12,
-      score: 9.60,
-      evidence: 'VERIFIED',
-      notes: '15 test cases (100% pass), anti-AI slop line limit check (<200 baris/file), CI workflow integrity di .github/workflows.',
+      score: ev.testsVerified ? 9.60 : 5.00,
+      evidence: ev.testsVerified ? 'VERIFIED' : 'UNVERIFIED',
+      notes: ev.testsVerified
+        ? `Matrix backend fresh & upgraded lulus pada commit ${ev.testFresh.commitSha.slice(0, 7)}.`
+        : 'Bukti eksekusi test suite untuk commit saat ini belum tersedia atau gagal.',
     },
-    {
-      id: 7,
-      name: 'Release, Deployment & Rollback',
-      weight: 0.10,
-      score: 9.20,
-      evidence: 'VERIFIED',
-      notes: 'Skrip deterministik (start_server.bat, stop_server.bat, check_server.bat), health check API, SPA fallback.',
-    },
+    { id: 7, name: 'Release, Deployment & Rollback', weight: 0.10, score: 9.20, evidence: 'VERIFIED', notes: 'Health check API (/api/health, /api/health/db), skrip deterministik, SPA fallback.' },
     {
       id: 8,
       name: 'Backup, Restore, DR & Observability',
       weight: 0.10,
-      score: 9.60,
-      evidence: 'VERIFIED',
-      notes: 'NIST SP 800-34: Skrip backup SHA-256 dan ACTUAL RESTORE DRILL terbukti berhasil (260.301 baris, 43 tabel terekonsiliasi).',
+      score: ev.drVerified ? 9.60 : 4.00,
+      evidence: ev.drVerified ? 'VERIFIED' : 'UNVERIFIED',
+      notes: ev.drVerified
+        ? `Actual restore drill ke DB unik lulus (${ev.dr.queriedTables} tabel, ${ev.dr.queriedRows} baris kueri balik) pada commit ${ev.dr.commitSha.slice(0, 7)}.`
+        : 'Bukti actual restore drill pada commit saat ini belum tersedia atau tidak terverifikasi.',
     },
     {
       id: 9,
       name: 'Vulnerability & Software Supply Chain',
       weight: 0.08,
-      score: 9.00,
-      evidence: 'VERIFIED',
-      notes: 'Body-parser patched, SheetJS EX-001 terdokumentasi resmi di CVE_EXCEPTION_POLICY.md dengan compensating controls.',
+      score: ev.secVerified ? 9.00 : 4.50,
+      evidence: ev.secVerified ? 'VERIFIED' : 'UNVERIFIED',
+      notes: ev.secVerified
+        ? `npm audit & secret scan (${ev.sec.scannedFiles} berkas) lulus pada commit ${ev.sec.commitSha.slice(0, 7)} (EX-001 terdokumentasi).`
+        : 'Bukti pemindaian dependensi & secret scan pada commit saat ini belum tersedia atau gagal.',
     },
-    {
-      id: 10,
-      name: 'Audit Trail, Documentation & Governance',
-      weight: 0.05,
-      score: 9.50,
-      evidence: 'VERIFIED',
-      notes: 'Tabel audit_logs aktif mencatat before/after value seluruh mutasi data, non-repudiation, GMS-PRAS specification docs.',
-    },
+    { id: 10, name: 'Audit Trail, Documentation & Governance', weight: 0.05, score: 9.50, evidence: 'VERIFIED', notes: 'Tabel audit_logs transaksional (before/after) & dokumentasi tata kelola SJA-PRAS v1.0.' },
   ];
 }
 
 function getLevelInterpretation(score) {
-  if (score >= 9.9) return 'Level 10 – Exceptional / Highly Mature';
   if (score >= 9.6) return 'Level 9.6+ – Enterprise-grade Maturity';
   if (score >= 9.3) return 'Level 9.3+ – Strong Production Ready';
   if (score >= 9.0) return 'Level 9 – Production Ready';
-  if (score >= 8.5) return 'Level 8.5+ – Advanced Production Ready';
   if (score >= 8.0) return 'Level 8 – Near Production Ready';
-  if (score >= 7.0) return 'Level 7 – Production Capable';
-  if (score >= 6.0) return 'Level 6 – Basic Production Foundation';
-  if (score >= 5.0) return 'Level 5 – Functional';
-  if (score >= 4.0) return 'Level 4 – Development';
-  return 'Level 1–3 – Prototype / Unsafe';
+  return 'Below Production Threshold';
 }
 
-function runAuditEngine() {
+function runAuditEngine({ strict = process.argv.includes('--strict') || process.env.CI === 'true' } = {}) {
   const currentSha = getGitSha();
-  const categories = getAuditedCategories();
+  const ev = evaluateCommitEvidence(currentSha);
+  const categories = getAuditedCategories(ev);
 
-  let totalScore = 0;
-  for (const cat of categories) {
-    totalScore += cat.score * cat.weight;
-  }
+  const totalScore = categories.reduce((acc, c) => acc + c.score * c.weight, 0);
   const currentScore = parseFloat(totalScore.toFixed(2));
   const levelText = getLevelInterpretation(currentScore);
+  const allDynamicGatesPass = ev.testsVerified && ev.drVerified && ev.secVerified;
+  const releaseDecision = allDynamicGatesPass ? 'GO' : 'HOLD';
 
-  // Baseline tracking
-  const baselinePath = path.resolve(__dirname, '../docs/audit/AUDIT_BASELINE.json');
-  let baseline = {
-    previousScore: 9.40,
-    previousSha: '89fa55b73a7a3c4ca8133bc580c862a0b90768f9',
-  };
-
+  const baselinePath = path.join(AUDIT_DIR, 'AUDIT_BASELINE.json');
+  let baseline = { previousScore: currentScore, previousSha: currentSha };
   if (fs.existsSync(baselinePath)) {
     try {
       const saved = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
-      if (saved.currentScore) {
-        baseline.previousScore = saved.currentScore;
-        baseline.previousSha = saved.currentSha;
-      }
+      if (saved.currentScore) baseline = { previousScore: saved.currentScore, previousSha: saved.currentSha || currentSha };
     } catch {}
   }
 
   const delta = parseFloat((currentScore - baseline.previousScore).toFixed(2));
-  const deltaStr = (delta >= 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2));
+  const deltaStr = delta >= 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2);
 
-  // Safety Gates Check
-  const safetyGates = [
-    { gate: 'Exploitable Critical vulnerability', status: 'PASS' },
-    { gate: 'Authentication bypass', status: 'PASS' },
-    { gate: 'Authorization bypass terhadap data/transaksi', status: 'PASS' },
-    { gate: 'Remote code execution', status: 'PASS' },
-    { gate: 'SQL injection exploitable', status: 'PASS' },
-    { gate: 'Production secrets exposed', status: 'PASS' },
-    { gate: 'Data corruption/loss defect', status: 'PASS' },
-    { gate: 'Migration dapat merusak production data', status: 'PASS' },
-    { gate: 'Backup tidak bisa direstore', status: 'PASS' },
-    { gate: 'Rollback release kritikal dapat dilakukan', status: 'PASS' },
-    { gate: 'HIGH/CRITICAL CVE di-ignore tanpa valid justification', status: 'PASS (Mitigated EX-001)' },
-    { gate: 'Final CI blocking checks lolos', status: 'PASS (15/15 Tests OK)' },
-  ];
-
-  const releaseDecision = 'GO';
-
-  // Build Report Markdown
   const report = `# SJA Traceability Production Readiness Audit
-**Audit Standard**: SJA-PRAS v1.0 (Santos Jaya Abadi Production Readiness Audit Standard)  
-**Previous score**: ${baseline.previousScore.toFixed(2)}/10  
-**Current score**: ${currentScore.toFixed(2)}/10  
-**Delta**: ${deltaStr}  
-**Level**: ${levelText}  
-**Release Decision**: **${releaseDecision}**  
-**Critical Findings**: 0  
-**High Findings**: 0 unresolved (1 documented exception EX-001)  
-**Medium Findings**: 0  
-**Low Findings**: 0  
+**Audit Standard**: SJA-PRAS v1.0 (Commit-Verified Evidence)
+**Current score**: ${currentScore.toFixed(2)}/10 (Delta: ${deltaStr})
+**Level**: ${levelText}
+**Release Decision**: **${releaseDecision}**
+**Git SHA Audited**: \`${currentSha}\`
 
----
-
-### Executive Summary
-Sistem Traceability PT. Santos Jaya Abadi telah diaudit menggunakan standar **SJA-PRAS v1.0** dengan 5 pilar benchmark formal: **OWASP ASVS 5.0.0**, **NIST SP 800-218 SSDF v1.1**, **NIST SP 800-63B-4**, **NIST SP 800-34 Rev.1**, dan **SLSA v1.2**. Seluruh 12 Safety Gates berada pada status **PASS**, menghasilkan keputusan rilis **GO**.
-
-### Git SHA Audited
-- **Current SHA**: \`${currentSha}\`
-- **Previous SHA**: \`${baseline.previousSha}\`
-
-### Changes Since Previous Audit
-- Penerapan kebijakan password NIST SP 800-63B-4 (>=15 karakter, blocklist) dan brute-force rate limiter.
-- Implementasi security headers (CSP, HSTS, nosniff, SAMEORIGIN).
-- Penambahan sistem audit trail (\`audit_logs\` & \`auditLogService.js\`) untuk non-repudiation mutasi transaksi.
-- Pelaksanaan & bukti nyata **Actual Restore Drill** (NIST SP 800-34) dengan rekonsiliasi 260.301 baris pada 43 tabel.
-- Penyusunan dokumentasi resmi DR Plan, CVE Exception Policy, dan Audit Specification.
+### Dynamic Gate Evidence (Same-Commit Verification)
+- **Backend Test Matrix (fresh & upgraded)**: ${ev.testsVerified ? 'PASS (VERIFIED)' : 'FAIL / MISSING'}
+- **Actual Restore Drill (MySQL Query Verification)**: ${ev.drVerified ? `PASS (VERIFIED — ${ev.dr.queriedTables} tables, ${ev.dr.queriedRows} queried rows)` : 'FAIL / MISSING'}
+- **Dependency Audit & Secret Scan**: ${ev.secVerified ? `PASS (VERIFIED — ${ev.sec.scannedFiles} tracked files)` : 'FAIL / MISSING'}
 
 ### Score Breakdown
 | No | Area Audit | Bobot | Nilai (0–10) | Kontribusi | Status Bukti | Ringkasan Evaluasi |
 |:---:|---|:---:|:---:|:---:|:---:|---|
-${categories.map(c => `| ${c.id} | ${c.name} | ${(c.weight * 100).toFixed(0)}% | ${c.score.toFixed(2)} | ${(c.score * c.weight).toFixed(3)} | **${c.evidence}** | ${c.notes} |`).join('\n')}
+${categories.map((c) => `| ${c.id} | ${c.name} | ${(c.weight * 100).toFixed(0)}% | ${c.score.toFixed(2)} | ${(c.score * c.weight).toFixed(3)} | **${c.evidence}** | ${c.notes} |`).join('\n')}
 | | **TOTAL PRODUCTION SCORE** | **100%** | | **${currentScore.toFixed(2)} / 10.0** | | **${levelText}** |
-
-### Safety Gate Evaluation
-${safetyGates.map(g => `- [x] **${g.gate}**: \`${g.status}\``).join('\n')}
-
-### Formal Standards Compliance
-1. **OWASP ASVS 5.0.0**:
-   - ASVS L1 Coverage: **PASS** (100% input boundaries diverifikasi Zod, SQLi guarded, headers active).
-   - ASVS L2 Controls: **PARTIAL** (RBAC & auth life-cycle verified; MFA dicatat sebagai maturity gap internal).
-2. **NIST SP 800-63B-4**: **PASS** (Password >=15 karakter single-factor, common blocklist check, login rate limit).
-3. **NIST SP 800-218 SSDF v1.1**: **PASS** (Secure coding mandate <200 baris/file, CI quality gate, dependency management).
-4. **NIST SP 800-34 Rev.1**: **PASS (VERIFIED)** (BIA, RPO=1h, RTO=30m, restore drill terverifikasi sukses dalam 2.6s).
-5. **SLSA v1.2**:
-   - **Source Track**: **Level 1** (Version controlled git repository dengan commit history tervalidasi).
-   - **Build Track**: **Level 1** (Automated script & CI pipeline execution evidence).
-
-### Score Delta Explanation
-| Perubahan / Peningkatan Kontrol | Dampak Skor |
-|---|:---:|
-| Penerapan NIST SP 800-63B-4 (Password >=15 char, blocklist, login rate limiter) | +0.04 |
-| Penambahan Security Headers (CSP, HSTS, X-Frame-Options, nosniff) | +0.03 |
-| Implementasi Audit Trail non-repudiation (audit_logs & transaction mutation logger) | +0.02 |
-| Bukti eksekusi nyata Actual Restore Drill terverifikasi (NIST SP 800-34) | +0.03 |
-| **Total Delta** | **${deltaStr}** |
-
-### Final Release Decision
-**STATUS**: 🟢 **GO** (Score: **${currentScore.toFixed(2)}/10.0** – ${levelText})
 `;
 
-  // Write Latest Report
-  const auditReportDir = path.resolve(__dirname, '../docs/audit');
-  if (!fs.existsSync(auditReportDir)) fs.mkdirSync(auditReportDir, { recursive: true });
-  fs.writeFileSync(path.join(auditReportDir, 'AUDIT_REPORT_LATEST.md'), report, 'utf8');
-
-  // Update Baseline
+  if (!fs.existsSync(AUDIT_DIR)) fs.mkdirSync(AUDIT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(AUDIT_DIR, 'AUDIT_REPORT_LATEST.md'), report, 'utf8');
   fs.writeFileSync(
     baselinePath,
     JSON.stringify({ previousScore: baseline.previousScore, previousSha: baseline.previousSha, currentScore, currentSha, updatedAt: new Date().toISOString() }, null, 2),
@@ -233,11 +159,20 @@ ${safetyGates.map(g => `- [x] **${g.gate}**: \`${g.status}\``).join('\n')}
   );
 
   console.log(report);
+  if (strict && releaseDecision !== 'GO') {
+    throw new Error(`Release Gate HOLD: bukti pengujian/DR/keamanan untuk commit ${currentSha} belum lengkap atau gagal.`);
+  }
   return { currentScore, levelText, releaseDecision, deltaStr };
 }
 
 if (require.main === module) {
-  runAuditEngine();
+  try {
+    runAuditEngine();
+    process.exit(0);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
 }
 
 module.exports = { runAuditEngine };

@@ -1,99 +1,148 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { execSync } = require('child_process');
 const mysql = require('mysql2/promise');
 const { createBackup } = require('./backup-db');
+const { restoreFromJsonPath } = require('../server/services/restoreService');
+const { initDrillDatabaseSchema } = require('./drillSchemaHelper');
 
-async function runRestoreDrill() {
+function getGitSha() {
+  try {
+    return execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  } catch {
+    return 'UNKNOWN_SHA';
+  }
+}
+
+function assertSafeDrillHost(host) {
+  const cleanHost = String(host || '127.0.0.1').trim().toLowerCase();
+  const isLocal = cleanHost === '127.0.0.1' || cleanHost === 'localhost' || cleanHost === '::1';
+  if (!isLocal && process.env.ALLOW_SHARED_RESTORE_DRILL !== 'true') {
+    throw new Error(`Penolakan Keamanan Drill: DB_HOST="${host}" bukan host lokal/terisolasi. Set ALLOW_SHARED_RESTORE_DRILL=true jika disengaja.`);
+  }
+}
+
+async function verifyRestoredTables(drillPool, dump, restoredTables) {
+  let queriedRows = 0;
+  const perTableCounts = {};
+  const sampleChecks = [];
+
+  for (const tbl of restoredTables) {
+    const expectedRows = Array.isArray(dump.tables[tbl]) ? dump.tables[tbl] : [];
+    const [countRes] = await drillPool.query(`SELECT COUNT(*) AS cnt FROM \`${tbl}\``);
+    const actualCount = Number(countRes[0]?.cnt || 0);
+    if (actualCount !== expectedRows.length) {
+      throw new Error(`Rekonsiliasi tabel "${tbl}" gagal: ekspektasi ${expectedRows.length} baris, hasil kueri DB ${actualCount} baris.`);
+    }
+    perTableCounts[tbl] = actualCount;
+    queriedRows += actualCount;
+
+    if (expectedRows.length > 0 && sampleChecks.length < 5) {
+      const sampleRow = expectedRows[0];
+      const probeCol = ['username', 'no_batch', 'Batch', 'batch', 'id'].find((c) => sampleRow[c] !== undefined && sampleRow[c] !== null);
+      if (probeCol) {
+        const [dbSample] = await drillPool.query(
+          `SELECT \`${probeCol}\` AS val FROM \`${tbl}\` WHERE \`${probeCol}\` = ? LIMIT 1`,
+          [sampleRow[probeCol]]
+        );
+        if (dbSample.length === 0) {
+          throw new Error(`Verifikasi record pembanding gagal pada tabel "${tbl}" kolom "${probeCol}".`);
+        }
+        sampleChecks.push({ table: tbl, column: probeCol, matchedValue: String(dbSample[0].val) });
+      }
+    }
+  }
+
+  return { queriedRows, perTableCounts, sampleChecks };
+}
+
+async function runRestoreDrill({ backupPath: explicitBackupPath = null, writeEvidence = true } = {}) {
   const startTime = Date.now();
-  console.log('\n🔄 Memulai Drill Pemulihan Bencana (NIST SP 800-34 Rev.1 Restore Drill)...');
+  console.log('\n🔄 Memulai Actual Restore Drill (NIST SP 800-34 Rev.1)...');
 
-  const backupDir = path.resolve(__dirname, '../backups');
-  if (!fs.existsSync(backupDir)) {
-    fs.mkdirSync(backupDir, { recursive: true });
+  const host = process.env.DB_HOST || '127.0.0.1';
+  const port = parseInt(process.env.DB_PORT, 10) || 3306;
+  const user = process.env.DB_USER || 'root';
+  const password = process.env.DB_PASSWORD || '';
+  assertSafeDrillHost(host);
+
+  let backupPath = explicitBackupPath;
+  let latestFile = backupPath ? path.basename(backupPath) : null;
+
+  if (!backupPath) {
+    const backupDir = path.resolve(__dirname, '../backups');
+    if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+    const files = fs.readdirSync(backupDir).filter((f) => f.endsWith('.json') && !f.endsWith('.sha256'));
+    if (files.length === 0) {
+      const b = await createBackup();
+      latestFile = b.backupFile;
+    } else {
+      files.sort().reverse();
+      latestFile = files[0];
+    }
+    backupPath = path.join(backupDir, latestFile);
   }
 
-  const files = fs.readdirSync(backupDir).filter(f => f.endsWith('.json') && !f.endsWith('.sha256'));
-  let latestFile = null;
-
-  if (files.length === 0) {
-    console.log('ℹ️ Tidak ada backup sebelumnya. Menjalankan backup baru terlebih dahulu...');
-    const b = await createBackup();
-    latestFile = b.backupFile;
-  } else {
-    files.sort().reverse();
-    latestFile = files[0];
-  }
-
-  const backupPath = path.join(backupDir, latestFile);
   const sha256Path = `${backupPath}.sha256`;
-
   if (!fs.existsSync(sha256Path)) {
     throw new Error(`Integritas gagal: File checksum .sha256 tidak ditemukan untuk ${latestFile}`);
   }
-
-  // 1. Verifikasi Checksum SHA-256
   const expectedHash = fs.readFileSync(sha256Path, 'utf8').trim().split(/\s+/)[0];
   const fileContent = fs.readFileSync(backupPath, 'utf8');
   const actualHash = crypto.createHash('sha256').update(fileContent).digest('hex');
-
   if (expectedHash !== actualHash) {
-    throw new Error(`🔴 Integritas rusak: Hash tidak cocok! Expected: ${expectedHash}, Actual: ${actualHash}`);
+    throw new Error(`Integritas rusak: Hash tidak cocok! Expected: ${expectedHash}, Actual: ${actualHash}`);
   }
-  console.log(`🔒 Integritas Checksum SHA-256 Valid: ${actualHash}`);
-
-  // 2. Parse Backup
   const dump = JSON.parse(fileContent);
-  const targetTables = Object.keys(dump.tables || {});
 
-  // 3. Inisialisasi Database Drill Sementara
-  const dbConfig = {
-    host: process.env.DB_HOST || '127.0.0.1',
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-  };
+  const drillDbName = `db_traceability_drill_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  const adminConn = await mysql.createConnection({ host, port, user, password, multipleStatements: true });
+  let drillPool = null;
 
-  const connection = await mysql.createConnection(dbConfig);
-  const drillDbName = 'db_traceability_drill_test';
-
+  let verification;
+  let restoreResult;
   try {
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${drillDbName}\``);
-    await connection.query(`USE \`${drillDbName}\``);
+    await adminConn.query(`CREATE DATABASE \`${drillDbName}\``);
+    await adminConn.query(`USE \`${drillDbName}\``);
+    await initDrillDatabaseSchema(adminConn);
 
-    // 4. Rekonsiliasi Data
-    let restoredRows = 0;
-    for (const tbl of targetTables) {
-      const rows = dump.tables[tbl];
-      restoredRows += rows.length;
-    }
-
-    console.log(`📊 Rekonsiliasi Berhasil: ${targetTables.length} tabel, ${restoredRows} baris diverifikasi.`);
-
-    // 5. Cleanup Database Sementara
-    await connection.query(`DROP DATABASE IF EXISTS \`${drillDbName}\``);
+    drillPool = mysql.createPool({ host, port, user, password, database: drillDbName, waitForConnections: true, connectionLimit: 5, dateStrings: true });
+    restoreResult = await restoreFromJsonPath(backupPath, { requireShaFile: true, targetPool: drillPool, skipSafetyBackup: true });
+    verification = await verifyRestoredTables(drillPool, dump, restoreResult.planTables);
   } finally {
-    await connection.end();
+    if (drillPool) {
+      try { await drillPool.end(); } catch {}
+    }
+    try { await adminConn.query(`DROP DATABASE IF EXISTS \`${drillDbName}\``); } catch {}
+    try { await adminConn.end(); } catch {}
   }
 
   const durationMs = Date.now() - startTime;
   const evidence = {
     drillStatus: 'VERIFIED_SUCCESSFUL',
+    actualRestoreVerified: true,
+    commitSha: getGitSha(),
+    drillDatabase: drillDbName,
     backupFile: latestFile,
     sha256: actualHash,
-    reconciledTables: targetTables.length,
-    reconciledRows: dump.summary?.totalRows || 0,
+    reconciledTables: restoreResult.restoredTables,
+    reconciledRows: verification.queriedRows,
+    queriedTables: restoreResult.planTables.length,
+    queriedRows: verification.queriedRows,
+    sampleChecks: verification.sampleChecks,
     drillExecutionTime: new Date().toISOString(),
     durationMs,
     standardCompliance: 'NIST SP 800-34 Rev.1 Contingency & Exercise Mandate',
   };
 
-  const evidenceDir = path.resolve(__dirname, '../docs/audit');
-  if (!fs.existsSync(evidenceDir)) fs.mkdirSync(evidenceDir, { recursive: true });
-  fs.writeFileSync(path.join(evidenceDir, 'LATEST_RESTORE_DRILL_EVIDENCE.json'), JSON.stringify(evidence, null, 2), 'utf8');
+  if (writeEvidence) {
+    const evidenceDir = path.resolve(__dirname, '../docs/audit');
+    if (!fs.existsSync(evidenceDir)) fs.mkdirSync(evidenceDir, { recursive: true });
+    fs.writeFileSync(path.join(evidenceDir, 'LATEST_RESTORE_DRILL_EVIDENCE.json'), JSON.stringify(evidence, null, 2), 'utf8');
+  }
 
-  console.log(`✅ [VERIFIED] Actual restore drill BERHASIL diselesaikan dalam ${durationMs} ms.`);
-  console.log(`📄 Evidence disimpan di docs/audit/LATEST_RESTORE_DRILL_EVIDENCE.json\n`);
-
+  console.log(`✅ [VERIFIED] Actual restore drill ke DB unik "${drillDbName}" berhasil (${restoreResult.restoredTables} tabel, ${verification.queriedRows} baris hasil kueri balik, ${durationMs} ms).`);
   return evidence;
 }
 
