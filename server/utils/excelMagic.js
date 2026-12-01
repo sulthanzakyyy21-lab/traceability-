@@ -7,4 +7,27 @@ function validateExcelMagicBytes(buffer) {
   return isZip || isOle;
 }
 
-module.exports = { validateExcelMagicBytes };
+function isCsvFilename(originalname = '') {
+  return String(originalname || '').trim().toLowerCase().endsWith('.csv');
+}
+
+function validateCsvBuffer(buffer) {
+  if (!buffer || buffer.length === 0 || validateExcelMagicBytes(buffer)) return false;
+  const sampleLen = Math.min(buffer.length, 4096);
+  for (let i = 0; i < sampleLen; i++) {
+    if (buffer[i] === 0x00) return false;
+  }
+  const head = buffer.slice(0, sampleLen).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (!head) return false;
+  const lower = head.slice(0, 64).toLowerCase();
+  if (lower.startsWith('<?php') || lower.startsWith('<!doctype') || lower.startsWith('<html') || lower.startsWith('<script') || head.startsWith('MZ')) {
+    return false;
+  }
+  return head.includes(',') || head.includes(';') || head.includes('\t');
+}
+
+function validateSpreadsheetUpload(buffer, originalname = '') {
+  return isCsvFilename(originalname) ? validateCsvBuffer(buffer) : validateExcelMagicBytes(buffer);
+}
+
+module.exports = { validateExcelMagicBytes, validateCsvBuffer, validateSpreadsheetUpload, isCsvFilename };

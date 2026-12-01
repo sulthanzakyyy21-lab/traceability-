@@ -57,6 +57,7 @@ jobs:
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
           node server/db/migrations/createGbbTables.js
+          node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
@@ -85,7 +86,7 @@ jobs:
           JWT_SECRET: ci-ephemeral-jwt-secret-sja-pras-v1-test-only
         run: |
           npm test
-          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js
+          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/distribusi.test.js
 
   # ══════════════════════════════════════════════════════════════
   # 2. Frontend Build & Bundle Verification
@@ -193,6 +194,7 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja < pa_schema.sql
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
@@ -256,6 +258,7 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja < pa_schema.sql
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json

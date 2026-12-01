@@ -70,7 +70,7 @@ async function getTableRows(tableName, queryParams) {
     } else if (isRoast) {
       searchColKeywords = ['jenis', 'kopi', 'mentah', 'biji', 'mode', 'nama', 'batch'];
     } else {
-      searchColKeywords = ['batch', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'pin', 'mode', 'produk', 'jenis', 'peralatan'];
+      searchColKeywords = ['batch', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'pin', 'mode', 'produk', 'jenis', 'peralatan', 'sj', 'pallet', 'pol', 'tujuan', 'lokasi'];
     }
 
     const textCols = columns.filter(c => {

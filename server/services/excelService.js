@@ -1,12 +1,13 @@
 const xlsx = require('xlsx');
 const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
-const { excelValueToString, findSheetAndColMapping } = require('../utils/inspectHelper');
+const { excelValueToString, findSheetAndColMapping, inspectExcelWorkbook } = require('../utils/inspectHelper');
 const { buildSignature } = require('./excelDeduplication');
 const { computeExcelDiff, deleteStaleRows, applySheetRowUpdates } = require('./excelDiffSync');
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
 const { syncAndScanExcelTable } = require('./syncScannerBridge');
+const { sanitizeFgwDistribusiRow } = require('../utils/distribusiImportHelper');
 
 function sanitizePackingRow(rowVals) {
   const pb = parseInt(rowVals[6]);
@@ -23,17 +24,17 @@ function sanitizePackingRow(rowVals) {
 
 function excelCellToString(cell) {
   if (!cell) return null;
-  if (cell.w && typeof cell.w === 'string' && cell.w.trim() !== '') {
-    const w = cell.w.trim();
-    if (w === '1/0/00' || w === '0/0/00' || w.includes('/00/') || w.startsWith('0000-00-00')) return null;
-    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(w)) {
-      const tp = w.split(':');
-      return `${tp[0].padStart(2, '0')}:${tp[1].padStart(2, '0')}:${(tp[2] || '00').padStart(2, '0')}`;
-    }
+  const w = (cell.w && typeof cell.w === 'string') ? cell.w.trim() : '';
+  if (w === '1/0/00' || w === '0/0/00' || w.includes('/00/') || w.startsWith('0000-00-00')) return null;
+  if (w && /^\d{1,2}:\d{2}(:\d{2})?$/.test(w)) {
+    const tp = w.split(':');
+    return `${tp[0].padStart(2, '0')}:${tp[1].padStart(2, '0')}:${(tp[2] || '00').padStart(2, '0')}`;
+  }
+  if (cell.v instanceof Date) return excelValueToString(cell.v);
+  if (w) {
     const parsed = excelValueToString(w);
     if (parsed) return parsed;
   }
-  if (cell.v instanceof Date) return excelValueToString(cell.v);
   return excelValueToString(cell.v);
 }
 
@@ -54,10 +55,11 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const isPacking = tableName.startsWith('packing_');
   const isExtraction = tableName.startsWith('extraction_');
   const isEvap = tableName.startsWith('evaporation_');
+  const isFgwDistribusi = tableName === 'fgw_distribusi';
 
   const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
     sheet, columns, colMapping, headerRow + 1, range.e.r,
-    { xlsx, isPacking, isExtraction, isEvap, sanitizePackingRow, excelCellToString }
+    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, sanitizePackingRow, sanitizeFgwDistribusiRow, excelCellToString }
   );
 
   if (incomingRows.length === 0) {
@@ -137,4 +139,4 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   }
 }
 
-module.exports = { excelValueToString, bulkInsertExcelData };
+module.exports = { excelValueToString, inspectExcelWorkbook, bulkInsertExcelData };
