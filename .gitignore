@@ -18,8 +18,10 @@ scratch/
 
 # Environment & Secrets
 .env
-.env.local
-.env.*.local
+backups/*.json
+backups/*.sha256
+docs/audit/LATEST_SECURITY_SCAN_EVIDENCE.json
+docs/audit/LATEST_TEST_EVIDENCE_*.json
 traceability-*.json
 *serviceaccount*.json
 credentials*.json
