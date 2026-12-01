@@ -116,6 +116,7 @@ require('./services/verificationService').initVerificationTable().catch(e => con
 require('./services/auditSessionService').initSessionTable().catch(e => console.error('[AuditSessionMigration] Error:', e.message));
 require('./services/workOrderService').initWorkOrderTable().catch(e => console.error('[WorkOrderMigration] Error:', e.message));
 require('./services/scannerStorageService').initScannerTables().catch(e => console.error('[ScannerMigration] Error:', e.message));
+require('./db/migrations/createFgwDistribusiTable').migrateFgwDistribusiTable().catch(e => console.error('[FgwMigration] Error:', e.message));
 
 // Health check (liveness at /api/health, MySQL readiness at /api/health/db)
 app.use('/api/health', require('./routes/health'));

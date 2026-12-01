@@ -10,26 +10,26 @@ const { verifyToken, optionalToken, requireRole } = require('../middleware/auth'
 const { recordAuditLog } = require('../services/auditLogService');
 const { requireRecentBackup } = require('../services/backupService');
 const { getTableEquipments, getTableRows } = require('../services/importQueryService');
-const { validateExcelMagicBytes } = require('../utils/excelMagic');
+const { validateSpreadsheetUpload } = require('../utils/excelMagic');
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 },
+  limits: { fileSize: 25 * 1024 * 1024 },
   fileFilter: (req, f, cb) => {
-    const ok = ['xlsx', 'xls', 'xlsm'].includes(f.originalname.split('.').pop().toLowerCase());
-    cb(ok ? null : new Error('Hanya format file Excel (.xlsx, .xls) yang diizinkan.'), ok);
+    const ok = ['xlsx', 'xls', 'xlsm', 'csv'].includes(f.originalname.split('.').pop().toLowerCase());
+    cb(ok ? null : new Error('Hanya format file Excel atau CSV (.xlsx, .xls, .csv) yang diizinkan.'), ok);
   },
 });
 
 router.post('/inspect', verifyToken, requireRole('admin'), upload.single('file'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Tidak ada file yang diunggah.' });
-    if (!validateExcelMagicBytes(req.file.buffer)) {
-      return res.status(400).json({ error: 'File biner tidak valid: Magic bytes bukan format arsip Excel resmi (.xlsx/.xls).' });
+    if (!validateSpreadsheetUpload(req.file.buffer, req.file.originalname)) {
+      return res.status(400).json({ error: 'File biner/teks tidak valid: bukan format arsip Excel atau CSV resmi (.xlsx/.xls/.csv).' });
     }
     const b = InspectBodySchema.safeParse(req.body);
     res.json(inspectExcelWorkbook(req.file.buffer, b.success ? b.data.pic : null, b.success ? b.data.tower : null));
-  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat inspeksi file Excel.' }); }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat inspeksi file.' }); }
 });
 
 router.post('/:tableName', verifyToken, requireRole('admin'), upload.single('file'), async (req, res) => {
@@ -37,17 +37,19 @@ router.post('/:tableName', verifyToken, requireRole('admin'), upload.single('fil
     const v = TableNameParamSchema.safeParse(req.params);
     if (!v.success) return res.status(400).json({ error: v.error.issues?.[0]?.message });
     if (!req.file) return res.status(400).json({ error: 'No file uploaded.' });
-    if (!validateExcelMagicBytes(req.file.buffer)) {
-      return res.status(400).json({ error: 'File biner tidak valid: Magic bytes bukan format arsip Excel resmi (.xlsx/.xls).' });
+    if (!validateSpreadsheetUpload(req.file.buffer, req.file.originalname)) {
+      return res.status(400).json({ error: 'File biner/teks tidak valid: bukan format arsip Excel atau CSV resmi (.xlsx/.xls/.csv).' });
     }
-    const result = await bulkInsertExcelData(v.data.tableName, req.file.buffer);
+    const result = await bulkInsertExcelData(v.data.tableName, req.file.buffer, null, {
+      fullSheetSync: v.data.tableName === 'fgw_distribusi',
+    });
     await recordAuditLog({
       userId: req.user?.id, username: req.user?.username, role: req.user?.role,
       action: 'BULK_IMPORT', tableName: v.data.tableName, reason: `Upload ${req.file.originalname}`,
-      afterData: { insertedRows: result?.insertedRows, totalRows: result?.totalRows }
+      afterData: { imported: result?.imported, updated: result?.updated, duplicates: result?.duplicates }
     });
     res.json(result);
-  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat impor data Excel ke database.' }); }
+  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat impor data ke database.' }); }
 });
 
 router.post('/:tableName/row', verifyToken, requireRole('admin'), async (req, res) => {

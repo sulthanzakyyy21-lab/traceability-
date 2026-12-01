@@ -1270,13 +1270,13 @@ createApp({
       }
 
       // 5. Distribusi Produk Jadi (Flow 1)
-      if (!d.fgw || d.fgw.error || !d.fgw.no_sj) {
+      if (!d.distribusi || d.distribusi.error || !d.distribusi.raw_rows?.length) {
         stages.push({
           flow: 'Flow 1',
           name: 'DISTRIBUSI',
           cluster: 'Distribusi Produk',
           pic: 'FGW & QA',
-          reason: 'Surat jalan pengiriman dan QA Release belum tercatat di database MySQL.',
+          reason: 'Rekaman stok & pengiriman produk jadi (FGW) belum tersedia di database MySQL.',
           refDoc: 'F/LOG/01.035'
         });
         pendingPics.add('FGW');
@@ -2049,13 +2049,31 @@ createApp({
       const baseSections = window.FLOW_SECTIONS || [];
       const d = traceResult.value;
       const deliveries = d?.rmw?.deliveries;
-
-      if (!Array.isArray(deliveries) || deliveries.length === 0) {
-        return baseSections;
-      }
+      const dist = d?.distribusi;
 
       return baseSections.map(sec => {
-        if (sec.name !== 'INCOMING BAHAN') {
+        if (sec.name === 'DISTRIBUSI' && dist && dist.raw_rows?.length) {
+          const fgwBlock = sec.blocks ? sec.blocks[0] : null;
+          const qcBlock = sec.blocks ? sec.blocks[1] : null;
+          if (!fgwBlock) return sec;
+
+          let items = [...(fgwBlock.items || [])];
+          if (dist.status_pengiriman !== 'BELUM_DIKIRIM') {
+            const shippedKeys = new Set(['dist_posisi_produk', 'dist_waktu_pengiriman', 'dist_no_sj', 'dist_no_truk', 'dist_jumlah', 'dist_tujuan']);
+            items = items.filter(it => shippedKeys.has(it.key));
+          }
+          if (dist.sisa_stok_info) {
+            items.push({ label: 'Sisa stok di gudang', isHeader: false, key: 'dist_sisa_stok_info', directValue: dist.sisa_stok_info });
+          }
+          if (dist.rework_info) {
+            items.push({ label: 'BO / Rework Produksi', isHeader: false, key: 'dist_rework_info', directValue: dist.rework_info });
+          }
+          const updatedFgwBlock = { ...fgwBlock, items };
+          const qcItems = qcBlock ? qcBlock.items : [];
+          return { ...sec, totalRows: items.length + qcItems.length, blocks: [updatedFgwBlock, qcBlock].filter(Boolean) };
+        }
+
+        if (sec.name !== 'INCOMING BAHAN' || !Array.isArray(deliveries) || deliveries.length === 0) {
           return sec;
         }
 
@@ -4374,9 +4392,9 @@ createApp({
       { code: 'PRD', key: 'Produksi', label: 'Divisi Produksi', desc: '11 Tabel Proses' },
       { code: 'PA',  key: 'PA',       label: 'Process Assurance', desc: '8 Tabel Verifikasi' },
       { code: 'QC',  key: 'QC',       label: 'Quality Control', desc: '22 Tabel Uji Mutu' },
-      { code: 'FGW', key: 'FGW',      label: 'Gudang FG (FGW)', desc: 'Belum Ada Rekaman' },
+      { code: 'FGW', key: 'FGW',      label: 'Gudang FG (FGW)', desc: '1 Tabel Distribusi' },
       { code: 'RMW', key: 'RMW',      label: 'Bahan Baku (RMW)', desc: '4 Tabel GBB & UPBM' },
-      { code: 'ALL', key: 'Semua',    label: 'Semua Divisi', desc: '45 Tabel Database' },
+      { code: 'ALL', key: 'Semua',    label: 'Semua Divisi', desc: '46 Tabel Database' },
     ];
     const towerOptions = ['Tower 1', 'Tower 2', 'Non-Tower / Semua'];
     const savedPic = (() => { try { return localStorage.getItem('traceability_selected_pic'); } catch { return null; } })();
@@ -4692,6 +4710,8 @@ createApp({
       { key: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM',         flow: 'INCOMING BAHAN', pic: 'RMW', tower: 'Non-Tower', count: null },
       { key: 'upbm_data_kopi_mentah',label: 'Data Inload Kopi Mentah UPBM', flow: 'UPBM',          pic: 'RMW', tower: 'Non-Tower', count: null },
       { key: 'upbm_pengisian_silo',  label: 'Laporan Pengisian Silo UPBM', flow: 'UPBM',          pic: 'RMW', tower: 'Non-Tower', count: null },
+      // FGW (Finished Goods Warehouse) (1 Tabel - Upload CSV/Excel)
+      { key: 'fgw_distribusi',       label: 'Distribusi Finished Goods (FGW)', flow: 'DISTRIBUSI', pic: 'FGW', tower: 'Non-Tower', count: null },
     ]);
 
     const filteredTables = computed(() => {
@@ -5659,7 +5679,7 @@ createApp({
     function onDropFile(e) {
       inspectState.dragover = false;
       const f = e.dataTransfer.files[0];
-      if (f && (f.name.endsWith('.xlsx') || f.name.endsWith('.xls'))) {
+      if (f && /\.(xlsx|xls|xlsm|csv)$/i.test(f.name)) {
         inspectFile(f);
       }
     }
@@ -5699,7 +5719,7 @@ createApp({
           }
         } else {
           inspectState.detected = false;
-          inspectState.error = data.message || 'File tidak cocok dengan struktur tabel manapun.';
+          inspectState.error = data.message || data.error || 'File tidak cocok dengan struktur tabel manapun.';
         }
       } catch (err) {
         inspectState.error = 'Gagal menganalisis file: ' + err.message;

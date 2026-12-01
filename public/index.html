@@ -2837,14 +2837,14 @@
                     @click="openInspectProd(flow)"
                     class="btn-secondary-action inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97 border"
                     :class="getProdRole(flow) === 'PA' ? 'hover:bg-blue-50 text-blue-950 border-blue-300' : 'hover:bg-emerald-50 text-emerald-950 border-emerald-300'"
-                    :title="'Inspect data ' + getProdRole(flow) + ' di pop-up modal'">
+                    :title="flow.prodTable.buttonLabel ? ('Buka ' + flow.prodTable.buttonLabel + ' di pop-up modal') : ('Inspect data ' + getProdRole(flow) + ' di pop-up modal')">
                     <svg class="w-3.5 h-3.5" :class="getProdRole(flow) === 'PA' ? 'text-blue-700' : 'text-emerald-700'" fill="none" stroke="currentColor" viewBox="0 0 24 24"
                       stroke-width="2">
                       <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                       <line x1="3" y1="9" x2="21" y2="9"></line>
                       <line x1="9" y1="21" x2="9" y2="9"></line>
                     </svg>
-                    <span>Inspect Data ({{ getProdRole(flow) }})</span>
+                    <span>{{ flow.prodTable.buttonLabel || ('Inspect Data (' + getProdRole(flow) + ')') }}</span>
                     <span class="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold border"
                       :class="getProdRole(flow) === 'PA' ? 'bg-blue-100 text-blue-950 border-blue-200' : 'bg-emerald-100 text-emerald-950 border-emerald-200'">
                       {{ flow.prodTable.rows.length }} Baris
@@ -3089,8 +3089,8 @@
                     </div>
                     <div class="my-0.5 min-w-0 min-h-[1.5rem] flex items-center">
                       <span class="text-xs sm:text-[13px] md:text-sm font-bold text-stone-900 break-words leading-tight"
-                        :title="formatMetricVal(f.value)">
-                        {{ formatMetricVal(f.value) }}
+                        :title="f.value || '-'">
+                        {{ formatMetricVal(f.value) || (f.value && String(f.value).toLowerCase().includes('tidak ditemukan') ? 'Data tidak ditemukan' : '-') }}
                       </span>
                     </div>
                   </div>
@@ -3099,14 +3099,53 @@
                   Belum ada rekaman parameter operasional di database untuk alur ini.
                 </div>
 
+                <!-- ── RINCIAN PENGIRIMAN PER SURAT JALAN (KHUSUS FLOW 1 DISTRIBUSI) ── -->
+                <div v-if="flow.distribusiBreakdown && flow.distribusiBreakdown.length > 0"
+                  class="slide-up-item mt-4 bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden"
+                  :style="{ animationDelay: '0.20s' }">
+                  <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Rincian Pengiriman per Surat Jalan</span>
+                    <span class="font-mono text-[11px] font-semibold text-slate-500">{{ flow.distribusiBreakdown.length }} Surat Jalan</span>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr class="border-b border-slate-200 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider bg-white">
+                          <th class="py-2.5 px-3 text-center w-10">NO</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">TGL KELUAR</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">NO. SURAT JALAN</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">NO. TRUK</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">TUJUAN</th>
+                          <th class="py-2.5 px-3 text-right whitespace-nowrap">JUMLAH (BOX)</th>
+                          <th class="py-2.5 px-3 text-right whitespace-nowrap">BERAT (KG)</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">PALLET</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 text-slate-800">
+                        <tr v-for="sj in flow.distribusiBreakdown" :key="sj.no" class="hover:bg-slate-50/70">
+                          <td class="py-2.5 px-3 text-center font-mono text-slate-400">{{ sj.no }}</td>
+                          <td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">{{ sj.tanggal_keluar }}</td>
+                          <td class="py-2.5 px-3 font-mono font-bold text-emerald-800 whitespace-nowrap">{{ sj.no_sj }}</td>
+                          <td class="py-2.5 px-3 font-mono whitespace-nowrap">{{ sj.no_pol }}</td>
+                          <td class="py-2.5 px-3 font-semibold whitespace-nowrap">{{ sj.tujuan }}</td>
+                          <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{{ sj.jumlah_box }} Box</td>
+                          <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">{{ Number(sj.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
+                          <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600">{{ sj.pallets }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
                 <!-- Petugas PIC (RMW & QC Terintegrasi) -->
                 <div
-                  v-if="(flow.pic?.operasional && flow.pic.operasional !== '-') || (flow.pic?.qc && flow.pic.qc !== '-') || (getProdRole(flow) === 'PA' && flow.pic?.pa)"
+                  v-if="formatMetricVal(flow.pic?.operasional) || formatMetricVal(flow.pic?.qc) || (getProdRole(flow) === 'PA' && formatMetricVal(flow.pic?.pa))"
                   class="slide-up-item mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
                   :class="getProdRole(flow) === 'PA' ? 'border-blue-200' : 'border-emerald-200'"
                   :style="{ animationDelay: (0.14 + Math.min((flow.fields?.length || flow.sections?.[0]?.fields?.length || 4), 6) * 0.055).toFixed(3) + 's' }">
                   <div class="flex flex-wrap items-center gap-3">
                     <div
+                      v-if="formatMetricVal(flow.pic?.operasional || flow.pic?.pa)"
                       class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white shadow-2xs border"
                       :class="getProdRole(flow) === 'PA' ? 'border-blue-300 text-blue-950' : 'border-emerald-300 text-emerald-950'">
                       <span class="w-2 h-2 rounded-full shrink-0" :class="getProdRole(flow) === 'PA' ? 'bg-blue-600' : 'bg-emerald-600'"></span>
@@ -3115,7 +3154,7 @@
                       <strong class="font-black text-xs sm:text-sm tracking-tight break-words" :class="getProdRole(flow) === 'PA' ? 'text-blue-950' : 'text-emerald-950'">{{
                         formatMetricVal(flow.pic?.operasional || flow.pic?.pa) }}</strong>
                     </div>
-                    <div v-if="flow.pic?.qc && flow.pic.qc !== '-'"
+                    <div v-if="formatMetricVal(flow.pic?.qc)"
                       class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-950 shadow-2xs">
                       <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
                       <span class="text-[11px] font-bold text-amber-900 uppercase tracking-wide">Petugas QC:</span>

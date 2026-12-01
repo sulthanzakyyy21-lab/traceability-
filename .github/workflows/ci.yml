@@ -2,7 +2,7 @@ name: SJA Traceability CI & Production Quality Gate
 
 on:
   push:
-    branches: [ main, master, 'fix/**' ]
+    branches: [ main, master, 'fix/**', 'feat/**' ]
   pull_request:
     branches: [ main, master ]
 
@@ -60,6 +60,7 @@ jobs:
           node server/db/migrations/migrateVerificationSchema.js
           node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
           node server/db/migrations/createGbbTables.js
+          node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
@@ -88,7 +89,7 @@ jobs:
           JWT_SECRET: ci-ephemeral-jwt-secret-sja-pras-v1-test-only
         run: |
           npm test
-          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/verification-security.test.js test/restore-drill.test.js
+          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/verification-security.test.js test/restore-drill.test.js test/distribusi.test.js
           node -e "const fs=require('fs'); fs.mkdirSync('docs/audit',{recursive:true}); fs.writeFileSync('docs/audit/LATEST_TEST_EVIDENCE_${{ matrix.db_type }}.json', JSON.stringify({ dbType:'${{ matrix.db_type }}', commitSha: process.env.GITHUB_SHA, passed: true, recordedAt: new Date().toISOString() }, null, 2));"
 
       - name: 7. Upload Backend Test Evidence
@@ -201,6 +202,7 @@ jobs:
           node server/db/migrations/migrateVerificationSchema.js
           node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
           node server/db/migrations/createGbbTables.js
+          node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
@@ -270,6 +272,10 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -u root db_traceability_sja < pa_schema.sql
           node server/db/migrations/createUsersTable.js
           node server/db/migrations/createAuditLogsTable.js
+          node server/db/migrations/migrateVerificationSchema.js
+          node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
+          node server/db/migrations/createGbbTables.js
+          node server/db/migrations/createFgwDistribusiTable.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json

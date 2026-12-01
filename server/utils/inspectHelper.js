@@ -2,6 +2,7 @@ const xlsx = require('xlsx');
 const { TABLE_COLUMNS_MAP, TABLE_METADATA } = require('../tableConfig');
 const { normHeader, matchColumns1to1, scoreTableMatch } = require('./headerMatcher');
 const { excelValueToString } = require('./excelDateHelper');
+const { validateExcelMagicBytes } = require('./excelMagic');
 
 function findSheetAndColMapping(workbook, tableName, expectedCols, targetSheetName) {
   let bestSheet = null;
@@ -53,6 +54,8 @@ function findSheetAndColMapping(workbook, tableName, expectedCols, targetSheetNa
 
 function inspectExcelWorkbook(buffer, pic, tower) {
   const workbook = xlsx.read(buffer, { type: 'buffer', sheetRows: 40, cellDates: true, cellNF: true, cellText: true });
+  const isCsv = !validateExcelMagicBytes(buffer);
+  const csvLineCount = isCsv ? buffer.toString('utf8').split(/\r?\n/).filter((l) => l.trim() !== '').length : 0;
   const candidates = Object.values(TABLE_METADATA);
   const activePic = pic && pic !== 'Semua' ? String(pic).toLowerCase() : null;
   const activeTower = tower && tower !== 'Semua' && tower !== 'Non-Tower' && tower !== 'Non-Tower / Semua' ? String(tower).toLowerCase() : null;
@@ -89,7 +92,7 @@ function inspectExcelWorkbook(buffer, pic, tower) {
             sheetName: sName,
             headerRow: R,
             rawHeaders: headers,
-            totalRows: Math.max(0, fullRange.e.r - R),
+            totalRows: (!sheet['!fullref'] && isCsv) ? Math.max(0, csvLineCount - (R + 1)) : Math.max(0, fullRange.e.r - R),
           };
         }
       }

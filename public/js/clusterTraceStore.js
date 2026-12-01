@@ -132,12 +132,14 @@ function getTraceItemValue(key, d) {
     return String(d.qc[key]);
   }
 
-  // 2. DISTRIBUSI (Flow 1) - TIDAK ADA TABEL DI DATABASE
+  // 2. DISTRIBUSI (Flow 1) - From MySQL fgw_distribusi
   if (key.startsWith('dist_')) {
-    if (d.distribusi && d.distribusi[key.replace('dist_', '')]) {
-      return String(d.distribusi[key.replace('dist_', '')]);
-    }
-    return '';
+    const dist = d.distribusi;
+    if (!dist) return '';
+    if (key === 'dist_no_rak') return dist.nomer_rak || '';
+    if (key === 'dist_no_pallet') return dist.nomer_pallet || '';
+    const subKey = key.replace('dist_', '');
+    return dist[subKey] ? String(dist[subKey]) : '';
   }
 
   // 3. PACKING (Flow 2) - From MySQL packing_tower_*
@@ -662,7 +664,8 @@ function buildClusterData(traceResult, tower = '1') {
           ]),
           prodTable: hasRoasting ? {
             pic: 'Produksi',
-            title: `Tabel Operasional Roasting (${roastMachineName})`,
+            buttonLabel: 'Parameter Kritis Proses',
+            title: `Tabel Parameter Kritis Proses • Roasting (${roastMachineName})`,
             tableName: roastTableKey,
             rows: d.roasting?.raw_rows || [],
             columns: d.roasting?.columns || [],
@@ -907,7 +910,8 @@ function buildClusterData(traceResult, tower = '1') {
           cuptestMetrics: [],
           prodTable: hasExtraction ? {
             pic: 'Produksi',
-            title: `Tabel Operasional Ekstraksi Tower ${tKey}`,
+            buttonLabel: 'Parameter Kritis Proses',
+            title: `Tabel Parameter Kritis Proses • Ekstraksi Tower ${tKey}`,
             tableName: extTable,
             rows: d.extraction?.raw_rows || [],
             columns: d.extraction?.columns || [],
@@ -1051,7 +1055,8 @@ function buildClusterData(traceResult, tower = '1') {
           cuptestMetrics: [],
           prodTable: hasEvaporation ? {
             pic: 'Produksi',
-            title: `Tabel Operasional Evaporasi Tower ${tKey}`,
+            buttonLabel: 'Parameter Kritis Proses',
+            title: `Tabel Parameter Kritis Proses • Evaporasi Tower ${tKey}`,
             tableName: evapTable,
             rows: d.evaporation?.raw_rows || [],
             columns: d.evaporation?.columns || [],
@@ -1117,7 +1122,8 @@ function buildClusterData(traceResult, tower = '1') {
           ]),
           prodTable: hasDryer ? {
             pic: 'Produksi',
-            title: `Tabel Operasional Spray Dryer Tower ${tKey}`,
+            buttonLabel: 'Parameter Kritis Proses',
+            title: `Tabel Parameter Kritis Proses • Spray Dryer Tower ${tKey}`,
             tableName: dryerTable,
             rows: d.dryer?.raw_rows || [],
             columns: d.dryer?.columns || [],
@@ -1479,24 +1485,55 @@ function buildClusterData(traceResult, tower = '1') {
           noticeText: 'Data Pengiriman Produk Jadi (FGW) dan verifikasi CoA belum ada di database MySQL.',
           operationalTitle: 'Data Gudang & Pengiriman Produk Jadi',
           prodRole: 'FGW',
-          fields: cleanFields([
-            { label: 'Posisi produk', value: d.distribusi?.posisi_produk || '' },
-            { label: 'Waktu pengiriman', value: d.distribusi?.waktu_pengiriman || '' },
-            { label: 'Nomer surat jalan', value: d.distribusi?.no_sj || '' },
-            { label: 'Nomer truk', value: d.distribusi?.no_truk || '' },
-            { label: 'Jumlah', value: d.distribusi?.jumlah || '' },
-            { label: 'Tujuan pengiriman', value: d.distribusi?.tujuan || '' },
-            { label: 'Lokasi gudang penyimpanan', value: d.distribusi?.lokasi_gudang || '' },
-            { label: 'Nomer rak', value: d.distribusi?.nomer_rak || '' },
-            { label: 'Nomer pallet', value: d.distribusi?.nomer_pallet || '' },
-          ]),
+          fields: cleanFields((() => {
+            const dist = d.distribusi;
+            if (!dist) return [];
+            const list = [
+              { label: 'Posisi produk', value: dist.posisi_produk || '' },
+              { label: 'Waktu pengiriman', value: dist.waktu_pengiriman || '' },
+              { label: 'Nomer surat jalan', value: dist.no_sj || '' },
+              { label: 'Nomer truk', value: dist.no_truk || '' },
+              { label: 'Jumlah', value: dist.jumlah || '' },
+              { label: 'Tujuan pengiriman', value: dist.tujuan || '' },
+            ];
+            if (dist.status_pengiriman === 'BELUM_DIKIRIM') {
+              list.push(
+                { label: 'Lokasi gudang penyimpanan', value: dist.lokasi_gudang || '' },
+                { label: 'Nomer rak', value: dist.nomer_rak || '', colSpan: 'sm:col-span-2' },
+                { label: 'Nomer pallet', value: dist.nomer_pallet || '', colSpan: 'sm:col-span-2 lg:col-span-3' }
+              );
+            } else if (dist.sisa_stok_info) {
+              list.push({
+                label: 'Sisa stok di gudang (belum dikirim)',
+                value: dist.sisa_stok_info,
+                badge: 'STOCK: ADA',
+                colSpan: 'sm:col-span-2 lg:col-span-3',
+              });
+            }
+            if (dist.rework_info) {
+              list.push({
+                label: 'Pemisahan BO / Rework ke Produksi',
+                value: dist.rework_info,
+                badge: 'DIPISAH',
+                colSpan: 'sm:col-span-2 lg:col-span-3',
+              });
+            }
+            return list;
+          })()),
+          distribusiBreakdown: d.distribusi?.shipment_breakdown || [],
           qcTitle: 'Verifikasi Dokumen & Pelepasan Pengiriman',
           qcRole: 'QC',
           qcMetrics: cleanMetrics([
             { label: 'Nomor Certificate of Analysis (CoA)', value: d.distribusi?.no_coa || '', spec: 'CoA Produk' },
             { label: 'Verifikasi kendaraan pengiriman', value: d.distribusi?.verifikasi_kendaraan || '', spec: 'Inspeksi Truk' },
           ]),
-          prodTable: null,
+          prodTable: hasDistribusi ? {
+            pic: 'FGW',
+            title: 'Tabel Gudang & Distribusi Produk Jadi (fgw_distribusi)',
+            tableName: 'fgw_distribusi',
+            rows: d.distribusi?.raw_rows || [],
+            columns: d.distribusi?.columns || [],
+          } : null,
           qcTable: null,
           pic: { operasional: d.distribusi?.pic_fgw || '', qc: d.distribusi?.pic_qc || '' },
         },

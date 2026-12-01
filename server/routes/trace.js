@@ -115,6 +115,7 @@ router.get('/', async (req, res) => {
       roasting: null,
       upbm: null,
       rmw: null,
+      distribusi: null,
       mass_balance: null,
     };
 
@@ -150,25 +151,15 @@ router.get('/', async (req, res) => {
 
     // 6. PA stage (Water Process, CIP Sanitasi, Environmental & Air)
     const { getPaFlow } = require('../services/paService');
-    result.pa = await getPaFlow(
-      batch,
-      tahun,
-      effectiveTower,
-      extractionResult?.extractionStartStr,
-      result.packing?.tanggal,
-      result.dryer?.tanggal
-    );
+    result.pa = await getPaFlow(batch, tahun, effectiveTower, extractionResult?.extractionStartStr, result.packing?.tanggal, result.dryer?.tanggal);
 
     // 6.5. Incoming Raw Material stage (RMW / GBB)
     const { getGbbFlow } = require('../services/gbbService');
-    result.rmw = await getGbbFlow(
-      batch,
-      tahun,
-      result.roasting?.jenis_biji_mentah,
-      extractionResult?.extractionStartStr,
-      result.upbm?.palets,
-      result.upbm?.paletShiftMap
-    );
+    result.rmw = await getGbbFlow(batch, tahun, result.roasting?.jenis_biji_mentah, extractionResult?.extractionStartStr, result.upbm?.palets, result.upbm?.paletShiftMap);
+
+    // 6.6. Finished Goods Distribution stage (FGW)
+    const { getDistribusiFlow } = require('../services/distribusiService');
+    result.distribusi = await getDistribusiFlow(normalizedBatchFull, tahun);
 
     // 7. Manual Verifications from DB (Human-in-the-Loop)
     const { getVerification } = require('../services/verificationService');
