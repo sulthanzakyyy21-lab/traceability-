@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+node_modules
+client/node_modules
+client/dist
+file_penghubung
+backups/*.json
+backups/*.sha256
+.claude
+.agents
+docs
+scripts/ppt_builder
+*.log
+200

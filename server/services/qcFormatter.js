@@ -20,7 +20,7 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_dryer_vf2_visual'] = vf2Rows[0]?.['Vis'] || '-';
     qcMap['qc_dryer_vf2_warna'] = avg(vf2Rows, 'Warna');
     qcMap['qc_dryer_vf2_brix'] = avg(vf2Rows, 'Brix (°brix)');
-    qcMap['qc_dryer_vf2_ph'] = avg(vf2Rows, 'pH');
+    qcMap['qc_dryer_vf2_ph'] = avg(vf2Rows, ['pH', 'Ph']);
     qcMap['qc_dryer_vf2_floating'] = avg(vf2Rows, 'Floating Particles', 0);
     qcMap['qc_dryer_vf2_wangi'] = avg(vf2Rows, 'Cup Test Wangi', 1);
     qcMap['qc_dryer_vf2_pahit'] = avg(vf2Rows, 'Cup Test Pahit', 1);
@@ -42,7 +42,7 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_packing_visual'] = getUniqueVal(allDryerRows, 'Vis') || '-';
     qcMap['qc_packing_warna'] = avg(allDryerRows, 'Warna');
     qcMap['qc_packing_brix'] = avg(allDryerRows, 'Brix (°brix)');
-    qcMap['qc_packing_ph'] = avg(allDryerRows, 'pH', 3);
+    qcMap['qc_packing_ph'] = avg(allDryerRows, ['pH', 'Ph'], 3);
     qcMap['qc_packing_floating'] = avg(allDryerRows, 'Floating Particles', 0);
     qcMap['qc_packing_fluidity'] = getUniqueVal(allDryerRows, 'Fluidity') || '-';
     qcMap['qc_packing_solubility'] = avg(allDryerRows, 'Solubility (s)');
@@ -134,7 +134,7 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
 
   const aromaRows = qcFlow.aroma?.raw_rows || [];
   if (aromaRows.length > 0) {
-    qcMap['qc_aroma_silo'] = getUniqueVal(aromaRows, 'Silo degasing');
+    qcMap['qc_aroma_silo'] = getUniqueVal(aromaRows, ['Silo degasing', 'Silo Degassing']);
     qcMap['qc_aroma_visual_fm'] = getUniqueVal(aromaRows, 'Vis/FM') || '-';
     const brix = avg(aromaRows, 'Brix (°brix)');
     const ts = avg(aromaRows, 'TS (%)');

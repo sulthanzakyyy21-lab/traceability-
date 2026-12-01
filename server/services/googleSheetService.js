@@ -42,6 +42,7 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
           const [cntRows] = await pool.query(`SELECT 1 FROM \`${tblKey}\` LIMIT 1`);
           const isDbEmpty = cntRows.length === 0;
           if (!workbookCache[config.sheetId]) {
+            for (const k of Object.keys(workbookCache)) delete workbookCache[k];
             const buffer = await fetchGoogleSheetBuffer(config.sheetId, { signal });
             const bufHash = crypto.createHash('md5').update(buffer).digest('hex');
             fingerprintCache[config.sheetId] = bufHash;
@@ -67,6 +68,7 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
           updateLiveSyncProgress({ currentTable: tblKey, currentLabel: config.title, currentDivision: 'Produksi', completedCount: allResults.length, totalImported });
         }
       }
+      for (const k of Object.keys(workbookCache)) delete workbookCache[k];
     }
 
     if (!isSyncCancelled() && (division === 'all' || division === 'qc')) {

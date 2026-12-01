@@ -7,6 +7,7 @@
  */
 
 const pool = require('../db');
+const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { buildSignature } = require('./excelDeduplication');
 const { deleteStaleRows, applySheetRowUpdates } = require('./excelDiffSync');
 const { parseNormalizedDate } = require('./scannerHelpers');
@@ -69,6 +70,7 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
     }
   }
 
+  await ensureSheetRowColumn(tableName);
   const [existingRows] = await pool.query(`SELECT id, sheet_row, ${escapedCols} FROM \`${tableName}\`${whereSql}`, whereParams);
 
   const sigBuckets = new Map();
