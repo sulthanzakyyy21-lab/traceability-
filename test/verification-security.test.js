@@ -87,13 +87,14 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
 
   async function seedBatchContext(noBatch, tahun = 2026, tower = '1') {
     createdBatches.push({ noBatch, tahun, tower });
+    const sessKey = `${noBatch}::${tahun}::${tower}`;
     await pool.query(
       `INSERT INTO \`audit_session_state\` (\`session_key\`, \`no_batch\`, \`tahun\`, \`tower\`, \`status\`, \`start_time\`, \`duration_seconds\`, \`started_by\`)
        VALUES (?, ?, ?, ?, 'running', NOW(), 0, 'test_admin')
        ON DUPLICATE KEY UPDATE \`status\` = 'running', \`end_time\` = NULL, \`duration_seconds\` = 0`,
-      [noBatch, noBatch, tahun, tower]
+      [sessKey, noBatch, tahun, tower]
     );
-    const woId = `WO-${noBatch}`;
+    const woId = `WO-${noBatch}-${tahun}-${tower}`;
     await pool.query(
       `INSERT INTO \`traceability_work_orders\` (\`id\`, \`code\`, \`no_batch\`, \`tower\`, \`tahun\`, \`status\`)
        VALUES (?, ?, ?, ?, ?, 'running')
@@ -103,9 +104,10 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
   }
 
   async function cleanupBatchContext(noBatch, tahun = 2026, tower = '1') {
+    const sessKey = `${noBatch}::${tahun}::${tower}`;
     await pool.query('DELETE FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = ? AND `tower` = ?', [noBatch, tahun, tower]);
-    await pool.query('DELETE FROM `audit_session_state` WHERE `session_key` = ? OR `no_batch` = ?', [noBatch, noBatch]);
-    await pool.query('DELETE FROM `traceability_work_orders` WHERE `no_batch` = ?', [noBatch]);
+    await pool.query('DELETE FROM `audit_session_state` WHERE `session_key` = ? OR (`no_batch` = ? AND `tahun` = ? AND `tower` = ?)', [sessKey, noBatch, tahun, tower]);
+    await pool.query('DELETE FROM `traceability_work_orders` WHERE `no_batch` = ? AND `tahun` = ? AND `tower` = ?', [noBatch, tahun, tower]);
     await pool.query('DELETE FROM `audit_logs` WHERE `record_id` = ?', [noBatch]);
   }
 
@@ -670,6 +672,7 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
     const paToken = signTokenFor(testUsers.pa);
     const prodToken = signTokenFor(testUsers.produksi);
 
+    // 1. Server rejects missing tahun / tower / no_batch
     const noYear = await invokeRoute(
       verificationRouter,
       '/',
@@ -703,6 +706,7 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
     );
     assert.strictEqual(noBatch.statusCode, 400, 'Tanpa no_batch wajib ditolak HTTP 400');
 
+    // 2. Simulating opening empty form (konsentrasi_lye = '', helper_packing = '') & immediately confirming -> rejected, 0 DB rows created
     const emptyBatch = 'REGR-EMPTY/26';
     createdBatches.push({ noBatch: emptyBatch, tahun: 2026, tower: '1' });
 
@@ -731,6 +735,7 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
     const [createdRows] = await pool.query('SELECT id FROM `audit_manual_verifications` WHERE `no_batch` = ?', [emptyBatch]);
     assert.strictEqual(createdRows.length, 0, 'Konfirmasi kosong tidak boleh membuat baris baru di DB');
 
+    // 3. Frontend code must not prefill 3% or A370/26 in verification modal/submission paths
     const appMainSrc = fs.readFileSync(path.resolve(__dirname, '../public/js/app-main.js'), 'utf8');
     assert.strictEqual(appMainSrc.includes("verifForm.konsentrasi_lye = v?.konsentrasi_lye || '3%'"), false, 'Form tidak boleh mengisi nilai cadangan 3%');
     assert.strictEqual(appMainSrc.includes("konsentrasi_lye: '3%'"), false, 'verifForm default tidak boleh 3%');
@@ -739,5 +744,206 @@ describe('Verification, Audit Integrity & Auth Revocation Regression (Isolated M
     const modalSrc = fs.readFileSync(path.resolve(__dirname, '../public/components/modals/verification-modal.html'), 'utf8');
     assert.strictEqual(modalSrc.includes("verifForm.konsentrasi_lye = '3%'"), false, 'Tombol shortcut Set 3% harus dihapus agar input eksplisit');
     assert.strictEqual(modalSrc.includes('Budi H &amp; Supandi'), false, 'Fallback operator hardcoded harus diganti Data tidak ditemukan');
+  });
+
+  test('REGR-9 (Prioritas 2): Transisi completed -> draft membuka kembali sesi dan WO sambil mempertahankan tanda tangan divisi lain', async () => {
+    const batch = 'REGR-REOPEN/26';
+    await seedBatchContext(batch, 2026, '1');
+
+    const paToken = signTokenFor(testUsers.pa);
+    const prodToken = signTokenFor(testUsers.produksi);
+
+    // 1. Both PA and Produksi approve -> WO & session become completed
+    const rPa = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: batch, tahun: 2026, tower: '1', konsentrasi_lye: '3.0%', status_pa: 'verified', duration_seconds: 15 },
+      })
+    );
+    assert.strictEqual(rPa.statusCode, 200);
+
+    const rProd = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${prodToken}` },
+        body: { no_batch: batch, tahun: 2026, tower: '1', helper_packing: 'Samsul', status_produksi: 'verified', duration_seconds: 15 },
+      })
+    );
+    assert.strictEqual(rProd.statusCode, 200);
+    assert.ok(rProd.body.verification.verified_at);
+
+    const [sessDone] = await pool.query('SELECT status FROM `audit_session_state` WHERE `no_batch` = ? AND `tahun` = 2026 AND `tower` = "1"', [batch]);
+    const [woDone] = await pool.query('SELECT status FROM `traceability_work_orders` WHERE `no_batch` = ? AND `tahun` = 2026 AND `tower` = "1"', [batch]);
+    assert.strictEqual(sessDone[0].status, 'completed');
+    assert.strictEqual(woDone[0].status, 'completed');
+
+    // 2. PA saves a NEW draft (without unverify_pa action) -> PA sign-off cleared, Produksi sign-off stays, session & WO must reopen
+    const rDraft = await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: batch, tahun: 2026, tower: '1', konsentrasi_lye: '3.1%', status_pa: 'draft', action: 'save_draft_pa' },
+      })
+    );
+    assert.strictEqual(rDraft.statusCode, 200);
+
+    const [verifAfter] = await pool.query('SELECT * FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = 2026 AND `tower` = "1"', [batch]);
+    assert.strictEqual(verifAfter[0].status_pa, 'draft');
+    assert.strictEqual(verifAfter[0].verified_by_pa_username, null);
+    assert.strictEqual(verifAfter[0].verified_at_pa, null);
+    assert.strictEqual(verifAfter[0].verified_at, null);
+    assert.strictEqual(verifAfter[0].status_produksi, 'verified', 'Tanda tangan Produksi wajib tetap bertahan');
+    assert.strictEqual(verifAfter[0].verified_by_produksi_username, testUsers.produksi.username);
+    assert.ok(verifAfter[0].verified_at_produksi);
+
+    const [sessReopened] = await pool.query('SELECT status FROM `audit_session_state` WHERE `no_batch` = ? AND `tahun` = 2026 AND `tower` = "1"', [batch]);
+    const [woReopened] = await pool.query('SELECT status FROM `traceability_work_orders` WHERE `no_batch` = ? AND `tahun` = 2026 AND `tower` = "1"', [batch]);
+    assert.notStrictEqual(sessReopened[0].status, 'completed', 'Sesi tidak boleh tetap completed setelah PA simpan draft baru');
+    assert.notStrictEqual(woReopened[0].status, 'completed', 'WO tidak boleh tetap completed setelah PA simpan draft baru');
+  });
+
+  test('REGR-10 (Prioritas 3): Dua WO dengan nomor batch sama (tahun/tower berbeda) terisolasi penuh pada verifikasi, pembatalan, dan reset', async () => {
+    const sharedBatch = 'REGR-SHARED/26';
+    await seedBatchContext(sharedBatch, 2026, '1');
+    await seedBatchContext(sharedBatch, 2025, '2');
+
+    const paToken = signTokenFor(testUsers.pa);
+    const prodToken = signTokenFor(testUsers.produksi);
+    const adminToken = signTokenFor(testUsers.admin);
+
+    // Seed verification + complete state on WO 2 (2025, Tower 2) first so we can prove WO 1 ops don't touch any column of WO 2
+    await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: sharedBatch, tahun: 2025, tower: '2', konsentrasi_lye: '2.5%', status_pa: 'verified', duration_seconds: 30 },
+      })
+    );
+    await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${prodToken}` },
+        body: { no_batch: sharedBatch, tahun: 2025, tower: '2', helper_packing: 'Tim Tower 2', status_produksi: 'verified', duration_seconds: 30 },
+      })
+    );
+
+    const [wo2Before] = await pool.query('SELECT * FROM `traceability_work_orders` WHERE `no_batch` = ? AND `tahun` = 2025 AND `tower` = "2"', [sharedBatch]);
+    const [sess2Before] = await pool.query('SELECT * FROM `audit_session_state` WHERE `no_batch` = ? AND `tahun` = 2025 AND `tower` = "2"', [sharedBatch]);
+    const [verif2Before] = await pool.query('SELECT * FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = 2025 AND `tower` = "2"', [sharedBatch]);
+    assert.strictEqual(wo2Before[0].status, 'completed');
+    assert.strictEqual(sess2Before[0].status, 'completed');
+
+    // Approve, unverify, and reset WO 1 (2026, Tower 1)
+    await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: sharedBatch, tahun: 2026, tower: '1', konsentrasi_lye: '3.0%', status_pa: 'verified', duration_seconds: 10 },
+      })
+    );
+    await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${prodToken}` },
+        body: { no_batch: sharedBatch, tahun: 2026, tower: '1', helper_packing: 'Tim Tower 1', status_produksi: 'verified', duration_seconds: 10 },
+      })
+    );
+    await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: sharedBatch, tahun: 2026, tower: '1', action: 'unverify_pa' },
+      })
+    );
+    const resetWo1 = await invokeRoute(
+      verificationRouter,
+      '/reset',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${adminToken}` },
+        body: { no_batch: sharedBatch, tahun: 2026, tower: '1' },
+      })
+    );
+    assert.strictEqual(resetWo1.statusCode, 200);
+
+    // Assert WO 2 (2025, Tower 2) is 100% untouched across all 3 tables!
+    const [wo2After] = await pool.query('SELECT * FROM `traceability_work_orders` WHERE `no_batch` = ? AND `tahun` = 2025 AND `tower` = "2"', [sharedBatch]);
+    const [sess2After] = await pool.query('SELECT * FROM `audit_session_state` WHERE `no_batch` = ? AND `tahun` = 2025 AND `tower` = "2"', [sharedBatch]);
+    const [verif2After] = await pool.query('SELECT * FROM `audit_manual_verifications` WHERE `no_batch` = ? AND `tahun` = 2025 AND `tower` = "2"', [sharedBatch]);
+
+    assert.deepStrictEqual(wo2After[0], wo2Before[0], 'Kolom WO kedua tidak boleh tersentuh sedikit pun');
+    assert.deepStrictEqual(sess2After[0], sess2Before[0], 'Sesi WO kedua tidak boleh tersentuh sedikit pun');
+    assert.deepStrictEqual(verif2After[0], verif2Before[0], 'Verifikasi WO kedua tidak boleh tersentuh sedikit pun');
+  });
+
+  test('REGR-11 (Prioritas 3 / Legacy Session): Sesi lama tanpa format session_key komposit tetap ditemukan, diperbarui tanpa duplikasi, dan dapat diselesaikan', async () => {
+    const legacyBatch = 'REGR-LEG/26';
+    createdBatches.push({ noBatch: legacyBatch, tahun: 2026, tower: '1' });
+    const { getActiveSession, startSession } = require('../server/services/auditSessionService');
+
+    // Insert pre-upgrade legacy session row where session_key === no_batch (no ::tahun::tower)
+    await pool.query(
+      `INSERT INTO \`audit_session_state\` (\`session_key\`, \`no_batch\`, \`tahun\`, \`tower\`, \`status\`, \`start_time\`, \`duration_seconds\`, \`started_by\`)
+       VALUES (?, ?, 2026, '1', 'running', NOW(), 0, 'legacy_admin')
+       ON DUPLICATE KEY UPDATE \`status\` = 'running', \`tahun\` = 2026, \`tower\` = '1'`,
+      [legacyBatch, legacyBatch]
+    );
+
+    const active = await getActiveSession({ no_batch: legacyBatch, tahun: 2026, tower: '1' });
+    assert.ok(active, 'Sesi lama harus tetap ditemukan');
+    assert.strictEqual(active.status, 'running');
+    assert.strictEqual(active.session_key, legacyBatch);
+
+    // Calling startSession on the same batch+year+tower must reuse/upgrade the row, NEVER duplicate it
+    await startSession({ no_batch: legacyBatch, tahun: 2026, tower: '1', user: 'admin' });
+    const [sessRowsAfterStart] = await pool.query(
+      'SELECT * FROM `audit_session_state` WHERE `no_batch` = ? AND `tahun` = 2026 AND `tower` = "1"',
+      [legacyBatch]
+    );
+    assert.strictEqual(sessRowsAfterStart.length, 1, 'Tidak boleh ada duplikasi baris sesi aktif setelah upgrade');
+
+    // Dual verification completes the legacy session cleanly
+    const paToken = signTokenFor(testUsers.pa);
+    const prodToken = signTokenFor(testUsers.produksi);
+    await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${paToken}` },
+        body: { no_batch: legacyBatch, tahun: 2026, tower: '1', konsentrasi_lye: '3.0%', status_pa: 'verified', duration_seconds: 12 },
+      })
+    );
+    await invokeRoute(
+      verificationRouter,
+      '/',
+      'post',
+      makeReq({
+        headers: { authorization: `Bearer ${prodToken}` },
+        body: { no_batch: legacyBatch, tahun: 2026, tower: '1', helper_packing: 'Tim Legacy', status_produksi: 'verified', duration_seconds: 12 },
+      })
+    );
+    const [sessDone] = await pool.query(
+      'SELECT status FROM `audit_session_state` WHERE `no_batch` = ? AND `tahun` = 2026 AND `tower` = "1"',
+      [legacyBatch]
+    );
+    assert.strictEqual(sessDone[0].status, 'completed', 'Sesi lama harus berubah menjadi completed setelah dual sign-off');
   });
 });

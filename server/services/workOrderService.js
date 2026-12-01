@@ -51,9 +51,11 @@ async function getAllWorkOrders() {
 
   const sessionMap = new Map();
   sessions.forEach(sess => {
+    const yr = Number(sess.tahun || 2026);
+    const tw = String(sess.tower || '1').trim();
     if (sess.no_batch) {
-      sessionMap.set(sess.no_batch.trim(), sess);
-      sessionMap.set(normalizeBatchKey(sess.no_batch), sess);
+      sessionMap.set(`${sess.no_batch.trim()}|${yr}|${tw}`, sess);
+      sessionMap.set(`${normalizeBatchKey(sess.no_batch)}|${yr}|${tw}`, sess);
     }
     if (sess.session_key) {
       sessionMap.set(sess.session_key.trim(), sess);
@@ -62,7 +64,10 @@ async function getAllWorkOrders() {
 
   return rows.map(r => {
     const wo = mapRowToWorkOrder(r);
-    const liveSess = sessionMap.get(wo.noBatch) || sessionMap.get(normalizeBatchKey(wo.noBatch));
+    const compositeKey = `${wo.noBatch}|${wo.tahun}|${wo.tower}`;
+    const normCompositeKey = `${normalizeBatchKey(wo.noBatch)}|${wo.tahun}|${wo.tower}`;
+    const exactSessionKey = `${wo.noBatch}::${wo.tahun}::${wo.tower}`;
+    const liveSess = sessionMap.get(exactSessionKey) || sessionMap.get(compositeKey) || sessionMap.get(normCompositeKey);
     if (liveSess) {
       if (liveSess.status === 'running') {
         wo.status = 'running';
