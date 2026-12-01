@@ -1454,18 +1454,74 @@ createApp({
       };
     }
 
+    const inspectActiveRowIndex = ref(0);
+    const inspectActiveColKey = ref('No');
+    const inspectActiveCellCoord = ref('A1');
+    const inspectActiveCellValue = ref('');
+
+    function resetInspectSelection() {
+      inspectActiveRowIndex.value = 0;
+      inspectActiveColKey.value = 'No';
+      inspectActiveCellCoord.value = 'A1';
+      inspectActiveCellValue.value = '';
+    }
+
+    function selectInspectCell(rowIdx, col, val, rowObj, activeCols) {
+      inspectActiveRowIndex.value = rowIdx;
+      inspectActiveColKey.value = col;
+      const cols = Array.isArray(activeCols) ? activeCols : visibleInspectColumns.value;
+      const colIdx = col === 'No' ? 0 : (cols.indexOf(col) + 1);
+      const colLetter = getSpreadsheetColLetter(colIdx >= 0 ? colIdx : 0);
+      const rowNum = rowObj?.sheet_row ?? rowObj?.id ?? rowObj?.Id ?? (rowIdx + 1);
+      inspectActiveCellCoord.value = `${colLetter}${rowNum}`;
+      const formatted = col === 'No' ? String(rowNum) : formatParamCell(val, col);
+      inspectActiveCellValue.value = `${col}: ${formatted || '-'}`;
+    }
+
+    const inspectSheetLink = computed(() => {
+      const m = activeInspectModal.value;
+      if (!m || !m.tableName) return { url: '', rowNum: null };
+      const baseUrl = getTableSheetUrlClient(m.tableName);
+      if (!baseUrl) return { url: '', rowNum: null };
+      let rows = [];
+      if (m.type === 'qc_checklist') {
+        rows = (filteredInspectQcRawRows.value && filteredInspectQcRawRows.value.length > 0)
+          ? filteredInspectQcRawRows.value
+          : (m.rawRows || []);
+      } else if (Array.isArray(m.rows) && m.rows.length > 0) {
+        rows = (filteredInspectTableRows.value && filteredInspectTableRows.value.length > 0)
+          ? filteredInspectTableRows.value
+          : m.rows;
+      }
+      const candidates = rows
+        .map(r => Number(r?.sheet_row))
+        .filter(n => Number.isInteger(n) && n > 0);
+      const firstRow = candidates.length > 0 ? Math.min(...candidates) : null;
+      return {
+        url: firstRow ? `${baseUrl}&range=A${firstRow}` : baseUrl,
+        rowNum: firstRow,
+      };
+    });
+
     function openInspectScada(procKey) {
       if (!procKey) return;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      resetInspectSelection();
       const title = getProcessTitleByKey(procKey);
       const columns = getProcessColumnsByKey(procKey);
       const rows = getProcessRowsByKey(procKey);
       const tw = traceResult.value?.input?.tower || traceForm.tower || '1';
+      const roastTable = traceResult.value?.roasting?.raw_rows?.[0]?.tabel_asal
+        || (String(traceResult.value?.roasting?.mesin || '').toLowerCase().includes('scolari 2')
+          ? 'roasting_scolari_2'
+          : (String(traceResult.value?.roasting?.mesin || '').toLowerCase().includes('scolari')
+            ? 'roasting_scolari_1'
+            : 'roasting_probat'));
       const tableNames = {
         dryer: `dryer_tower_${tw}`,
         evaporation: `evaporation_tower_${tw}`,
         extraction: `extraction_tower_${tw}`,
-        roasting: 'roasting_probat'
+        roasting: roastTable
       };
       activeInspectModal.value = {
         type: 'scada',
@@ -1482,6 +1538,7 @@ createApp({
     function openInspectProd(flow) {
       if (!flow || !flow.prodTable) return;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      resetInspectSelection();
       const isWater = String(flow.prodTable.tableName || '').includes('fwt');
       activeInspectModal.value = {
         type: isWater ? 'pa_water' : 'prod',
@@ -1564,6 +1621,7 @@ createApp({
       const table = flowOrTable?.qcTable || (flowOrTable?.rows ? flowOrTable : null);
       if (!table || !table.rows) return;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      resetInspectSelection();
       const cols = table.columns || (table.rows[0] ? Object.keys(table.rows[0]) : []);
       const rows = table.rows || [];
       const avgs = computeTableAverages(rows, cols, table.averages);
@@ -1585,6 +1643,7 @@ createApp({
       const checklist = param?.qcChecklist || param;
       if (!checklist || !checklist.items) return;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      resetInspectSelection();
       inspectQcMode.value = 'checklist';
       activeInspectModal.value = {
         type: 'qc_checklist',
@@ -1605,6 +1664,7 @@ createApp({
       const table = param?.paTable || param;
       if (!table || !table.rows) return;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      resetInspectSelection();
       activeInspectModal.value = {
         type: 'pa',
         title: table.title || `Tabel Sanitasi & Jaminan Mutu (PA) • ${param.flowTitle || 'PA'}`,
@@ -1622,6 +1682,7 @@ createApp({
       activeModalProcess.value = null;
       inspectSearchInput.value = ''; inspectSearchQuery.value = '';
       inspectCalcMode.value = 'none';
+      resetInspectSelection();
     }
 
     const shouldShowInspectAverages = computed(() => {
@@ -1662,8 +1723,9 @@ createApp({
     const inspectCalculations = computed(() => {
       const mode = inspectCalcMode.value;
       if (mode === 'none' || !activeInspectModal.value) return {};
-      const rows = filteredInspectTableRows.value || [];
-      const cols = activeInspectModal.value.columns || [];
+      const isQcRaw = activeInspectModal.value.type === 'qc_checklist' && inspectQcMode.value === 'raw';
+      const rows = isQcRaw ? (filteredInspectQcRawRows.value || []) : (filteredInspectTableRows.value || []);
+      const cols = isQcRaw ? (visibleInspectQcRawColumns.value || []) : (activeInspectModal.value.columns || []);
       if (cols.length === 0) return {};
 
       const res = {};
@@ -1900,12 +1962,18 @@ createApp({
 
     const visibleInspectColumns = computed(() => {
       const cols = activeInspectModal.value?.columns || [];
-      return cols.filter(c => String(c).trim().toLowerCase() !== 'id');
+      return cols.filter(c => {
+        const lc = String(c).trim().toLowerCase();
+        return lc !== 'id' && lc !== 'sheet_row';
+      });
     });
 
     const visibleInspectQcRawColumns = computed(() => {
       const cols = activeInspectModal.value?.rawColumns || [];
-      return cols.filter(c => String(c).trim().toLowerCase() !== 'id');
+      return cols.filter(c => {
+        const lc = String(c).trim().toLowerCase();
+        return lc !== 'id' && lc !== 'sheet_row';
+      });
     });
 
     function toggleFlowCipChecklist(flow) {
@@ -6614,6 +6682,12 @@ createApp({
       shouldShowInspectAverages,
       inspectCalcMode,
       inspectCalculations,
+      inspectActiveRowIndex,
+      inspectActiveColKey,
+      inspectActiveCellCoord,
+      inspectActiveCellValue,
+      selectInspectCell,
+      inspectSheetLink,
       explorerCalcMode,
       explorerCalculations,
       getCalcModeLabel,

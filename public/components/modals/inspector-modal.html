@@ -6,10 +6,16 @@
       @click.self="closeInspectModal"
     >
       <div class="bg-white border border-slate-200/90 rounded-2xl shadow-2xl max-w-5xl xl:max-w-6xl w-full max-h-[82vh] flex flex-col overflow-hidden text-slate-800 my-auto">
-        <!-- Header Inspector (Clean Blue Theme) -->
-        <div class="px-5 py-3.5 bg-gradient-to-r from-blue-50/80 via-white to-blue-50/40 border-b border-blue-100 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <!-- Header Inspector (Otomatis Clean Data Explorer untuk Tabel Data, Tetap Blue/Amber untuk Checklist) -->
+        <div
+          class="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3 shrink-0"
+          :class="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'bg-stone-50/90 border-stone-200' : 'bg-gradient-to-r from-blue-50/80 via-white to-blue-50/40 border-blue-100'"
+        >
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-9 h-9 rounded-xl bg-blue-100/90 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0 shadow-2xs">
+            <div
+              class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 shadow-2xs"
+              :class="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'bg-emerald-50 border-emerald-200 text-[#15803d]' : 'bg-blue-100/90 border-blue-200 text-blue-700'"
+            >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                 <line x1="3" y1="9" x2="21" y2="9"></line>
@@ -20,14 +26,14 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <span
                   class="px-2.5 py-0.5 rounded-md text-[10px] font-mono font-bold shadow-2xs uppercase tracking-wider"
-                  :class="activeInspectModal.type === 'qc_checklist' || activeInspectModal.type === 'qc' || activeInspectModal.tableName?.startsWith('qc_') ? 'bg-amber-600 text-white' : 'bg-blue-600 text-white'"
+                  :class="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'bg-[#14532d] text-white' : (activeInspectModal.type === 'qc_checklist' ? 'bg-amber-600 text-white' : 'bg-blue-600 text-white')"
                 >
                   INSPECT {{ activeInspectModal.type?.toUpperCase() }}
                 </span>
                 <h3 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
                   {{ activeInspectModal.title }}
                 </h3>
-                <span v-if="activeInspectModal.refForm" class="px-2 py-0.5 text-[10.5px] font-mono font-bold bg-blue-50 text-blue-800 rounded border border-blue-200/80">
+                <span v-if="activeInspectModal.refForm" class="px-2 py-0.5 text-[10.5px] font-mono font-bold bg-white text-slate-700 rounded border border-slate-200/90">
                   {{ activeInspectModal.refForm }}
                 </span>
               </div>
@@ -37,17 +43,55 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center gap-2 shrink-0 flex-wrap">
             <!-- Live Search Input -->
             <div class="relative">
               <input
                 type="text"
                 v-model="inspectSearchInput"
                 placeholder="Cari data..."
-                class="w-36 sm:w-56 bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                class="w-36 sm:w-52 bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#15803d] focus:ring-2 focus:ring-emerald-100 transition-all shadow-2xs"
               />
               <span v-if="inspectSearchInput" @click="inspectSearchInput = ''; inspectSearchQuery = ''" class="absolute right-2.5 top-1.5 text-xs text-slate-400 hover:text-slate-700 cursor-pointer">&times;</span>
             </div>
+            <!-- Zoom Tabel Ala Data Explorer (Khusus Tabel Data & Raw Sampling) -->
+            <div v-if="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw')" class="relative flex items-center">
+              <select
+                v-model.number="tableZoomLevel"
+                @change="setTableZoom(tableZoomLevel)"
+                class="appearance-none bg-white hover:bg-stone-50 border border-slate-300 focus:border-[#15803d] focus:ring-1 focus:ring-[#15803d]/20 rounded-xl pl-2.5 pr-6 py-1.5 text-xs font-bold text-slate-800 transition-all cursor-pointer shadow-2xs"
+                title="Skala Zoom Tampilan Tabel (100%, 90%, 75%, 50%)"
+              >
+                <option :value="100">100%</option>
+                <option :value="90">90%</option>
+                <option :value="75">75%</option>
+                <option :value="50">50%</option>
+                <option :value="125">125%</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-slate-400">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+            <!-- Buka Google Sheets Langsung ke Baris Pertama Batch -->
+            <a
+              v-if="inspectSheetLink.url"
+              :href="inspectSheetLink.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 hover:border-emerald-400 text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer no-underline shrink-0"
+              :title="inspectSheetLink.rowNum ? 'Buka Google Sheets langsung pada baris pertama batch ini (Baris #' + inspectSheetLink.rowNum + ')' : 'Buka Google Sheets pada tab sheet tabel ini'"
+            >
+              <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/>
+              </svg>
+              <span>Sheet</span>
+              <span v-if="inspectSheetLink.rowNum" class="font-mono text-[10.5px] bg-white/90 text-emerald-900 px-1.5 py-0.2 rounded border border-emerald-200">#{{ inspectSheetLink.rowNum }}</span>
+              <svg class="w-3 h-3 text-emerald-600 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+            </a>
             <!-- Close Button -->
             <button
               type="button"
@@ -213,19 +257,29 @@
           </div>
         </div>
 
-        <!-- Contextual Toolbar for SCADA / Prod / QC / PA -->
+        <!-- Contextual Toolbar for SCADA / Prod / QC / PA / FGW (Gaya Data Explorer) -->
         <div
           v-else-if="activeInspectModal.columns"
-          class="px-5 py-2 bg-blue-50/40 border-b border-blue-100 flex items-center justify-between text-xs text-slate-600 shrink-0"
+          class="px-5 py-2.5 bg-stone-50/90 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700 shrink-0"
         >
-          <div class="flex items-center gap-2">
-            <span class="text-blue-700 font-bold">&bull; {{ visibleInspectColumns.length }} Kolom Database</span>
-            <span>&bull;</span>
-            <span class="text-slate-700 font-medium">{{ (activeInspectModal.rows || []).length }} Baris Terverifikasi</span>
-            <span v-if="inspectSearchQuery" class="text-blue-800 font-semibold ml-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full inline-block shadow-2xs shrink-0"></span>
+            <span class="font-mono text-[11px] font-bold bg-white text-stone-700 px-2.5 py-0.5 rounded-full border border-stone-200/90 shadow-2xs">
+              {{ visibleInspectColumns.length }} kolom &bull; {{ (activeInspectModal.rows || []).length }} total baris
+            </span>
+            <span v-if="activeInspectModal.tableName" class="font-mono text-[11px] text-stone-500 bg-stone-100 px-2 py-0.5 rounded border border-stone-200">
+              {{ activeInspectModal.tableName }}
+            </span>
+            <span v-if="activeInspectModal.tableName === 'fgw_distribusi'" class="text-[11px] text-stone-500 bg-white px-2 py-0.5 rounded border border-stone-200 font-medium">
+              Sumber Upload CSV / Excel
+            </span>
+            <span v-if="inspectSearchQuery" class="text-[#15803d] font-bold ml-1">
               (Ditemukan: {{ filteredInspectTableRows.length }} baris)
             </span>
           </div>
+          <span v-if="inspectSheetLink.rowNum" class="text-[11px] font-mono text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-lg">
+            Baris pertama di Sheet: <strong>#{{ inspectSheetLink.rowNum }}</strong>
+          </span>
         </div>
 
         <!-- Inspector Body -->
@@ -529,9 +583,10 @@
               </tbody>
             </table>
           </div>
-          <div v-else-if="activeInspectModal.type === 'qc_checklist'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
-            <!-- Mode A: Checklist Evaluasi Parameter Mutu -->
-            <table v-if="inspectQcMode === 'checklist'" class="w-full min-w-[900px] text-left text-xs border-collapse">
+          <div v-else-if="activeInspectModal.type === 'qc_checklist'" class="flex-1 min-h-0 flex flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
+            <!-- Mode A: Checklist Evaluasi Parameter Mutu (Tetap Checklist) -->
+            <div v-if="inspectQcMode === 'checklist'" class="flex-1 min-h-0 overflow-auto">
+            <table class="w-full min-w-[900px] text-left text-xs border-collapse">
               <thead class="sticky top-0 z-10 shadow-2xs font-bold uppercase tracking-wider text-[11px]">
                 <tr class="bg-amber-600 text-white">
                   <th class="py-2.5 px-3 w-12 text-center border-r border-amber-700">No.</th>
@@ -586,42 +641,160 @@
                 </tr>
               </tbody>
             </table>
+            </div>
 
-            <!-- Mode B: Raw Sampling Data DB -->
-            <table v-else class="param-stacked-table mb-0 w-full text-xs">
-              <thead class="sticky top-0 z-10">
-                <tr class="bg-amber-600 text-white">
-                  <th class="param-th-no" style="background:#b45309 !important; border-color:#92400e !important;">No</th>
-                  <th v-for="col in visibleInspectQcRawColumns" :key="col" class="param-amber-th" :title="col">
-                    {{ formatColHeader(col) }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200">
-                <tr v-for="(row, rIdx) in filteredInspectQcRawRows" :key="row.id ?? row.Id ?? rIdx" class="param-tr">
-                  <td class="param-td-no">{{ row.id ?? row.Id ?? (rIdx + 1) }}</td>
-                  <td v-for="col in visibleInspectQcRawColumns" :key="col" class="param-td">
-                    {{ formatParamCell(row[col], col) }}
-                  </td>
-                </tr>
-                <tr v-if="filteredInspectQcRawRows.length === 0">
-                  <td :colspan="visibleInspectQcRawColumns.length + 1" class="text-center py-8 text-slate-400 italic">
-                    Belum ada rekaman sampling di tabel {{ activeInspectModal.tableName }}.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <!-- Mode B: Raw Sampling Data DB (Disamakan dengan Data Explorer + Sticky NO) -->
+            <template v-else>
+              <div class="px-4 py-1.5 bg-stone-100/80 border-b border-stone-200 flex items-center gap-3 text-xs font-mono shrink-0 select-none">
+                <div class="flex items-center gap-1.5 bg-white border border-stone-300 rounded px-2 py-0.5 shadow-2xs">
+                  <span class="text-stone-400 text-[10px] font-bold">SEL</span>
+                  <span class="font-bold text-[#15803d]">{{ inspectActiveCellCoord || 'A1' }}</span>
+                </div>
+                <div class="text-stone-400 font-sans font-bold">fx</div>
+                <div class="flex-1 truncate bg-white border border-stone-200 rounded px-2.5 py-0.5 text-stone-800 text-[11px] font-sans font-semibold">
+                  {{ inspectActiveCellValue || (activeInspectModal.tableName + ' • ' + filteredInspectQcRawRows.length + ' rekaman') }}
+                </div>
+              </div>
+              <div class="flex-1 min-h-0 overflow-auto bg-white">
+                <div :style="{ zoom: (tableZoomLevel / 100) }" class="min-w-full origin-top-left">
+                  <table v-if="filteredInspectQcRawRows.length > 0" class="w-full text-left text-xs border-collapse bg-white">
+                    <thead class="sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[10px] sm:text-[10.5px] tracking-wider shadow-2xs select-none">
+                      <tr>
+                        <th class="sticky left-0 z-30 sticky-no-col bg-slate-100 py-2.5 px-3 whitespace-nowrap text-left border-r-2 border-slate-300 select-none w-16">
+                          <div class="flex items-center gap-1.5">
+                            <span class="text-slate-400 text-[9px] font-mono">A</span>
+                            <span class="font-extrabold">NO</span>
+                          </div>
+                        </th>
+                        <th
+                          v-for="(col, cIdx) in visibleInspectQcRawColumns"
+                          :key="col"
+                          :style="{
+                            width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                            minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                            maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                          }"
+                          class="py-2 px-2.5 text-left border-r border-slate-200 last:border-r-0 hover:bg-slate-200/90 transition-colors select-none relative"
+                          :title="'Kolom ' + getSpreadsheetColLetter(cIdx + 1) + ': ' + col + ' (Tarik garis batas untuk atur lebar)'"
+                        >
+                          <div class="flex items-start justify-between gap-1 leading-tight">
+                            <span class="text-slate-400 text-[9px] font-mono mr-0.5 shrink-0 pt-0.5">{{ getSpreadsheetColLetter(cIdx + 1) }}</span>
+                            <span class="font-extrabold tracking-tight flex-1 text-[10px] sm:text-[10.5px] leading-snug break-words text-slate-800">{{ formatColHeader(col) }}</span>
+                          </div>
+                          <div
+                            class="col-resizer"
+                            @mousedown.stop.prevent="startColumnResize($event, col)"
+                            @dblclick.stop="resetColumnWidth(col)"
+                            title="Geser batas kolom untuk sesuaikan lebar (Klik 2x untuk reset)"
+                          ></div>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr
+                        v-for="(row, rIdx) in filteredInspectQcRawRows"
+                        :key="row.id ?? row.Id ?? rIdx"
+                        @click="selectInspectCell(rIdx, 'No', row.sheet_row ?? row.id ?? row.Id ?? (rIdx + 1), row, visibleInspectQcRawColumns)"
+                        :class="inspectActiveRowIndex === rIdx ? 'row-selected' : 'hover:bg-emerald-50/40'"
+                        class="cursor-pointer transition-colors border-b border-slate-100"
+                      >
+                        <td
+                          class="sticky left-0 z-10 sticky-no-col py-2 px-3 whitespace-nowrap font-mono font-bold border-r-2 border-slate-200 select-none w-16"
+                          :class="[
+                            inspectActiveRowIndex === rIdx ? 'bg-[#f0fdf4] text-[#14532d]' : 'bg-white text-slate-500',
+                            { 'cell-active': inspectActiveRowIndex === rIdx && inspectActiveColKey === 'No' }
+                          ]"
+                          @click.stop="selectInspectCell(rIdx, 'No', row.sheet_row ?? row.id ?? row.Id ?? (rIdx + 1), row, visibleInspectQcRawColumns)"
+                          :title="row.sheet_row ? 'Baris Google Sheets #' + row.sheet_row : 'ID DB #' + (row.id ?? (rIdx + 1))"
+                        >
+                          {{ row.sheet_row ?? row.id ?? row.Id ?? (rIdx + 1) }}
+                        </td>
+                        <td
+                          v-for="col in visibleInspectQcRawColumns"
+                          :key="col"
+                          :style="{
+                            width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                            minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                            maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                          }"
+                          class="py-2 px-2.5 whitespace-nowrap text-slate-800 border-r border-slate-100 last:border-r-0 font-medium text-xs truncate"
+                          :class="{
+                            'cell-active': inspectActiveRowIndex === rIdx && inspectActiveColKey === col,
+                            'font-mono font-bold text-[#14532d]': col.toLowerCase().includes('batch') || col.toLowerCase().includes('lot')
+                          }"
+                          @click.stop="selectInspectCell(rIdx, col, row[col], row, visibleInspectQcRawColumns)"
+                          :title="formatParamCell(row[col], col)"
+                        >
+                          <template v-if="col.toLowerCase() === 'status'">
+                            <span v-if="String(row[col]).toUpperCase() === 'OK'" class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">OK</span>
+                            <span v-else-if="row[col]" class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">{{ row[col] }}</span>
+                            <span v-else class="text-slate-300">-</span>
+                          </template>
+                          <template v-else>{{ formatParamCell(row[col], col) }}</template>
+                        </td>
+                      </tr>
+                    </tbody>
+                    <tfoot v-if="visibleInspectQcRawColumns.length > 0" class="sticky bottom-0 z-20">
+                      <tr class="bg-slate-50 font-bold border-t-2 border-slate-300 text-slate-800">
+                        <td class="sticky left-0 z-30 sticky-no-col text-center p-1.5 bg-slate-100 border-r-2 border-slate-300 whitespace-nowrap w-16">
+                          <select
+                            v-model="inspectCalcMode"
+                            class="text-[10px] font-bold font-sans bg-white text-slate-800 border border-slate-300 rounded px-1 py-0.5 cursor-pointer shadow-2xs focus:outline-none focus:ring-1 focus:ring-[#15803d] uppercase tracking-wider"
+                            title="Pilih fitur kalkulasi spreadsheet per kolom"
+                          >
+                            <option value="none">Off</option>
+                            <option value="avg">Avg</option>
+                            <option value="sum">Sum</option>
+                            <option value="min">Min</option>
+                            <option value="max">Maks</option>
+                            <option value="count">Berisi</option>
+                            <option value="count_num">Angka</option>
+                          </select>
+                        </td>
+                        <td
+                          v-for="col in visibleInspectQcRawColumns"
+                          :key="col"
+                          :style="{
+                            width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                            minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                            maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                          }"
+                          class="py-1.5 px-2.5 border-r border-slate-200 last:border-r-0 font-semibold text-[11px] truncate bg-slate-50"
+                        >
+                          <template v-if="inspectCalcMode !== 'none'">
+                            <span v-if="inspectCalculations[col] !== undefined && inspectCalculations[col] !== '-' && !inspectCalculations['_counta_' + col]" class="inline-flex items-center gap-1 font-mono font-bold text-[#14532d] bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shadow-2xs">
+                              <span class="text-[9px] font-normal text-[#15803d]">{{ getCalcModeLabel(inspectCalcMode) }}:</span>
+                              <span>{{ inspectCalculations[col] }}</span>
+                            </span>
+                            <span v-else-if="inspectCalculations[col] !== undefined && inspectCalculations['_counta_' + col]" class="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-white px-1.5 py-0.5 rounded shadow-2xs border border-slate-300">
+                              <span class="text-[9px] font-normal text-slate-500">Sel:</span>
+                              <span>{{ inspectCalculations[col] }}</span>
+                            </span>
+                            <span v-else class="text-slate-300 font-normal text-[10px]">-</span>
+                          </template>
+                          <span v-else class="text-slate-300 font-normal text-[10px]">-</span>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                  <div v-else class="p-10 text-center text-xs text-stone-500">
+                    <div class="text-sm font-extrabold text-stone-800 mb-1">Data tidak ditemukan</div>
+                    <div>Belum ada rekaman sampling di tabel {{ activeInspectModal.tableName }}.</div>
+                  </div>
+                </div>
+              </div>
+            </template>
           </div>
 
-          <!-- 2. SCADA / PROD / QC / PA STACKED TABLE (Clean Bright Blue Table Header) -->
-          <div v-else-if="activeInspectModal.columns" class="flex-1 min-h-0 flex flex-col gap-3">
+          <!-- 2. SCADA / PROD / QC / PA / FGW SPREADSHEET TABLE (Disamakan dengan Data Explorer + Sticky NO) -->
+          <div v-else-if="activeInspectModal.columns" class="flex-1 min-h-0 flex flex-col gap-2.5">
             <!-- Water Process Notice for Integrated Table (Option 1) -->
             <div
               v-if="activeInspectModal.tableName && activeInspectModal.tableName.includes('fwt')"
               class="px-4 py-2.5 bg-cyan-50/90 border border-cyan-200 rounded-xl flex items-center justify-between text-xs text-slate-900 shadow-2xs shrink-0"
             >
               <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                <span class="w-2 h-2 rounded-full bg-cyan-600 animate-pulse"></span>
                 <span class="font-bold">Tabel Terpadu Air Proses WTP:</span>
                 <span class="text-cyan-900">Uji Mingguan Lab (Parameter Kimia/Logam/Mikro) &amp; Uji Harian (pH, TDS, Kekeruhan) terintegrasi dari database.</span>
               </div>
@@ -632,101 +805,196 @@
               </div>
             </div>
 
-            <div class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
-              <table class="param-stacked-table mb-0 w-full text-xs">
-              <thead class="sticky top-0 z-20">
-                <tr>
-                  <th class="param-th-no" :style="activeInspectModal.tableName?.startsWith('qc_') ? 'background:#b45309 !important; border-color:#92400e !important;' : ''">No</th>
-                  <th v-for="col in visibleInspectColumns" :key="col" :class="activeInspectModal.tableName?.startsWith('qc_') ? 'param-amber-th' : 'param-green-th'" :title="col">
-                    {{ formatColHeader(col) }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, rIdx) in filteredInspectTableRows"
-                  :key="row.id ?? row.Id ?? rIdx"
-                  class="param-tr"
-                  :class="row._isWeekly ? 'bg-cyan-50/50 font-semibold border-b-2 border-cyan-200' : ''"
-                >
-                  <td class="param-td-no">{{ row.id ?? row.Id ?? (rIdx + 1) }}</td>
-                  <td v-for="col in visibleInspectColumns" :key="col" class="param-td">
-                    <template v-if="col === 'Kategori'">
-                      <span
-                        v-if="row._isWeekly"
-                        class="inline-flex items-center gap-1 bg-cyan-50 text-cyan-800 border border-cyan-200 font-bold px-2 py-0.5 rounded text-[10.5px] shadow-2xs"
+            <div class="flex-1 min-h-0 flex flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
+              <!-- Formula / Cell Coordinates Bar Ala Data Explorer -->
+              <div class="px-4 py-1.5 bg-stone-100/80 border-b border-stone-200 flex items-center gap-3 text-xs font-mono shrink-0 select-none">
+                <div class="flex items-center gap-1.5 bg-white border border-stone-300 rounded px-2 py-0.5 shadow-2xs">
+                  <span class="text-stone-400 text-[10px] font-bold">SEL</span>
+                  <span class="font-bold text-[#15803d]">{{ inspectActiveCellCoord || 'A1' }}</span>
+                </div>
+                <div class="text-stone-400 font-sans font-bold">fx</div>
+                <div class="flex-1 truncate bg-white border border-stone-200 rounded px-2.5 py-0.5 text-stone-800 text-[11px] font-sans font-semibold">
+                  {{ inspectActiveCellValue || (activeInspectModal.tableName ? activeInspectModal.tableName + ' • ' + filteredInspectTableRows.length + ' rekaman aktif' : 'Klik sel untuk detail') }}
+                </div>
+                <div class="hidden md:flex items-center gap-1.5 text-[10.5px] font-sans text-stone-500">
+                  <span class="text-stone-400">Geser batas kolom untuk resize</span>
+                </div>
+              </div>
+
+              <div class="flex-1 min-h-0 overflow-auto bg-white">
+                <div :style="{ zoom: (tableZoomLevel / 100) }" class="min-w-full origin-top-left">
+                  <table v-if="filteredInspectTableRows.length > 0" class="w-full text-left text-xs border-collapse bg-white">
+                    <thead class="sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[10px] sm:text-[10.5px] tracking-wider shadow-2xs select-none">
+                      <tr>
+                        <th class="sticky left-0 z-30 sticky-no-col bg-slate-100 py-2.5 px-3 whitespace-nowrap text-left border-r-2 border-slate-300 select-none w-16">
+                          <div class="flex items-center gap-1.5">
+                            <span class="text-slate-400 text-[9px] font-mono">A</span>
+                            <span class="font-extrabold">NO</span>
+                          </div>
+                        </th>
+                        <th
+                          v-for="(col, cIdx) in visibleInspectColumns"
+                          :key="col"
+                          :style="{
+                            width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                            minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                            maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                          }"
+                          class="py-2 px-2.5 text-left border-r border-slate-200 last:border-r-0 hover:bg-slate-200/90 transition-colors select-none relative"
+                          :title="'Kolom ' + getSpreadsheetColLetter(cIdx + 1) + ': ' + col + ' (Tarik garis batas untuk atur lebar)'"
+                        >
+                          <div class="flex items-start justify-between gap-1 leading-tight">
+                            <span class="text-slate-400 text-[9px] font-mono mr-0.5 shrink-0 pt-0.5">{{ getSpreadsheetColLetter(cIdx + 1) }}</span>
+                            <span class="font-extrabold tracking-tight flex-1 text-[10px] sm:text-[10.5px] leading-snug break-words text-slate-800">{{ formatColHeader(col) }}</span>
+                          </div>
+                          <div
+                            class="col-resizer"
+                            @mousedown.stop.prevent="startColumnResize($event, col)"
+                            @dblclick.stop="resetColumnWidth(col)"
+                            title="Geser batas kolom untuk sesuaikan lebar (Klik 2x untuk reset)"
+                          ></div>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr
+                        v-for="(row, rIdx) in filteredInspectTableRows"
+                        :key="row.id ?? row.Id ?? rIdx"
+                        @click="selectInspectCell(rIdx, 'No', row.sheet_row ?? row.id ?? row.Id ?? (rIdx + 1), row, visibleInspectColumns)"
+                        :class="[
+                          inspectActiveRowIndex === rIdx ? 'row-selected' : (row._isWeekly ? 'bg-cyan-50/50 font-semibold border-b-2 border-cyan-200' : 'hover:bg-emerald-50/40')
+                        ]"
+                        class="cursor-pointer transition-colors border-b border-slate-100"
                       >
-                        <svg class="w-3 h-3 text-cyan-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
-                        </svg>
-                        Uji Mingguan Lab
-                      </span>
-                      <span
-                        v-else
-                        class="inline-flex items-center gap-1 bg-blue-50 text-blue-800 border border-blue-200 font-medium px-2 py-0.5 rounded text-[10.5px]"
-                      >
-                        Harian Ekstraksi
-                      </span>
-                    </template>
-                    <template v-else>
-                      {{ formatParamCell(row[col], col) }}
-                    </template>
-                  </td>
-                </tr>
-                <tr v-if="filteredInspectTableRows.length === 0">
-                  <td :colspan="visibleInspectColumns.length + 1" class="text-center py-8 text-slate-400 italic">
-                    Belum ada rekaman data yang sesuai di tabel {{ activeInspectModal.tableName }}.
-                  </td>
-                </tr>
-              </tbody>
-              <!-- Baris Kalkulasi Ala Spreadsheet di Footer Inspect Table (QC & General Tables) -->
-              <tfoot v-if="visibleInspectColumns.length > 0" class="sticky bottom-0 z-20">
-                <tr class="bg-blue-50 font-bold text-blue-950 shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
-                  <td class="param-td-no text-center p-1 !bg-blue-100 whitespace-nowrap" style="box-shadow: inset 0 2px 0 #93c5fd;">
-                    <select
-                      v-model="inspectCalcMode"
-                      class="text-[10px] font-bold font-sans bg-white text-blue-950 border border-blue-300 rounded px-1.5 py-0.5 cursor-pointer shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 uppercase tracking-wider"
-                      title="Pilih fitur kalkulasi spreadsheet per kolom"
-                    >
-                      <option value="none">Off</option>
-                      <option value="avg">Rata-rata (Avg)</option>
-                      <option value="sum">Jumlah (Sum)</option>
-                      <option value="min">Min</option>
-                      <option value="max">Maks</option>
-                      <option value="count">Cell Berisi</option>
-                      <option value="count_num">Cell Angka</option>
-                    </select>
-                  </td>
-                  <td v-for="col in visibleInspectColumns" :key="col" class="param-td !bg-blue-50 font-semibold text-[11px]" style="box-shadow: inset 0 2px 0 #93c5fd;">
-                    <template v-if="inspectCalcMode !== 'none'">
-                      <!-- Kolom numerik: badge biru dengan label mode kalkulasi -->
-                      <span
-                        v-if="inspectCalculations[col] !== undefined && inspectCalculations[col] !== '-' && !inspectCalculations['_counta_' + col]"
-                        class="inline-flex items-center gap-1 font-mono font-bold text-blue-950 bg-blue-100 px-1.5 py-0.5 rounded shadow-2xs"
-                      >
-                        <span class="text-[9px] font-normal text-blue-700">{{ getCalcModeLabel(inspectCalcMode) }}:</span>
-                        <span>{{ inspectCalculations[col] }}</span>
-                      </span>
-                      <!-- Kolom teks / tanggal / campuran: badge slate dengan label "Sel:" (COUNTA) -->
-                      <span
-                        v-else-if="inspectCalculations[col] !== undefined && inspectCalculations['_counta_' + col]"
-                        class="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-white px-1.5 py-0.5 rounded shadow-2xs border border-slate-300"
-                        title="Jumlah sel berisi (COUNTA)"
-                      >
-                        <span class="text-[9px] font-normal text-slate-500">Sel:</span>
-                        <span>{{ inspectCalculations[col] }}</span>
-                      </span>
-                      <span v-else class="text-slate-300 font-normal text-[10px]">-</span>
-                    </template>
-                    <template v-else>
-                      <span class="text-slate-300 font-normal text-[10px]">-</span>
-                    </template>
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                        <td
+                          class="sticky left-0 z-10 sticky-no-col py-2 px-3 whitespace-nowrap font-mono font-bold border-r-2 border-slate-200 select-none w-16"
+                          :class="[
+                            inspectActiveRowIndex === rIdx ? 'bg-[#f0fdf4] text-[#14532d]' : (row._isWeekly ? 'bg-cyan-50 text-cyan-900' : 'bg-white text-slate-500'),
+                            { 'cell-active': inspectActiveRowIndex === rIdx && inspectActiveColKey === 'No' }
+                          ]"
+                          @click.stop="selectInspectCell(rIdx, 'No', row.sheet_row ?? row.id ?? row.Id ?? (rIdx + 1), row, visibleInspectColumns)"
+                          :title="row.sheet_row ? 'Baris Google Sheets #' + row.sheet_row + (row.id ? ' (ID DB #' + row.id + ')' : '') : 'ID DB #' + (row.id ?? (rIdx + 1))"
+                        >
+                          {{ row.sheet_row ?? row.id ?? row.Id ?? (rIdx + 1) }}
+                        </td>
+                        <td
+                          v-for="col in visibleInspectColumns"
+                          :key="col"
+                          :style="{
+                            width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                            minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                            maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                          }"
+                          class="py-2 px-2.5 whitespace-nowrap text-slate-800 border-r border-slate-100 last:border-r-0 font-medium text-xs truncate"
+                          :class="{
+                            'cell-active': inspectActiveRowIndex === rIdx && inspectActiveColKey === col,
+                            'font-mono font-bold text-[#14532d]': col.toLowerCase().includes('batch') || col.toLowerCase().includes('lot')
+                          }"
+                          @click.stop="selectInspectCell(rIdx, col, col === 'Kategori' ? (row._isWeekly ? 'Uji Mingguan Lab' : 'Harian Ekstraksi') : row[col], row, visibleInspectColumns)"
+                          :title="col === 'Kategori' ? (row._isWeekly ? 'Uji Mingguan Lab' : 'Harian Ekstraksi') : formatParamCell(row[col], col)"
+                        >
+                          <template v-if="col === 'Kategori'">
+                            <span
+                              v-if="row._isWeekly"
+                              class="inline-flex items-center gap-1 bg-cyan-50 text-cyan-800 border border-cyan-200 font-bold px-2 py-0.5 rounded text-[10.5px] shadow-2xs"
+                            >
+                              Uji Mingguan Lab
+                            </span>
+                            <span
+                              v-else
+                              class="inline-flex items-center gap-1 bg-blue-50 text-blue-800 border border-blue-200 font-medium px-2 py-0.5 rounded text-[10.5px]"
+                            >
+                              Harian Ekstraksi
+                            </span>
+                          </template>
+                          <template v-else-if="col.toLowerCase() === 'status'">
+                            <span
+                              v-if="String(row[col]).toUpperCase() === 'OK'"
+                              class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            >
+                              OK
+                            </span>
+                            <span
+                              v-else-if="row[col]"
+                              class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200"
+                            >
+                              {{ row[col] }}
+                            </span>
+                            <span v-else class="text-slate-300">-</span>
+                          </template>
+                          <template v-else>
+                            {{ formatParamCell(row[col], col) }}
+                          </template>
+                        </td>
+                      </tr>
+                    </tbody>
+                    <tfoot v-if="visibleInspectColumns.length > 0" class="sticky bottom-0 z-20">
+                      <tr class="bg-slate-50 font-bold border-t-2 border-slate-300 text-slate-800">
+                        <td class="sticky left-0 z-30 sticky-no-col text-center p-1.5 bg-slate-100 border-r-2 border-slate-300 whitespace-nowrap w-16">
+                          <select
+                            v-model="inspectCalcMode"
+                            class="text-[10px] font-bold font-sans bg-white text-slate-800 border border-slate-300 rounded px-1 py-0.5 cursor-pointer shadow-2xs focus:outline-none focus:ring-1 focus:ring-[#15803d] uppercase tracking-wider"
+                            title="Pilih fitur kalkulasi spreadsheet per kolom"
+                          >
+                            <option value="none">Off</option>
+                            <option value="avg">Avg</option>
+                            <option value="sum">Sum</option>
+                            <option value="min">Min</option>
+                            <option value="max">Maks</option>
+                            <option value="count">Berisi</option>
+                            <option value="count_num">Angka</option>
+                          </select>
+                        </td>
+                        <td
+                          v-for="col in visibleInspectColumns"
+                          :key="col"
+                          :style="{
+                            width: columnWidths[col] ? columnWidths[col] + 'px' : undefined,
+                            minWidth: (columnWidths[col] || (col.length > 20 ? 130 : 95)) + 'px',
+                            maxWidth: (columnWidths[col] || (col.length > 20 ? 170 : 190)) + 'px'
+                          }"
+                          class="py-1.5 px-2.5 border-r border-slate-200 last:border-r-0 font-semibold text-[11px] truncate bg-slate-50"
+                        >
+                          <template v-if="inspectCalcMode !== 'none'">
+                            <span
+                              v-if="inspectCalculations[col] !== undefined && inspectCalculations[col] !== '-' && !inspectCalculations['_counta_' + col]"
+                              class="inline-flex items-center gap-1 font-mono font-bold text-[#14532d] bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shadow-2xs"
+                            >
+                              <span class="text-[9px] font-normal text-[#15803d]">{{ getCalcModeLabel(inspectCalcMode) }}:</span>
+                              <span>{{ inspectCalculations[col] }}</span>
+                            </span>
+                            <span
+                              v-else-if="inspectCalculations[col] !== undefined && inspectCalculations['_counta_' + col]"
+                              class="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-white px-1.5 py-0.5 rounded shadow-2xs border border-slate-300"
+                              title="Jumlah sel berisi (COUNTA)"
+                            >
+                              <span class="text-[9px] font-normal text-slate-500">Sel:</span>
+                              <span>{{ inspectCalculations[col] }}</span>
+                            </span>
+                            <span v-else class="text-slate-300 font-normal text-[10px]">-</span>
+                          </template>
+                          <span v-else class="text-slate-300 font-normal text-[10px]">-</span>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                  <!-- Empty State Seragam Data Explorer (Anti-Halusinasi) -->
+                  <div v-else class="p-10 text-center bg-white text-xs text-stone-500">
+                    <div class="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#15803d] mx-auto mb-3 shadow-xs">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <circle cx="12" cy="11" r="2"></circle>
+                      </svg>
+                    </div>
+                    <div class="text-sm font-extrabold text-stone-800 tracking-tight mb-1">Data tidak ditemukan</div>
+                    <div class="text-stone-500 max-w-md mx-auto text-xs leading-relaxed">
+                      Belum ada rekaman data yang sesuai pada tabel {{ activeInspectModal.tableName }}.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
         </div>
 
         <!-- Inspector Footer -->

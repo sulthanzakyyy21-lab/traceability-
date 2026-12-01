@@ -11,6 +11,16 @@ interface Props {
   onClose: () => void;
 }
 
+function getColLetter(index: number): string {
+  let letter = '';
+  let temp = index;
+  while (temp >= 0) {
+    letter = String.fromCharCode((temp % 26) + 65) + letter;
+    temp = Math.floor(temp / 26) - 1;
+  }
+  return letter || 'A';
+}
+
 export const UnifiedInspectDialog: React.FC<Props> = ({ data, onClose }) => {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -120,41 +130,57 @@ export const UnifiedInspectDialog: React.FC<Props> = ({ data, onClose }) => {
           {data.type === 'cip' ? (
             <CipChecklistTable items={filteredCipItems} />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
-              <table className="param-stacked-table mb-0 w-full text-xs">
-                <thead className="sticky top-0 z-10">
-                  <tr>
-                    <th className="param-th-no">No</th>
-                    {data.columns?.map((col) => (
-                      <th key={col} className="param-green-th">{col}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRows.map((row, rIdx) => (
-                    <tr key={rIdx} className="param-tr">
-                      <td className="param-td-no">{rIdx + 1}</td>
-                      {data.columns?.map((col) => (
-                        <td key={col} className="param-td">{row[col] ?? '-'}</td>
+            <div className="overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
+              {filteredRows.length > 0 ? (
+                <table className="w-full text-left text-xs border-collapse bg-white">
+                  <thead className="sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[10px] tracking-wider select-none">
+                    <tr>
+                      <th className="sticky left-0 z-30 bg-slate-100 py-2.5 px-3 whitespace-nowrap text-left border-r-2 border-slate-300 w-14">
+                        <span className="text-slate-400 text-[9px] font-mono mr-1">A</span>NO
+                      </th>
+                      {data.columns?.filter((c) => c !== 'id' && c !== 'sheet_row').map((col, idx) => (
+                        <th key={col} className="py-2 px-2.5 text-left border-r border-slate-200 last:border-r-0 whitespace-nowrap text-slate-800">
+                          <span className="text-slate-400 text-[9px] font-mono mr-1">{getColLetter(idx + 1)}</span>
+                          {col}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-                {data.averages && Object.keys(data.averages).length > 0 && (
-                  <tfoot>
-                    <tr className="bg-blue-50/90 font-bold border-t-2 border-blue-300 text-blue-950">
-                      <td className="param-td-no text-center font-extrabold uppercase text-[10px] bg-blue-100/80">Avg</td>
-                      {data.columns?.map((col) => (
-                        <td key={col} className="param-td font-semibold text-[11px]">
-                          {data.averages?.[col] !== undefined ? (
-                            <Badge variant="blue" className="font-mono">x̄ = {data.averages[col]}</Badge>
-                          ) : '-'}
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredRows.map((row, rIdx) => (
+                      <tr key={rIdx} className="hover:bg-emerald-50/40 transition-colors">
+                        <td className="sticky left-0 z-10 bg-white py-2 px-3 whitespace-nowrap font-mono font-bold text-slate-500 border-r-2 border-slate-200 w-14">
+                          {row.sheet_row ?? row.id ?? rIdx + 1}
                         </td>
-                      ))}
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
+                        {data.columns?.filter((c) => c !== 'id' && c !== 'sheet_row').map((col) => (
+                          <td key={col} className="py-2 px-2.5 whitespace-nowrap text-slate-800 border-r border-slate-100 last:border-r-0 font-medium">
+                            {row[col] ?? '-'}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {data.averages && Object.keys(data.averages).length > 0 && (
+                    <tfoot className="sticky bottom-0 z-20">
+                      <tr className="bg-slate-50 font-bold border-t-2 border-slate-300 text-slate-800">
+                        <td className="sticky left-0 z-30 bg-slate-100 py-1.5 px-3 text-center font-extrabold uppercase text-[10px] border-r-2 border-slate-300">Avg</td>
+                        {data.columns?.filter((c) => c !== 'id' && c !== 'sheet_row').map((col) => (
+                          <td key={col} className="py-1.5 px-2.5 border-r border-slate-200 last:border-r-0 font-semibold text-[11px]">
+                            {data.averages?.[col] !== undefined ? (
+                              <Badge variant="success" className="font-mono">x̄ = {data.averages[col]}</Badge>
+                            ) : '-'}
+                          </td>
+                        ))}
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              ) : (
+                <div className="p-10 text-center text-xs text-slate-500">
+                  <div className="text-sm font-extrabold text-slate-800 mb-1">Data tidak ditemukan</div>
+                  <div>Belum ada rekaman data yang sesuai.</div>
+                </div>
+              )}
             </div>
           )}
         </div>
