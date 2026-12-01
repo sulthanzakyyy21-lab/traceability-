@@ -14,7 +14,7 @@ function formatDmy(val) {
   return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : s;
 }
 
-function uniqueSemi(arr) {
+function uniqueJoin(arr) {
   const seen = new Set();
   const out = [];
   for (const raw of arr || []) {
@@ -23,7 +23,7 @@ function uniqueSemi(arr) {
     seen.add(s);
     out.push(s);
   }
-  return out.join(' ; ');
+  return out.join(', ');
 }
 
 function isReworkOrBoRow(r) {
@@ -56,7 +56,7 @@ function buildShipmentBreakdown(shippedRows) {
     tujuan: g.tujuan,
     jumlah_box: g.jumlah_box,
     berat_kg: Math.round(g.berat_kg * 100) / 100,
-    pallets: uniqueSemi(g.pallets) || '-',
+    pallets: uniqueJoin(g.pallets) || '-',
   }));
 }
 
@@ -81,16 +81,16 @@ async function getDistribusiFlow(normalizedBatchFull, tahun) {
     const availableRows = distRows.filter((r) => String(r.stock || '').trim().toUpperCase() !== 'HABIS');
 
     const reworkBox = reworkRows.reduce((s, r) => s + parseInt(r.jumlah_in_box || r.jumlah_out_box || 0, 10), 0);
-    const reworkSj = uniqueSemi(reworkRows.map((r) => r.no_sj));
-    const reworkTargets = uniqueSemi(reworkRows.map((r) => r.batch_rework));
+    const reworkSj = uniqueJoin(reworkRows.map((r) => r.no_sj));
+    const reworkTargets = uniqueJoin(reworkRows.map((r) => r.batch_rework));
     const reworkInfo = reworkRows.length > 0
       ? `${reworkBox} Box dipisahkan (BO/Rework ke Produksi${reworkSj ? ` • SJ: ${reworkSj}` : ''}${reworkTargets ? ` • Rework: ${reworkTargets}` : ''})`
       : '';
 
     const totalAvailBox = availableRows.reduce((s, r) => s + parseInt(r.sisa_box || r.jumlah_in_box || 0, 10), 0);
-    const availGudang = uniqueSemi(availableRows.map((r) => (r.penyebaran ? `GBJ ${String(r.penyebaran).trim()}` : '')));
-    const availRak = availableRows.map((r) => r.lokasi).filter(Boolean).map((v) => String(v).trim()).join(' ; ');
-    const availPallet = availableRows.map((r) => r.pallet).filter(Boolean).map((v) => String(v).trim()).join(' ; ');
+    const availGudang = uniqueJoin(availableRows.map((r) => (r.penyebaran ? `GBJ ${String(r.penyebaran).trim()}` : '')));
+    const availRak = availableRows.map((r) => r.lokasi).filter(Boolean).map((v) => String(v).trim()).join(', ');
+    const availPallet = availableRows.map((r) => r.pallet).filter(Boolean).map((v) => String(v).trim()).join(', ');
 
     const base = {
       table: 'fgw_distribusi',
@@ -116,11 +116,11 @@ async function getDistribusiFlow(normalizedBatchFull, tahun) {
         ...base,
         status_pengiriman: availableRows.length > 0 ? 'TERKIRIM_SEBAGIAN' : 'TERKIRIM_SEMUA',
         posisi_produk: 'Produk sudah dikirim',
-        waktu_pengiriman: uniqueSemi(shippedRows.map((r) => formatDmy(r.tanggal_keluar))) || '-',
-        no_sj: uniqueSemi(shippedRows.map((r) => r.no_sj)) || '-',
-        no_truk: uniqueSemi(shippedRows.map((r) => r.no_pol)) || '-',
+        waktu_pengiriman: uniqueJoin(shippedRows.map((r) => formatDmy(r.tanggal_keluar))) || '-',
+        no_sj: uniqueJoin(shippedRows.map((r) => r.no_sj)) || '-',
+        no_truk: uniqueJoin(shippedRows.map((r) => r.no_pol)) || '-',
         jumlah: `${totalShippedBox} Box`,
-        tujuan: uniqueSemi(shippedRows.map((r) => r.tujuan)) || '-',
+        tujuan: uniqueJoin(shippedRows.map((r) => r.tujuan)) || '-',
         lokasi_gudang: '',
         nomer_rak: '',
         nomer_pallet: '',
@@ -139,7 +139,7 @@ async function getDistribusiFlow(normalizedBatchFull, tahun) {
       return {
         ...base,
         status_pengiriman: 'BELUM_DIKIRIM',
-        posisi_produk: uniqueSemi(availableRows.map((r) => r.penyebaran)) || '-',
+        posisi_produk: uniqueJoin(availableRows.map((r) => r.penyebaran)) || '-',
         waktu_pengiriman: 'Belum dikirim',
         no_sj: '-',
         no_truk: '-',

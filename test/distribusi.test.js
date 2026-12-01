@@ -112,8 +112,8 @@ describe('Flow 1 Distribusi (FGW) & Upload CSV Verification', () => {
       assert.strictEqual(dAllAda.no_sj, '-');
       assert.strictEqual(dAllAda.jumlah, '25 Box');
       assert.strictEqual(dAllAda.lokasi_gudang, 'GBJ SJA 3');
-      assert.strictEqual(dAllAda.nomer_rak, 'G.1A ; G.1B');
-      assert.strictEqual(dAllAda.nomer_pallet, 'K101 ; K102');
+      assert.strictEqual(dAllAda.nomer_rak, 'G.1A, G.1B');
+      assert.strictEqual(dAllAda.nomer_pallet, 'K101, K102');
       assert.strictEqual(dAllAda.pic_fgw, 'Data tidak ditemukan');
       assert.strictEqual(dAllAda.no_coa, 'Data tidak ditemukan');
 
@@ -121,9 +121,9 @@ describe('Flow 1 Distribusi (FGW) & Upload CSV Verification', () => {
       const d370 = await getDistribusiFlow('A370/26', 2026);
       assert.strictEqual(d370.status_pengiriman, 'TERKIRIM_SEMUA');
       assert.strictEqual(d370.posisi_produk, 'Produk sudah dikirim');
-      assert.strictEqual(d370.waktu_pengiriman, '03/11/2026 ; 26/10/2026');
-      assert.strictEqual(d370.no_sj, 'FGW/26/XI/005 ; FGW/26/X/075');
-      assert.strictEqual(d370.no_truk, 'W 9931 PB ; W 8462 PS');
+      assert.strictEqual(d370.waktu_pengiriman, '03/11/2026, 26/10/2026');
+      assert.strictEqual(d370.no_sj, 'FGW/26/XI/005, FGW/26/X/075');
+      assert.strictEqual(d370.no_truk, 'W 9931 PB, W 8462 PS');
       assert.strictEqual(d370.jumlah, '25 Box');
       assert.strictEqual(d370.tujuan, 'SJA 1');
       assert.strictEqual(d370.lokasi_gudang, '');
