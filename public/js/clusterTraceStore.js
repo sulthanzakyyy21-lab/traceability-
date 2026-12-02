@@ -1510,17 +1510,27 @@ function buildClusterData(traceResult, tower = '1') {
                 colSpan: 'sm:col-span-2 lg:col-span-3',
               });
             }
-            if (dist.rework_info) {
-              list.push({
-                label: 'Pemisahan BO / Rework ke Produksi',
-                value: dist.rework_info,
-                badge: 'DIPISAH',
-                colSpan: 'sm:col-span-2 lg:col-span-3',
-              });
-            }
             return list;
           })()),
           distribusiBreakdown: d.distribusi?.shipment_breakdown || [],
+          distribusiRework: (d.distribusi && (d.distribusi.rework_rows?.length > 0 || d.distribusi.rework_info))
+            ? {
+                totalBox: d.distribusi.rework_box || 0,
+                sjList: d.distribusi.rework_sj || '-',
+                targetList: d.distribusi.rework_targets || '-',
+                rows: (d.distribusi.rework_rows || []).map((r, idx) => ({
+                  no: idx + 1,
+                  tanggal_keluar: formatFlowDate(r.tanggal_keluar || r.tanggal_produksi) || '-',
+                  no_sj: r.no_sj || '-',
+                  tujuan: r.tujuan || 'PRODUKSI',
+                  kode_bo: r.kode_bo || '',
+                  batch_rework: r.batch_rework || '-',
+                  jumlah_box: parseInt(r.jumlah_in_box || r.jumlah_out_box || 0, 10),
+                  berat_kg: Math.round(parseFloat(r.berat_out_kg || r.berat_in_kg || 0) * 100) / 100,
+                  pallet: r.pallet || '-',
+                })),
+              }
+            : null,
           qcTitle: 'Verifikasi Dokumen & Pelepasan Pengiriman',
           qcRole: 'QC',
           qcMetrics: cleanMetrics([

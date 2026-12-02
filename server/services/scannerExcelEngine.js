@@ -1,5 +1,6 @@
 const xlsx = require('xlsx');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
+const { SEQUENTIAL_BATCH_TABLES } = require('../config/scannerCatalog');
 const { excelValueToString, findSheetAndColMapping } = require('../utils/inspectHelper');
 const {
   MIN_SCAN_YEAR, isSpreadsheetFormulaError, isCorruptedDateString, extractYear,
@@ -7,8 +8,6 @@ const {
   getTodayWibDateString, isRowFromTodayOrFuture, parseNormalizedDate,
 } = require('./scannerHelpers');
 const { isPureTemplateRow } = require('../utils/rowValidator');
-
-const SEQUENTIAL_BATCH_TABLES = new Set(['packing_tower_1', 'packing_tower_2', 'extraction_tower_1', 'extraction_tower_2']);
 
 function readCellInfo(cell) {
   if (!cell) return { raw: null, parsed: null, formulaErr: false };
@@ -121,9 +120,11 @@ function scanExcelTable(item, workbook) {
 
     if (meaningfulCount === 0 && formulaErrors.length === 0) continue;
     totalRowsScanned++;
+    const pushIssue = (sev, col, raw, msg, colLetter = null) =>
+      issues.push(makeIssue(item, actualSheetName, excelRow, sev, col, raw, msg, colLetter, effectiveYear));
 
     for (const fe of formulaErrors) {
-      issues.push(makeIssue(item, actualSheetName, excelRow, 'error', fe.col, fe.raw, `Kesalahan rumus spreadsheet (${fe.raw}) pada kolom "${fe.col}".`, fe.colLetter));
+      pushIssue('error', fe.col, fe.raw, `Kesalahan rumus spreadsheet (${fe.raw}) pada kolom "${fe.col}".`, fe.colLetter);
     }
 
     if (dateColIdx !== -1 && rawCells[dateColIdx]) {
@@ -132,25 +133,25 @@ function scanExcelTable(item, workbook) {
       const isBadTimeOnly = isDateColStamp && /^\d{1,2}:\d{2}(:\d{2})?$/.test(rawDate);
       if (isCorruptedDateString(rawDate) || isBadTimeOnly || (!extractYear(parsedVals[dateColIdx]) && !extractYear(rawDate) && !isSpreadsheetFormulaError(rawDate))) {
         const cLetter = colMapping[dateColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[dateColIdx]) : null;
-        issues.push(makeIssue(item, actualSheetName, excelRow, 'error', columns[dateColIdx], rawDate, `Format tanggal tidak valid ("${rawDate}") pada kolom "${columns[dateColIdx]}".`, cLetter));
+        pushIssue('error', columns[dateColIdx], rawDate, `Format tanggal tidak valid ("${rawDate}") pada kolom "${columns[dateColIdx]}".`, cLetter);
       }
     } else if (dateColIdx !== -1 && meaningfulCount >= 3 && (!item.key.startsWith('evaporation_') || isCorruptedDateString(rawCells[0]))) {
       const cLetter = colMapping[dateColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[dateColIdx]) : null;
-      issues.push(makeIssue(item, actualSheetName, excelRow, 'warning', columns[dateColIdx], rawCells[0] || null, `Kolom "${columns[dateColIdx]}" kosong pada baris aktif${rawCells[0] ? ` (Stamp: "${rawCells[0]}")` : ''} — data tetap ditarik, harap lengkapi di Sheet.`, cLetter));
+      pushIssue('warning', columns[dateColIdx], rawCells[0] || null, `Kolom "${columns[dateColIdx]}" kosong pada baris aktif${rawCells[0] ? ` (Stamp: "${rawCells[0]}")` : ''} — data tetap ditarik, harap lengkapi di Sheet.`, cLetter);
     }
 
     if (meaningfulCount < 3) {
       const hasKey = (batchColIdx !== -1 && isRealNonEmptyValue(rawCells[batchColIdx])) || (dateColIdx !== -1 && isRealNonEmptyValue(rawCells[dateColIdx]));
       if (hasKey) {
         const cLetter = dateColIdx !== -1 && colMapping[dateColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[dateColIdx]) : 'A';
-        issues.push(makeIssue(item, actualSheetName, excelRow, 'warning', null, rawCells[dateColIdx] || rawCells[batchColIdx], `Baris tidak lengkap (hanya ${meaningfulCount} kolom terisi, minimal 3) — dilewati saat sinkronisasi database.`, cLetter));
+        pushIssue('warning', null, rawCells[dateColIdx] || rawCells[batchColIdx], `Baris tidak lengkap (hanya ${meaningfulCount} kolom terisi, minimal 3) — dilewati saat sinkronisasi database.`, cLetter);
       }
       continue;
     }
 
     if (isExtraction && (!parsedVals[0] || String(parsedVals[0]).trim() === '')) {
       const cLetter = colMapping[0] !== -1 ? xlsx.utils.encode_col(colMapping[0]) : null;
-      issues.push(makeIssue(item, actualSheetName, excelRow, 'error', columns[0], rawCells[0], `Kolom kunci "${columns[0]}" kosong — baris dilewati oleh sinkronisasi database.`, cLetter));
+      pushIssue('error', columns[0], rawCells[0], `Kolom kunci "${columns[0]}" kosong — baris dilewati oleh sinkronisasi database.`, cLetter);
     }
 
     if (isPacking) {
@@ -158,7 +159,7 @@ function scanExcelTable(item, workbook) {
       const parsedBatch = parseInt(parsedVals[6], 10);
       const bLetter = colMapping[6] !== -1 ? xlsx.utils.encode_col(colMapping[6]) : null;
       if (isNaN(parsedBatch)) {
-        issues.push(makeIssue(item, actualSheetName, excelRow, 'error', columns[6] || 'Batch', rawBatch, rawBatch ? `Nomor Batch bukan angka valid ("${rawBatch}") — baris gagal masuk database.` : 'Nomor Batch kosong — baris gagal masuk database.', bLetter));
+        pushIssue('error', columns[6] || 'Batch', rawBatch, rawBatch ? `Nomor Batch bukan angka valid ("${rawBatch}") — baris gagal masuk database.` : 'Nomor Batch kosong — baris gagal masuk database.', bLetter);
       }
       for (let c = 9; c <= 16; c++) {
         const rv = rawCells[c];
@@ -166,7 +167,7 @@ function scanExcelTable(item, workbook) {
           const p = parseFloat(String(rv).replace(',', '.'));
           if (isNaN(p)) {
             const numLetter = colMapping[c] !== -1 ? xlsx.utils.encode_col(colMapping[c]) : null;
-            issues.push(makeIssue(item, actualSheetName, excelRow, 'warning', columns[c], rv, `Nilai kolom "${columns[c]}" bukan angka ("${rv}"), sistem akan menganggapnya 0.`, numLetter));
+            pushIssue('warning', columns[c], rv, `Nilai kolom "${columns[c]}" bukan angka ("${rv}"), sistem akan menganggapnya 0.`, numLetter);
           }
         }
       }
@@ -178,9 +179,9 @@ function scanExcelTable(item, workbook) {
         if (prevBatch !== null && prevBatchYear === effectiveYear) {
           const bSeqLetter = colMapping[batchColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[batchColIdx]) : null;
           if (bNum < prevBatch && (prevBatch - bNum) <= 30) {
-            issues.push(makeIssue(item, actualSheetName, excelRow, 'error', columns[batchColIdx], rawCells[batchColIdx], `Urutan Batch mundur (Batch ${bNum} setelah Batch ${prevBatch}) — periksa salah ketik nomor batch.`, bSeqLetter));
+            pushIssue('error', columns[batchColIdx], rawCells[batchColIdx], `Urutan Batch mundur (Batch ${bNum} setelah Batch ${prevBatch}) — periksa salah ketik nomor batch.`, bSeqLetter);
           } else if (bNum > prevBatch + 1 && (bNum - prevBatch) <= 15) {
-            issues.push(makeIssue(item, actualSheetName, excelRow, 'warning', columns[batchColIdx], rawCells[batchColIdx], `Nomor Batch melompat dari ${prevBatch} ke ${bNum} (selisih ${bNum - prevBatch - 1} batch).`, bSeqLetter));
+            pushIssue('warning', columns[batchColIdx], rawCells[batchColIdx], `Nomor Batch melompat dari ${prevBatch} ke ${bNum} (selisih ${bNum - prevBatch - 1} batch).`, bSeqLetter);
           }
         }
         prevBatch = bNum;

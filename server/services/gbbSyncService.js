@@ -77,8 +77,8 @@ async function syncGbbData(sheetId = DEFAULT_GBB_SHEET_ID) {
   }
 
   const { syncAndScanGbbTable } = require('./syncScannerBridge');
-  syncAndScanGbbTable('gbb_penerimaan', wb).catch(() => {});
-  syncAndScanGbbTable('gbb_transaksi_keluar', wb).catch(() => {});
+  await syncAndScanGbbTable('gbb_penerimaan', wb);
+  await syncAndScanGbbTable('gbb_transaksi_keluar', wb);
 
   return { success: true, insertedPenerimaan, insertedKeluar };
 }

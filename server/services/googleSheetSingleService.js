@@ -30,6 +30,8 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   if (tableName === 'upbm_data_kopi_mentah') {
     const token = await getProdAccessToken();
     const res = await syncDataKopiMentah(token);
+    const { syncAndScanRoastingOrUpbm } = require('./syncScannerBridge');
+    await syncAndScanRoastingOrUpbm(tableName, token);
     return {
       table: tableName,
       label: 'Data Kopi Mentah UPBM',
@@ -45,6 +47,8 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   if (tableName === 'upbm_pengisian_silo') {
     const token = await getProdAccessToken();
     const res = await syncPengisianSilo(token);
+    const { syncAndScanRoastingOrUpbm } = require('./syncScannerBridge');
+    await syncAndScanRoastingOrUpbm(tableName, token);
     return {
       table: tableName,
       label: 'Laporan Pengisian Silo UPBM',

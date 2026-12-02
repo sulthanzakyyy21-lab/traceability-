@@ -79,87 +79,119 @@
         </div>
       </div>
 
-      <!-- Item 2: Batch Traceability (Accordion with Sub-Menu) -->
-      <div class="relative group" data-tab="pipeline">
-        <button
-          type="button"
-          @click="toggleBatchTraceMenu()"
-          :class="[
-            (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
-            !sidebarOpen ? 'sidebar-item-collapsed' : ''
-          ]"
-          class="sidebar-item"
-        >
-          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-            <circle cx="6" cy="18" r="3"></circle>
-            <circle cx="6" cy="6" r="3"></circle>
-            <circle cx="18" cy="12" r="3"></circle>
-            <path d="M6 9v6"></path>
-            <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
-          </svg>
-          <div class="sidebar-label-text sidebar-item-text">
-            <span class="truncate font-bold text-[13px]">Batch Traceability</span>
+      <!-- Item 2: Batch Traceability (Accordion with Sub-Menu & Collapsed Mini-Rail) -->
+      <div data-tab="pipeline">
+        <div class="relative group">
+          <button
+            type="button"
+            @click="toggleBatchTraceMenu()"
+            :class="[
+              (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
+              !sidebarOpen ? 'sidebar-item-collapsed' : ''
+            ]"
+            class="sidebar-item"
+          >
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="6" cy="6" r="3"></circle>
+              <circle cx="18" cy="12" r="3"></circle>
+              <path d="M6 9v6"></path>
+              <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
+            </svg>
+            <div class="sidebar-label-text sidebar-item-text">
+              <span class="truncate font-bold text-[13px]">Batch Traceability</span>
+            </div>
+          </button>
+
+          <!-- Sub-menu Accordion (Saat Sidebar Terbuka) -->
+          <div
+            class="sidebar-submenu-wrap"
+            :class="{ 'is-open': sidebarOpen && batchTraceMenuOpen }"
+          >
+            <div id="batch-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
+              <!-- BATCH SUB-MENU SLIDING PILL (120 FPS HARDWARE ACCELERATED) -->
+              <div id="batch-submenu-active-pill" aria-hidden="true"></div>
+
+              <!-- Sub-item 1: Pelacakan Alur Batch -->
+              <button
+                type="button"
+                data-sub-tab="pipeline"
+                @click.stop="selectBatchPipeline()"
+                :class="activeTab === 'pipeline'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+                class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Tampilkan peta alur pelacakan batch 8 simpul produksi visual"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'pipeline'
+                      ? 'bg-[#0f625c] scale-125'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Pelacakan Alur Batch</span>
+                </div>
+              </button>
+
+              <!-- Sub-item 2: Form F/QC/01.030 -->
+              <button
+                type="button"
+                data-sub-tab="report"
+                @click.stop="selectBatchReport()"
+                :class="activeTab === 'report'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+                class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Buka dokumen formulir resmi audit F/QC/01.030"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'report'
+                      ? 'bg-[#0f625c] scale-125'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Form F/QC/01.030</span>
+                </div>
+              </button>
+            </div>
           </div>
-        </button>
 
-        <!-- Sub-menu Accordion (Saat Sidebar Terbuka) -->
-        <div
-          class="sidebar-submenu-wrap"
-          :class="{ 'is-open': sidebarOpen && batchTraceMenuOpen }"
-        >
-          <div id="batch-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
-            <!-- BATCH SUB-MENU SLIDING PILL (120 FPS HARDWARE ACCELERATED) -->
-            <div id="batch-submenu-active-pill" aria-hidden="true"></div>
-
-            <!-- Sub-item 1: Pelacakan Alur Batch -->
-            <button
-              type="button"
-              data-sub-tab="pipeline"
-              @click.stop="selectBatchPipeline()"
-              :class="activeTab === 'pipeline'
-                ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-              title="Tampilkan peta alur pelacakan batch 8 simpul produksi visual"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
-                  :class="activeTab === 'pipeline'
-                    ? 'bg-[#0f625c] scale-125'
-                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
-                ></span>
-                <span class="truncate">Pelacakan Alur Batch</span>
-              </div>
-            </button>
-
-            <!-- Sub-item 2: Form F/QC/01.030 -->
-            <button
-              type="button"
-              data-sub-tab="report"
-              @click.stop="selectBatchReport()"
-              :class="activeTab === 'report'
-                ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-              title="Buka dokumen formulir resmi audit F/QC/01.030"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
-                  :class="activeTab === 'report'
-                    ? 'bg-[#0f625c] scale-125'
-                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
-                ></span>
-                <span class="truncate">Form F/QC/01.030</span>
-              </div>
-            </button>
+          <div class="sidebar-gemini-tooltip">
+            <div class="font-bold text-xs text-white">Batch Traceability</div>
+            <div class="text-[10px] text-stone-300 font-normal">Alur Visual &amp; Form F/QC/01.030</div>
           </div>
         </div>
 
-        <div class="sidebar-gemini-tooltip">
-          <div class="font-bold text-xs text-white">Batch Traceability</div>
-          <div class="text-[10px] text-stone-300 font-normal">Alur Visual &amp; Form F/QC/01.030</div>
+        <!-- Mini-Rail Pelacakan & Form dengan Sliding Pill (Saat Sidebar Tertutup / Collapsed) -->
+        <div
+          class="sidebar-mini-rail-wrap flex flex-col items-center"
+          :class="{ 'is-open': !sidebarOpen && batchTraceMenuOpen }"
+        >
+          <div
+            id="batch-mini-rail-chips-container"
+            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/95 border border-slate-200/80 rounded-2xl shadow-xs"
+          >
+            <!-- MINI SLIDING PILL INDICATOR -->
+            <div id="batch-mini-rail-active-pill" aria-hidden="true"></div>
+
+            <button
+              v-for="item in miniBatchList"
+              :key="item.tab"
+              :data-mini-batch="item.tab"
+              type="button"
+              @click.stop="selectBatchTabFromMiniRail(item.tab)"
+              :title="item.label"
+              :aria-label="item.label"
+              :class="activeTab === item.tab
+                ? 'text-white font-black'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="relative z-10 w-[36px] h-[24px] rounded-lg text-[9px] tracking-[0.02em] flex items-center justify-center font-mono whitespace-nowrap transition-colors duration-200 cursor-pointer select-none bg-transparent border-0"
+            >
+              {{ item.code }}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -276,7 +308,7 @@
         >
           <div
             id="mini-rail-chips-container"
-            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs"
+            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/95 border border-slate-200/80 rounded-2xl shadow-xs"
           >
             <!-- MINI SLIDING PILL INDICATOR -->
             <div id="mini-rail-active-pill" aria-hidden="true"></div>

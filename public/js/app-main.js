@@ -611,6 +611,7 @@ createApp({
     // ── Ultra-Smooth 120 FPS Hardware-Accelerated Sliding Pill Indicator ──
     function updateSlidingPill() {
       nextTick(() => {
+        bindSidebarTransitionListeners();
         const nav = document.getElementById('sidebar-nav-container');
         const pill = document.getElementById('sidebar-active-pill');
         if (!nav || !pill) return;
@@ -4458,6 +4459,10 @@ createApp({
     }
 
     const picList = ['Produksi', 'PA', 'QC', 'FGW', 'RMW'];
+    const miniBatchList = [
+      { code: 'LACAK', tab: 'pipeline', label: 'Pelacakan Alur Batch' },
+      { code: 'FORM',  tab: 'report',   label: 'Form F/QC/01.030' },
+    ];
     const miniPicList = [
       { code: 'PRD', key: 'Produksi', label: 'Divisi Produksi', desc: '11 Tabel Proses' },
       { code: 'PA',  key: 'PA',       label: 'Process Assurance', desc: '8 Tabel Verifikasi' },
@@ -4496,63 +4501,64 @@ createApp({
     });
 
     // ── Mini-Rail & Submenu 120 FPS Sliding Pill Indicators ──
-    function updateMiniRailPill() {
+    function syncSlidingPill(containerId, pillId, isActive, selector, matchHeight = false) {
       nextTick(() => {
-        const container = document.getElementById('mini-rail-chips-container');
-        const pill = document.getElementById('mini-rail-active-pill');
+        const container = document.getElementById(containerId);
+        const pill = document.getElementById(pillId);
         if (!container || !pill) return;
-        if (activeTab.value !== 'pic') {
+        if (!isActive) {
           pill.style.opacity = '0';
           return;
         }
-        const targetBtn = container.querySelector(`[data-mini-pic="${selectedPic.value}"]`);
+        const targetBtn = container.querySelector(selector);
         if (!targetBtn) {
           pill.style.opacity = '0';
           return;
         }
+        if (matchHeight) {
+          pill.style.height = `${targetBtn.offsetHeight || 28}px`;
+        }
         pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
         pill.style.opacity = '1';
       });
+    }
+
+    function updateMiniRailPill() {
+      syncSlidingPill(
+        'mini-rail-chips-container',
+        'mini-rail-active-pill',
+        activeTab.value === 'pic',
+        `[data-mini-pic="${selectedPic.value}"]`
+      );
+    }
+
+    function updateBatchMiniRailPill() {
+      syncSlidingPill(
+        'batch-mini-rail-chips-container',
+        'batch-mini-rail-active-pill',
+        activeTab.value === 'pipeline' || activeTab.value === 'report',
+        `[data-mini-batch="${activeTab.value}"]`
+      );
     }
 
     function updateSubmenuPill() {
-      nextTick(() => {
-        const container = document.getElementById('sidebar-submenu-container');
-        const pill = document.getElementById('submenu-active-pill');
-        if (!container || !pill) return;
-        if (activeTab.value !== 'pic') {
-          pill.style.opacity = '0';
-          return;
-        }
-        const targetBtn = container.querySelector(`[data-sub-pic="${selectedPic.value}"]`);
-        if (!targetBtn) {
-          pill.style.opacity = '0';
-          return;
-        }
-        pill.style.height = `${targetBtn.offsetHeight || 28}px`;
-        pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
-        pill.style.opacity = '1';
-      });
+      syncSlidingPill(
+        'sidebar-submenu-container',
+        'submenu-active-pill',
+        activeTab.value === 'pic',
+        `[data-sub-pic="${selectedPic.value}"]`,
+        true
+      );
     }
 
     function updateBatchSubmenuPill() {
-      nextTick(() => {
-        const container = document.getElementById('batch-submenu-container');
-        const pill = document.getElementById('batch-submenu-active-pill');
-        if (!container || !pill) return;
-        if (activeTab.value !== 'pipeline' && activeTab.value !== 'report') {
-          pill.style.opacity = '0';
-          return;
-        }
-        const targetBtn = container.querySelector(`[data-sub-tab="${activeTab.value}"]`);
-        if (!targetBtn) {
-          pill.style.opacity = '0';
-          return;
-        }
-        pill.style.height = `${targetBtn.offsetHeight || 28}px`;
-        pill.style.transform = `translate3d(0, ${targetBtn.offsetTop}px, 0)`;
-        pill.style.opacity = '1';
-      });
+      syncSlidingPill(
+        'batch-submenu-container',
+        'batch-submenu-active-pill',
+        activeTab.value === 'pipeline' || activeTab.value === 'report',
+        `[data-sub-tab="${activeTab.value}"]`,
+        true
+      );
     }
 
     // ── Simpul Alur Proses (8 Flow Nodes) Sliding Pill Indicator ──
@@ -4638,6 +4644,7 @@ createApp({
     function updateAllPills() {
       updateSlidingPill();
       updateMiniRailPill();
+      updateBatchMiniRailPill();
       updateSubmenuPill();
       updateBatchSubmenuPill();
       updateFlowStagePill();
@@ -4660,42 +4667,56 @@ createApp({
       if (newTab === 'dashboard' || newTab === 'sync') {
         closeMobileSidebarIfNarrow();
       }
+      if (!sidebarOpen.value) {
+        if (newTab !== 'pipeline' && newTab !== 'report') batchTraceMenuOpen.value = false;
+        if (newTab !== 'pic') dataExplorerMenuOpen.value = false;
+      }
     });
 
     watch([activeTab, sidebarOpen, selectedPic, dataExplorerMenuOpen, batchTraceMenuOpen, selectedClusterKey, activeSessionId, authIsLoggedIn], () => {
       updateAllPills();
-      setTimeout(updateAllPills, 270);
+      setTimeout(updateAllPills, 200);
+      setTimeout(updateAllPills, 310);
     });
 
     function toggleBatchTraceMenu() {
       if (activeTab.value !== 'pipeline' && activeTab.value !== 'report') {
         activeTab.value = 'pipeline';
-        batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+        batchTraceMenuOpen.value = true;
       } else {
-        batchTraceMenuOpen.value = sidebarOpen.value ? !batchTraceMenuOpen.value : false;
+        batchTraceMenuOpen.value = !batchTraceMenuOpen.value;
       }
       nextTick(() => {
         updateAllPills();
         if (activeTab.value === 'pipeline') triggerChipAnimation();
       });
-      setTimeout(updateAllPills, 265);
+      setTimeout(updateAllPills, 210);
     }
 
     function selectBatchPipeline() {
       activeTab.value = 'pipeline';
-      batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+      if (sidebarOpen.value) batchTraceMenuOpen.value = true;
       closeMobileSidebarIfNarrow();
       triggerChipAnimation();
       nextTick(updateAllPills);
-      setTimeout(updateAllPills, 265);
+      setTimeout(updateAllPills, 210);
     }
 
     function selectBatchReport() {
       activeTab.value = 'report';
-      batchTraceMenuOpen.value = Boolean(sidebarOpen.value);
+      if (sidebarOpen.value) batchTraceMenuOpen.value = true;
       closeMobileSidebarIfNarrow();
       nextTick(updateAllPills);
-      setTimeout(updateAllPills, 265);
+      setTimeout(updateAllPills, 210);
+    }
+
+    function selectBatchTabFromMiniRail(tab) {
+      batchTraceMenuOpen.value = true;
+      if (tab === 'report') {
+        selectBatchReport();
+      } else {
+        selectBatchPipeline();
+      }
     }
 
     function selectPicFromSidebar(pic) {
@@ -4709,7 +4730,7 @@ createApp({
           triggerChipAnimation();
         }
       });
-      setTimeout(updateAllPills, 265);
+      setTimeout(updateAllPills, 210);
     }
 
     function toggleDataExplorerMenu() {
@@ -4726,7 +4747,7 @@ createApp({
           triggerChipAnimation();
         }
       });
-      setTimeout(updateAllPills, 265);
+      setTimeout(updateAllPills, 210);
     }
 
     const tables = reactive([
@@ -6461,10 +6482,12 @@ createApp({
           asideEl.style.overflow = 'hidden';
         }
       });
-      // Setelah transisi selesai — buka overflow agar tooltip bisa muncul keluar
+      // Setelah transisi selesai — buka overflow agar tooltip bisa muncul keluar dan sinkronkan posisi pill
       asideEl.addEventListener('transitionend', (e) => {
         if (e.propertyName === 'width') {
           asideEl.style.overflow = '';
+          updateAllPills();
+        } else if (e.propertyName === 'max-height' || e.propertyName === 'padding-top' || e.propertyName === 'padding') {
           updateAllPills();
         }
       });
@@ -6851,6 +6874,7 @@ createApp({
       formatParamCell,
       formatColHeader,
       picList,
+      miniBatchList,
       miniPicList,
       towerOptions,
       selectedPic,
@@ -6860,6 +6884,7 @@ createApp({
       toggleBatchTraceMenu,
       selectBatchPipeline,
       selectBatchReport,
+      selectBatchTabFromMiniRail,
       selectPicFromSidebar,
       toggleDataExplorerMenu,
       changePic,

@@ -9,6 +9,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   const scanError = ref('');
   const scanData = ref(null);
   const scanActiveDivision = ref('all');
+  const scanActiveYear = ref('all');
   const scanViewFilter = ref('problems');
   const scanSearchQuery = ref('');
   const scanExpandedTables = reactive({});
@@ -16,7 +17,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
 
   // ── Option C: Slide-over Drawer State ──
   const scanDrawerOpen = ref(false);
-  const scanDrawerTable = ref(null);
+  const scanDrawerTableKey = ref('');
   const scanDrawerSearch = ref('');
   const scanDrawerLvl = ref('all'); // 'all' | 'error' | 'warning'
 
@@ -100,7 +101,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
           Object.assign(scanProgress, json.progress);
           if (json.data) {
             scanData.value = json.data;
-            syncLiveDiagrams(json.data, false);
+            syncLiveDiagrams(yearFilteredScanData.value, false);
           }
           if (!json.progress.isScanning) {
             stopProgressPolling();
@@ -191,7 +192,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
         tables: (scanData.value?.tables || []).map((t) => ({ ...t, status: 'unscanned', error_count: 0, warning_count: 0, issues: [] })),
       };
       scanData.value = resetData;
-      syncLiveDiagrams(resetData, true);
+      syncLiveDiagrams(yearFilteredScanData.value, true);
     }
     startProgressPolling();
 
@@ -256,7 +257,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
       if (!res.ok || !json.success) throw new Error(json.error || 'Gagal membersihkan hasil.');
       scanData.value = json.data;
       for (const k of Object.keys(scanExpandedTables)) delete scanExpandedTables[k];
-      syncLiveDiagrams(json.data, true);
+      syncLiveDiagrams(yearFilteredScanData.value, true);
       showToast('Hasil pemindaian berhasil dibersihkan.', 3000);
     } catch (err) {
       scanError.value = err.message;
@@ -331,6 +332,15 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
     setScanDivision(next);
   }
 
+  function setScanYear(year) {
+    scanActiveYear.value = year || 'all';
+    scanTableSwitching.value = true;
+    setTimeout(() => {
+      scanTableSwitching.value = false;
+    }, 280);
+    syncLiveDiagrams(yearFilteredScanData.value, false);
+  }
+
   function setScanViewFilter(filter) {
     scanViewFilter.value = filter;
     scanTableSwitching.value = true;
@@ -386,9 +396,76 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
     }) + ' WIB';
   }
 
+  function resolveIssueYear(iss) {
+    if (!iss) return null;
+    if (iss.issue_year && Number(iss.issue_year) >= 2025) return String(iss.issue_year);
+    const txt = `${iss.raw_value || ''} ${iss.reason || ''}`;
+    const y4 = txt.match(/\b(202[5-9])\b/);
+    if (y4) return y4[1];
+    const ySlash = txt.match(/\/\s*(2[5-9])(?:\b|[\s._-]*[A-Za-z])/);
+    if (ySlash) return `20${ySlash[1]}`;
+    return null;
+  }
+
+  const availableScanYears = computed(() => {
+    const set = new Set();
+    const tables = scanData.value?.tables || [];
+    for (const t of tables) {
+      for (const iss of (t.issues || [])) {
+        const yr = resolveIssueYear(iss);
+        if (yr) set.add(yr);
+      }
+    }
+    const curYr = new Date().getFullYear();
+    if (curYr >= 2025) set.add(String(curYr));
+    set.add('2025');
+    return Array.from(set).sort((a, b) => Number(b) - Number(a));
+  });
+
+  const yearFilteredScanData = computed(() => {
+    const raw = scanData.value;
+    if (!raw || !Array.isArray(raw.tables)) return raw;
+    if (scanActiveYear.value === 'all') return raw;
+
+    const targetYr = scanActiveYear.value;
+    const tables = raw.tables.map((t) => {
+      const filteredIssues = (t.issues || []).filter((iss) => resolveIssueYear(iss) === targetYr);
+      const errCount = filteredIssues.filter((x) => x.severity === 'error').length;
+      const warnCount = filteredIssues.filter((x) => x.severity === 'warning').length;
+      const status = (t.status === 'failed' || t.status === 'unscanned')
+        ? t.status
+        : (errCount > 0 ? 'error' : (warnCount > 0 ? 'warning' : 'clean'));
+      return { ...t, issues: filteredIssues, error_count: errCount, warning_count: warnCount, status };
+    });
+
+    const divisionSummary = ['Produksi', 'QC', 'PA', 'RMW'].map((div) => {
+      const list = tables.filter((t) => t.division === div);
+      return {
+        division: div,
+        totalTables: list.length,
+        scannedTables: list.filter((t) => t.status !== 'unscanned').length,
+        problemTables: list.filter((t) => t.error_count > 0 || t.warning_count > 0 || t.status === 'failed').length,
+        errorCount: list.reduce((s, t) => s + t.error_count, 0),
+        warningCount: list.reduce((s, t) => s + t.warning_count, 0),
+        failedCount: list.filter((t) => t.status === 'failed').length,
+      };
+    });
+
+    return {
+      ...raw,
+      scannedTables: tables.filter((t) => t.status !== 'unscanned').length,
+      problemTables: tables.filter((t) => t.error_count > 0 || t.warning_count > 0 || t.status === 'failed').length,
+      totalErrors: tables.reduce((s, t) => s + t.error_count, 0),
+      totalWarnings: tables.reduce((s, t) => s + t.warning_count, 0),
+      divisionSummary,
+      tables,
+    };
+  });
+
   const scanDivisionCards = computed(() => {
-    if (scanData.value && Array.isArray(scanData.value.divisionSummary)) {
-      return scanData.value.divisionSummary;
+    const data = yearFilteredScanData.value;
+    if (data && Array.isArray(data.divisionSummary)) {
+      return data.divisionSummary;
     }
     return ['Produksi', 'QC', 'PA', 'RMW'].map((division) => ({
       division,
@@ -401,17 +478,18 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
     }));
   });
 
-  const scanHasAnyScanned = computed(() => Boolean(scanData.value && scanData.value.scannedTables > 0));
+  const scanHasAnyScanned = computed(() => Boolean(yearFilteredScanData.value && yearFilteredScanData.value.scannedTables > 0));
 
   const scanFilteredGroups = computed(() => {
-    if (!scanData.value || !Array.isArray(scanData.value.tables)) return [];
+    const data = yearFilteredScanData.value;
+    if (!data || !Array.isArray(data.tables)) return [];
     const divs = scanActiveDivision.value === 'all'
       ? ['Produksi', 'QC', 'PA', 'RMW']
       : [scanActiveDivision.value];
     const q = (scanSearchQuery.value || '').trim().toLowerCase();
 
     return divs.map((div) => {
-      const divTables = scanData.value.tables.filter((t) => t.division === div);
+      const divTables = data.tables.filter((t) => t.division === div);
       const filteredTables = divTables
         .map((t) => {
           let filteredIssues = t.issues || [];
@@ -470,8 +548,9 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   });
 
   const scanRingStats = computed(() => {
-    const sc = scanData.value?.scannedTables || 0;
-    const pr = scanData.value?.problemTables || 0;
+    const data = yearFilteredScanData.value;
+    const sc = data?.scannedTables || 0;
+    const pr = data?.problemTables || 0;
     const percentFloat = sc > 0 ? (pr / sc) * 100 : 0;
     const percent = Math.round(percentFloat);
     const offset = Math.round(339.29 - (339.29 * (percentFloat / 100)));
@@ -482,7 +561,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
       percent,
       percentFloat: Number(percentFloat.toFixed(1)),
       dashOffset: Math.max(0, Math.min(339.29, offset)),
-      totalAnomalies: (scanData.value?.totalErrors || 0) + (scanData.value?.totalWarnings || 0),
+      totalAnomalies: (data?.totalErrors || 0) + (data?.totalWarnings || 0),
     };
   });
 
@@ -621,8 +700,8 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
     const summary = scanDivisionCards.value || [];
     const ring = scanRingStats.value || { problem: 0, clean: 0, percent: 0, percentFloat: 0, totalAnomalies: 0, dashOffset: 339.29 };
     const maxIssues = scanMaxDivisionIssues.value || 1;
-    const tgtErrors = scanData.value?.totalErrors || 0;
-    const tgtWarnings = scanData.value?.totalWarnings || 0;
+    const tgtErrors = yearFilteredScanData.value?.totalErrors || 0;
+    const tgtWarnings = yearFilteredScanData.value?.totalWarnings || 0;
     const targetPercent = ring.percentFloat || ring.percent || 0;
 
     const targets = {
@@ -752,9 +831,15 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   }
 
   // ── Option C: Slide-over Drawer Methods ──
+  const scanDrawerTable = computed(() => {
+    if (!scanDrawerTableKey.value) return null;
+    const list = yearFilteredScanData.value?.tables || [];
+    return list.find((t) => t.table_name === scanDrawerTableKey.value) || null;
+  });
+
   function openScanDrawer(tbl) {
     if (!tbl) return;
-    scanDrawerTable.value = tbl;
+    scanDrawerTableKey.value = tbl.table_name;
     scanDrawerSearch.value = '';
     scanDrawerLvl.value = 'all';
     scanDrawerOpen.value = true;
@@ -887,7 +972,10 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
     scanningSingleTable,
     scanError,
     scanData,
+    yearFilteredScanData,
     scanActiveDivision,
+    scanActiveYear,
+    availableScanYears,
     scanViewFilter,
     scanSearchQuery,
     scanExpandedTables,
@@ -905,6 +993,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
     clearScannerResults,
     toggleScanDivisionFilter,
     setScanDivision,
+    setScanYear,
     setScanViewFilter,
     scanTableSwitching,
     initBentoAnimations,

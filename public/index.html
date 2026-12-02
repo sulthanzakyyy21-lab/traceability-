@@ -448,87 +448,119 @@
         </div>
       </div>
 
-      <!-- Item 2: Batch Traceability (Accordion with Sub-Menu) -->
-      <div class="relative group" data-tab="pipeline">
-        <button
-          type="button"
-          @click="toggleBatchTraceMenu()"
-          :class="[
-            (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
-            !sidebarOpen ? 'sidebar-item-collapsed' : ''
-          ]"
-          class="sidebar-item"
-        >
-          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-            <circle cx="6" cy="18" r="3"></circle>
-            <circle cx="6" cy="6" r="3"></circle>
-            <circle cx="18" cy="12" r="3"></circle>
-            <path d="M6 9v6"></path>
-            <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
-          </svg>
-          <div class="sidebar-label-text sidebar-item-text">
-            <span class="truncate font-bold text-[13px]">Batch Traceability</span>
+      <!-- Item 2: Batch Traceability (Accordion with Sub-Menu & Collapsed Mini-Rail) -->
+      <div data-tab="pipeline">
+        <div class="relative group">
+          <button
+            type="button"
+            @click="toggleBatchTraceMenu()"
+            :class="[
+              (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
+              !sidebarOpen ? 'sidebar-item-collapsed' : ''
+            ]"
+            class="sidebar-item"
+          >
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="6" cy="6" r="3"></circle>
+              <circle cx="18" cy="12" r="3"></circle>
+              <path d="M6 9v6"></path>
+              <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
+            </svg>
+            <div class="sidebar-label-text sidebar-item-text">
+              <span class="truncate font-bold text-[13px]">Batch Traceability</span>
+            </div>
+          </button>
+
+          <!-- Sub-menu Accordion (Saat Sidebar Terbuka) -->
+          <div
+            class="sidebar-submenu-wrap"
+            :class="{ 'is-open': sidebarOpen && batchTraceMenuOpen }"
+          >
+            <div id="batch-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
+              <!-- BATCH SUB-MENU SLIDING PILL (120 FPS HARDWARE ACCELERATED) -->
+              <div id="batch-submenu-active-pill" aria-hidden="true"></div>
+
+              <!-- Sub-item 1: Pelacakan Alur Batch -->
+              <button
+                type="button"
+                data-sub-tab="pipeline"
+                @click.stop="selectBatchPipeline()"
+                :class="activeTab === 'pipeline'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+                class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Tampilkan peta alur pelacakan batch 8 simpul produksi visual"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'pipeline'
+                      ? 'bg-[#0f625c] scale-125'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Pelacakan Alur Batch</span>
+                </div>
+              </button>
+
+              <!-- Sub-item 2: Form F/QC/01.030 -->
+              <button
+                type="button"
+                data-sub-tab="report"
+                @click.stop="selectBatchReport()"
+                :class="activeTab === 'report'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+                class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Buka dokumen formulir resmi audit F/QC/01.030"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'report'
+                      ? 'bg-[#0f625c] scale-125'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Form F/QC/01.030</span>
+                </div>
+              </button>
+            </div>
           </div>
-        </button>
 
-        <!-- Sub-menu Accordion (Saat Sidebar Terbuka) -->
-        <div
-          class="sidebar-submenu-wrap"
-          :class="{ 'is-open': sidebarOpen && batchTraceMenuOpen }"
-        >
-          <div id="batch-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
-            <!-- BATCH SUB-MENU SLIDING PILL (120 FPS HARDWARE ACCELERATED) -->
-            <div id="batch-submenu-active-pill" aria-hidden="true"></div>
-
-            <!-- Sub-item 1: Pelacakan Alur Batch -->
-            <button
-              type="button"
-              data-sub-tab="pipeline"
-              @click.stop="selectBatchPipeline()"
-              :class="activeTab === 'pipeline'
-                ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-              title="Tampilkan peta alur pelacakan batch 8 simpul produksi visual"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
-                  :class="activeTab === 'pipeline'
-                    ? 'bg-[#0f625c] scale-125'
-                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
-                ></span>
-                <span class="truncate">Pelacakan Alur Batch</span>
-              </div>
-            </button>
-
-            <!-- Sub-item 2: Form F/QC/01.030 -->
-            <button
-              type="button"
-              data-sub-tab="report"
-              @click.stop="selectBatchReport()"
-              :class="activeTab === 'report'
-                ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-              title="Buka dokumen formulir resmi audit F/QC/01.030"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
-                  :class="activeTab === 'report'
-                    ? 'bg-[#0f625c] scale-125'
-                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
-                ></span>
-                <span class="truncate">Form F/QC/01.030</span>
-              </div>
-            </button>
+          <div class="sidebar-gemini-tooltip">
+            <div class="font-bold text-xs text-white">Batch Traceability</div>
+            <div class="text-[10px] text-stone-300 font-normal">Alur Visual &amp; Form F/QC/01.030</div>
           </div>
         </div>
 
-        <div class="sidebar-gemini-tooltip">
-          <div class="font-bold text-xs text-white">Batch Traceability</div>
-          <div class="text-[10px] text-stone-300 font-normal">Alur Visual &amp; Form F/QC/01.030</div>
+        <!-- Mini-Rail Pelacakan & Form dengan Sliding Pill (Saat Sidebar Tertutup / Collapsed) -->
+        <div
+          class="sidebar-mini-rail-wrap flex flex-col items-center"
+          :class="{ 'is-open': !sidebarOpen && batchTraceMenuOpen }"
+        >
+          <div
+            id="batch-mini-rail-chips-container"
+            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/95 border border-slate-200/80 rounded-2xl shadow-xs"
+          >
+            <!-- MINI SLIDING PILL INDICATOR -->
+            <div id="batch-mini-rail-active-pill" aria-hidden="true"></div>
+
+            <button
+              v-for="item in miniBatchList"
+              :key="item.tab"
+              :data-mini-batch="item.tab"
+              type="button"
+              @click.stop="selectBatchTabFromMiniRail(item.tab)"
+              :title="item.label"
+              :aria-label="item.label"
+              :class="activeTab === item.tab
+                ? 'text-white font-black'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="relative z-10 w-[36px] h-[24px] rounded-lg text-[9px] tracking-[0.02em] flex items-center justify-center font-mono whitespace-nowrap transition-colors duration-200 cursor-pointer select-none bg-transparent border-0"
+            >
+              {{ item.code }}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -645,7 +677,7 @@
         >
           <div
             id="mini-rail-chips-container"
-            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs"
+            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/95 border border-slate-200/80 rounded-2xl shadow-xs"
           >
             <!-- MINI SLIDING PILL INDICATOR -->
             <div id="mini-rail-active-pill" aria-hidden="true"></div>
@@ -1523,12 +1555,31 @@
                 :value="scanActiveDivision"
                 @change="setScanDivision($event.target.value)"
                 class="bento-select-pill pr-8 appearance-none"
+                aria-label="Filter Divisi"
               >
                 <option value="all">Semua Divisi (45 Tabel)</option>
                 <option value="Produksi">Divisi Produksi (11 Tabel)</option>
                 <option value="QC">Divisi QC (22 Tabel)</option>
                 <option value="PA">Divisi PA (8 Tabel)</option>
                 <option value="RMW">Divisi RMW (4 Tabel)</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-[#637572]">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Year Filter Pill Dropdown -->
+            <div class="relative">
+              <select
+                :value="scanActiveYear"
+                @change="setScanYear($event.target.value)"
+                class="bento-select-pill pr-8 appearance-none"
+                aria-label="Filter Tahun Anomali"
+              >
+                <option value="all">Semua Tahun (2025+)</option>
+                <option v-for="yr in availableScanYears" :key="yr" :value="yr">Tahun {{ yr }}</option>
               </select>
               <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-[#637572]">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
@@ -1566,10 +1617,14 @@
               </button>
             </div>
 
-            <!-- Active Division Filter Indicator -->
+            <!-- Active Division & Year Filter Indicators -->
             <span v-if="scanActiveDivision !== 'all'" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#dff0ed] text-[#0f5c55] border border-teal-200">
               Divisi: {{ scanActiveDivision }}
               <button type="button" @click="setScanDivision('all')" class="hover:text-rose-700 font-bold ml-1 cursor-pointer" title="Tampilkan semua divisi">&times;</button>
+            </span>
+            <span v-if="scanActiveYear !== 'all'" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#dff0ed] text-[#0f5c55] border border-teal-200">
+              Tahun: {{ scanActiveYear }}
+              <button type="button" @click="setScanYear('all')" class="hover:text-rose-700 font-bold ml-1 cursor-pointer" title="Tampilkan semua tahun">&times;</button>
             </span>
           </div>
         </div>
@@ -1600,7 +1655,7 @@
             </div>
             <h3 class="text-sm font-bold text-slate-900">Tidak Ada Baris Bermasalah</h3>
             <p class="text-xs text-slate-500 mt-1">
-              Seluruh tabel pada filter ini bersih dari error data sejak tahun 2025.
+              Seluruh tabel pada filter ini bersih dari error data {{ scanActiveYear === 'all' ? 'sejak tahun 2025' : 'tahun ' + scanActiveYear }}.
               <button type="button" @click="scanViewFilter = 'all'" class="text-[#0f5c55] font-bold hover:underline ml-1 cursor-pointer">Lihat semua tabel</button>
             </p>
           </div>
@@ -1704,7 +1759,7 @@
         <!-- Card Footer -->
         <div class="mt-4 pt-3 border-t border-[#e1e7e5] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#637572]">
           <span v-if="scanHasAnyScanned">
-            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ scanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ scanData?.scannedTables || 45 }} tabel)
+            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ yearFilteredScanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ yearFilteredScanData?.scannedTables || 45 }} tabel{{ scanActiveYear !== 'all' ? ' • Tahun ' + scanActiveYear : '' }})
           </span>
           <span v-else>Belum ada data pemindaian tersimpan</span>
           <span>Database MySQL: <strong class="text-[#13201e]">Active</strong> &bull; Mode Read-Only</span>
@@ -2813,9 +2868,9 @@
             </div>
 
             <!-- Body Kartu: Data Operasional & Uji Mutu (Hanya jika data tersedia) -->
-            <div v-if="flow.isAvailable !== false" class="p-5 sm:p-6 space-y-5">
+            <div v-if="flow.isAvailable !== false" class="p-5 sm:p-6 space-y-5 min-w-0">
               <!-- ── CONTAINER 1: OPERASIONAL UTAMA (Produksi / PA Air / RMW) ── -->
-              <div class="slide-up-box slide-up-box-1 rounded-2xl p-4 sm:p-5 shadow-2xs border"
+              <div class="slide-up-box slide-up-box-1 rounded-2xl p-4 sm:p-5 shadow-2xs border min-w-0"
                 :class="getProdRole(flow) === 'PA' ? 'border-blue-300 bg-blue-50/50' : 'border-emerald-300 bg-emerald-50/50'"
                 :style="{ animationDelay: (flowIdx * 0.18 + 0.04).toFixed(3) + 's' }">
                 <div class="slide-up-item slide-up-header flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b"
@@ -3131,6 +3186,54 @@
                           <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{{ sj.jumlah_box }} Box</td>
                           <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">{{ Number(sj.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
                           <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600">{{ sj.pallets }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <!-- ── PEMISAHAN BO / REWORK KE PRODUKSI (TERSTRUKTUR PER BARIS) ── -->
+                <div v-if="flow.distribusiRework && flow.distribusiRework.rows.length > 0"
+                  class="slide-up-item mt-4 bg-white rounded-xl border border-amber-200/90 shadow-2xs overflow-hidden"
+                  :style="{ animationDelay: '0.24s' }">
+                  <div class="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Pemisahan BO / Rework ke Produksi</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300/70">DIPISAH</span>
+                    </div>
+                    <span class="font-mono text-[11px] font-bold text-amber-900">
+                      {{ flow.distribusiRework.totalBox }} Box &bull; {{ flow.distribusiRework.rows.length }} Baris
+                    </span>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr class="border-b border-slate-200 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider bg-white">
+                          <th class="py-2.5 px-3 text-center w-10">NO</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">TGL KELUAR</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">NO. SURAT JALAN</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">TUJUAN / KODE BO</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">BATCH REWORK</th>
+                          <th class="py-2.5 px-3 text-right whitespace-nowrap">JUMLAH (BOX)</th>
+                          <th class="py-2.5 px-3 text-right whitespace-nowrap">BERAT (KG)</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">PALLET</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 text-slate-800">
+                        <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no" class="hover:bg-amber-50/40">
+                          <td class="py-2.5 px-3 text-center font-mono text-slate-400">{{ rw.no }}</td>
+                          <td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">{{ rw.tanggal_keluar }}</td>
+                          <td class="py-2.5 px-3 font-mono font-bold text-amber-900 whitespace-nowrap">{{ rw.no_sj }}</td>
+                          <td class="py-2.5 px-3 whitespace-nowrap">
+                            <span class="font-semibold text-slate-800">{{ rw.tujuan }}</span>
+                            <span v-if="rw.kode_bo" class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">{{ rw.kode_bo }}</span>
+                          </td>
+                          <td class="py-2.5 px-3 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200">{{ rw.batch_rework }}</span>
+                          </td>
+                          <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{{ rw.jumlah_box }} Box</td>
+                          <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">{{ Number(rw.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
+                          <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">{{ rw.pallet }}</td>
                         </tr>
                       </tbody>
                     </table>

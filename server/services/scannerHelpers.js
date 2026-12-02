@@ -55,7 +55,7 @@ function extractYear(val) {
 
 function extractYearHintFromBatch(val) {
   if (!val) return null;
-  const m = String(val).trim().match(/\/(2[0-9])$/);
+  const m = String(val).trim().match(/\/(2[0-9])(?:[\s._-]*[A-Za-z])?$/);
   return m ? 2000 + parseInt(m[1], 10) : null;
 }
 
@@ -64,11 +64,11 @@ function parseBatchNumber(val) {
   const s = String(val).trim();
   if (!s || s === '-' || s.startsWith('=')) return null;
   if ((s.match(/\//g) || []).length > 1) return null;
-  const slashMatch = s.match(/^(?:trial\s+)?[A-Za-z]?\s*(\d{1,4})[A-Za-z]?(?:[\s-_]+(?:trial|rework|sample|uji))?\s*\/\s*\d{2,4}$/i);
+  const slashMatch = s.match(/^(?:trial\s+)?[A-Za-z]?\s*(\d{1,4})[A-Za-z]?(?:[\s-_]+(?:trial|rework|sample|uji))?\s*\/\s*\d{2,4}(?:[\s._-]*[A-Za-z])?$/i);
   if (slashMatch) return parseInt(slashMatch[1], 10);
   const prefixTrial = s.match(/^trial\s+(\d{1,4})/i);
   if (prefixTrial) return parseInt(prefixTrial[1], 10);
-  const leadMatch = s.match(/^[A-Za-z]?\s*(\d{1,4})\s*[-_]?[A-Za-z]?(?:[\s-_]+(?:trial(?:\s*\d+)?|rework|hold|sample|uji(?:\s*coba)?))?(?:\s*\([^)]*\))?$/i);
+  const leadMatch = s.match(/^[A-Za-z]?\s*(\d{1,4})(?:\s*[-_.]?\s*[A-Za-z])?(?:[\s-_]+(?:trial(?:\s*\d+)?|rework|hold|sample|uji(?:\s*coba)?))?(?:\s*\([^)]*\))?$/i);
   if (leadMatch) return parseInt(leadMatch[1], 10);
   return null;
 }
@@ -90,7 +90,7 @@ function truncateRaw(val, maxLen = 120) {
   return s.length > maxLen ? `${s.slice(0, maxLen - 3)}...` : s;
 }
 
-function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, reason, colLetter = null) {
+function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, reason, colLetter = null, issueYear = null) {
   let sheetUrl = item.sheetUrl || null;
   if (item.sheetId) {
     const gid = item.gid !== undefined && item.gid !== null ? item.gid : '0';
@@ -110,6 +110,7 @@ function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, re
     sheet_name: sheetName || item.sheetName || '-',
     sheet_url: sheetUrl,
     excel_row: excelRow,
+    issue_year: issueYear ? Number(issueYear) : null,
     severity,
     column_name: columnName || null,
     raw_value: truncateRaw(rawValue),

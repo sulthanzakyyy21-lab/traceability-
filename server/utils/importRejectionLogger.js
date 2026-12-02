@@ -6,13 +6,15 @@
  */
 
 const pool = require('../db');
-const { getTodayWibDateString, parseNormalizedDate, isCorruptedDateString } = require('../services/scannerHelpers');
-const { isPureTemplateRow, isValidStamp, countMeaningfulCells, hasKeyProductionData } = require('./rowValidator');
+const { getTodayWibDateString, parseNormalizedDate, isCorruptedDateString, extractYear } = require('../services/scannerHelpers');
+const { initScannerTables } = require('../services/scannerStorageService');
+const { isPureTemplateRow, isTemplateOrEmptyCell, isValidStamp, countMeaningfulCells, hasKeyProductionData } = require('./rowValidator');
 
 const IMPORT_REJECTION_SOURCE = 'IMPORT';
 
 async function writeImportRejections(tableName, rejected, meta = {}) {
   try {
+    await initScannerTables();
     await pool.execute("DELETE FROM scan_error_logs WHERE table_name = ? AND reason LIKE '[IMPORT]%'", [tableName]);
     if (!rejected || rejected.length === 0) return;
     const division = meta.division || 'Produksi';
@@ -24,17 +26,17 @@ async function writeImportRejections(tableName, rejected, meta = {}) {
     const toStore = rejected.slice(0, 150);
     for (let i = 0; i < toStore.length; i += 100) {
       const chunk = toStore.slice(i, i + 100);
-      const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+      const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
       const params = chunk.flatMap((r) => [
         tableName, division, pic, tableLabel, sheetName, sheetUrl,
-        r.rowIndex, r.severity || 'warning', r.column || null,
+        r.rowIndex, r.issueYear || null, r.severity || 'warning', r.column || null,
         String(r.rawValue ?? '').slice(0, 255),
         `[${IMPORT_REJECTION_SOURCE}] ${r.reason}`,
       ]);
       await pool.execute(
         `INSERT INTO scan_error_logs
          (table_name, division, pic, table_label, sheet_name, sheet_url,
-          excel_row, severity, column_name, raw_value, reason)
+          excel_row, issue_year, severity, column_name, raw_value, reason)
          VALUES ${ph}`,
         params
       );
@@ -71,7 +73,7 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
       return val;
     });
 
-    if (isPureTemplateRow(rowVals)) continue;
+    if (isPureTemplateRow(rowVals, columns)) continue;
 
     const rawStamp = stampIdx !== -1 ? rowVals[stampIdx] : null;
     const rawTgl = tglIdx !== -1 ? rowVals[tglIdx] : null;
@@ -92,6 +94,7 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
 
     const canCarryForward = !rowNormDate && pDate && (batchIdx === -1 || (rowBatch && pBatch && String(rowBatch).trim() === pBatch));
     const effectiveDate = rowNormDate || (canCarryForward ? pDate : null);
+    const issueYear = effectiveDate ? parseInt(effectiveDate.slice(0, 4), 10) : (extractYear(rawStamp) || extractYear(rawTgl) || extractYear(pDate));
 
     if (effectiveDate && (stampBad || tglBad)) {
       const waktuVal = (waktuIdx !== -1 && rowVals[waktuIdx] && /^\d{1,2}:\d{2}/.test(String(rowVals[waktuIdx]))) ? rowVals[waktuIdx] : '00:00:00';
@@ -101,15 +104,15 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
         const msg = rowNormDate
           ? `Stamp tidak valid atau tanggal palsu (nilai: ${rawStamp}) — data tetap ditarik, harap perbaiki di Sheet`
           : `Tanggal/Stamp kosong atau palsu (${rawStamp || 'kosong'}) — data tetap ditarik memakai tanggal baris sebelumnya (${effectiveDate}), harap lengkapi di Sheet`;
-        rejectedRows.push({ rowIndex: R + 1, reason: msg, rawValue: String(rawStamp || rawTgl || ''), column: columns[stampIdx !== -1 ? stampIdx : tglIdx], severity: 'warning' });
+        rejectedRows.push({ rowIndex: R + 1, issueYear, reason: msg, rawValue: String(rawStamp || rawTgl || ''), column: columns[stampIdx !== -1 ? stampIdx : tglIdx], severity: 'warning' });
         rowWarned = true;
       }
     }
 
     rowVals = rowVals.map((val, idx) => {
       if (idx === stampIdx && !isValidStamp(val)) {
-        if (val && !rowWarned && !isToday) {
-          rejectedRows.push({ rowIndex: R + 1, reason: `Stamp tidak valid atau tanggal palsu (nilai: ${val}) — data tetap ditarik tanpa stamp, harap lengkapi di Sheet`, rawValue: String(val), column: columns[idx], severity: 'warning' });
+        if (val && !isTemplateOrEmptyCell(val) && !rowWarned && !isToday && hasKeyProductionData(rowVals, columns)) {
+          rejectedRows.push({ rowIndex: R + 1, issueYear, reason: `Stamp tidak valid atau tanggal palsu (nilai: ${val}) — data tetap ditarik tanpa stamp, harap lengkapi di Sheet`, rawValue: String(val), column: columns[idx], severity: 'warning' });
           rowWarned = true;
         }
         return null;
@@ -127,13 +130,13 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
     const meaningfulCount = countMeaningfulCells(rowVals);
     if (meaningfulCount < 3) {
       if (!rowWarned && !isToday && hasKeyProductionData(rowVals, columns)) {
-        rejectedRows.push({ rowIndex: R + 1, reason: `Baris tidak lengkap (hanya ${meaningfulCount} kolom terisi, minimal 3)`, rawValue: Object.values(rawSnapshot).filter(Boolean).join(' | ').slice(0, 200), column: 'stamp', severity: 'warning' });
+        rejectedRows.push({ rowIndex: R + 1, issueYear, reason: `Baris tidak lengkap (hanya ${meaningfulCount} kolom terisi, minimal 3)`, rawValue: Object.values(rawSnapshot).filter(Boolean).join(' | ').slice(0, 200), column: 'stamp', severity: 'warning' });
       }
       continue;
     }
 
     if (isExtraction && (!rowVals[0] || String(rowVals[0]).trim() === '')) {
-      if (!isToday) rejectedRows.push({ rowIndex: R + 1, reason: 'ID_No kosong — baris ekstraksi dilewati (wajib isi ID_No)', rawValue: String(Object.values(rawSnapshot).filter(Boolean)[0] ?? ''), column: columns[0], severity: 'warning' });
+      if (!isToday) rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'ID_No kosong — baris ekstraksi dilewati (wajib isi ID_No)', rawValue: String(Object.values(rawSnapshot).filter(Boolean)[0] ?? ''), column: columns[0], severity: 'warning' });
       continue;
     }
 
@@ -141,11 +144,11 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
       const before = [...rowVals];
       rowVals = sanitizePackingRow(rowVals);
       if (!rowVals) {
-        if (!isToday) rejectedRows.push({ rowIndex: R + 1, reason: 'Data packing tidak valid: batch & nama produk kosong', rawValue: String(before[8] || before[3] || ''), column: 'batch', severity: 'warning' });
+        if (!isToday) rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Data packing tidak valid: batch & nama produk kosong', rawValue: String(before[8] || before[3] || ''), column: 'batch', severity: 'warning' });
         continue;
       }
       if (!rowVals[6] && !isToday) {
-        rejectedRows.push({ rowIndex: R + 1, reason: 'Nomor Batch kosong/bukan angka — data tetap ditarik, harap lengkapi Batch di Sheet', rawValue: String(before[6] || ''), column: 'batch', severity: 'warning' });
+        rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Nomor Batch kosong/bukan angka — data tetap ditarik, harap lengkapi Batch di Sheet', rawValue: String(before[6] || ''), column: 'batch', severity: 'warning' });
       }
     }
 
