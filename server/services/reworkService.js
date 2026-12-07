@@ -53,13 +53,22 @@ async function getReworkFlow(batch, tahun, tower, normalizedBatchFull) {
   const sjSerah = uniq(fgwRows.map((r) => r.no_sj), ', ');
   const tglSerahDisplay = tglSerah ? (sjSerah ? `${tglSerah} (SJ: ${sjSerah})` : tglSerah) : '';
 
-  const bahanSrc = uniq(qcRows.map((r) => r['Bahan Rework'] || r['Produk']), '; ');
-  const batchSrc = uniq(qcRows.map((r) => r.Batch), '; ') || uniq(fgwRows.map((r) => r.batch), '; ');
-  const packSrc = uniq(qcRows.map((r) => r['No Pack']), '; ') || uniq(prodRows.map((r) => r.no_karton), '; ');
-  const identitasParts = [];
-  if (bahanSrc) identitasParts.push(bahanSrc);
-  if (batchSrc) identitasParts.push(`Batch ${batchSrc}`);
-  if (packSrc) identitasParts.push(`Box ${packSrc}`);
+  const splitList = (v) => String(v || '').split(/[;,]+/).map((x) => x.trim()).filter((x) => x && x !== '-');
+  const pairedIdentitas = [];
+  for (const r of qcRows) {
+    const bList = splitList(r['Bahan Rework'] || r['Produk']);
+    const btList = splitList(r.Batch);
+    const pList = splitList(r['No Pack']);
+    const n = Math.max(bList.length, btList.length, 1);
+    for (let i = 0; i < n; i++) {
+      const item = [bList[i] || bList[0], btList[i] || btList[0], n === 1 ? pList.join(',') : (pList[i] || '')].filter(Boolean).join(' • ');
+      if (item && !pairedIdentitas.includes(`(${item})`)) pairedIdentitas.push(`(${item})`);
+    }
+  }
+  if (pairedIdentitas.length === 0) {
+    const fb = [uniq(fgwRows.map((r) => r.batch), ', '), uniq(prodRows.map((r) => r.no_karton), ', ')].filter(Boolean).join(' • ');
+    if (fb) pairedIdentitas.push(`(${fb})`);
+  }
 
   const waktuRuns = prodRows.map((r) => {
     const d = fmtDmy(r.tanggal);
@@ -79,7 +88,7 @@ async function getReworkFlow(batch, tahun, tower, normalizedBatchFull) {
     fgw_rows: fgwRows,
     jumlah_box: jumlahBoxText,
     tgl_serah_terima: tglSerahDisplay,
-    identitas: identitasParts.join(' • '),
+    identitas: pairedIdentitas.join(', '),
     waktu_proses: uniq(waktuRuns, ' & '),
     lokasi: isT1 ? 'Tower 1' : 'Tower 2',
     formula: formulaRaw,
