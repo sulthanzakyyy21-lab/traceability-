@@ -4,20 +4,61 @@
     ══════════════════════════════════════════════════════════════ -->
     <div id="dashboard-view-container" v-show="activeTab === 'dashboard'" class="space-y-4 no-print">
 
-      <details><summary class="cursor-pointer font-semibold">Progres pemeriksaan divisi (hanya status)</summary><division-workspace :actor="authUser" @logout="logoutAuth"></division-workspace></details>
+      <!-- ── BARIS PINTASAN DEPARTEMEN (TAMBAHAN RINGKAS UNTUK SEMUA ROLE) ── -->
+      <div v-if="!isAdmin" class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-700">
+          <strong class="text-slate-900">Portal Departemen {{ (authRole || '').toUpperCase() }}</strong> &mdash;
+          Gunakan <strong>Batch Traceability</strong> untuk melihat alur lengkap atau buka <strong>Pemeriksaan Departemen</strong> untuk daftar kerja Anda.
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" @click="activeTab = 'pipeline'" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer">Traceability Lengkap</button>
+          <button type="button" @click="openReviewForBlock(null)" class="px-3.5 py-1.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer">Pemeriksaan Departemen</button>
+        </div>
+      </div>
       <!-- ── 1. HERO TITLE & ACTION CONTROLS (STAGGER 1) ── -->
-      <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 cascade-entry delay-hero mb-2 relative z-30">
+      <section v-if="isAdmin || userDashboardArea" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 cascade-entry delay-hero mb-2 relative z-30">
         <div class="min-w-0">
           <!-- Main Title -->
           <h1 class="text-2xl sm:text-3xl font-extrabold text-[#13201e] tracking-tight leading-tight">
-            Monitor Integritas Data Spreadsheet
+            {{ isAdmin ? 'Monitor Integritas Data Spreadsheet' : ('Monitor Integritas Area ' + userDashboardArea) }}
           </h1>
         </div>
 
         <!-- Hero Actions: Primary Scan Button + Clear -->
         <div class="flex items-center gap-2 shrink-0 self-start sm:self-auto relative z-40">
-          <!-- Solid Primary Scan Button with Division Picker Dropdown -->
-          <div class="relative z-50" id="scanBtnWrap">
+          <!-- Non-Admin Area-Only Scan & Refresh Controls -->
+          <template v-if="!isAdmin">
+            <button
+              type="button"
+              @click="startScanWithScope('div:' + userDashboardArea)"
+              :disabled="scanLoading || !authIsLoggedIn"
+              class="px-5 py-2.5 rounded-full bg-gradient-to-br from-[#0f5c55] to-[#197a70] hover:from-[#134e4a] hover:to-[#0f5c55] text-white font-bold text-[13px] shadow-sm hover:shadow transition-all duration-150 flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              <svg v-if="scanLoading" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+              </svg>
+              <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>{{ scanLoading ? 'Memindai...' : ('Scan Area ' + userDashboardArea) }}</span>
+            </button>
+            <button
+              type="button"
+              @click="loadScannerResults()"
+              :disabled="scanLoading"
+              title="Segarkan hasil pemindaian area dari database"
+              class="w-9 h-9 rounded-full bg-white border border-[#e1e7e5] text-[#0f5c55] hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-all active:scale-95 disabled:opacity-40"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
+          </template>
+          <!-- Solid Primary Scan Button with Division Picker Dropdown (Admin Only) -->
+          <div v-else class="relative z-50" id="scanBtnWrap">
             <button
               type="button"
               @click="toggleScanDropdown()"
@@ -181,11 +222,16 @@
         <button type="button" @click="scanError = ''" class="text-rose-500 hover:text-rose-800 font-bold ml-3 cursor-pointer">&times;</button>
       </div>
 
-      <!-- ── 2. ROW 4 KARTU METRIK DIVISI DENGAN PHYSICAL SLIDING INDICATOR (STAGGER 2) ── -->
-      <section class="bento-kpi-grid" id="bentoKpiGrid" aria-label="Ringkasan Masalah per Divisi">
+      <!-- ── 2. ROW KARTU METRIK DIVISI (TERBATAS PER AREA UNTUK NON-ADMIN) ── -->
+      <template v-if="isAdmin || userDashboardArea">
+      <section class="bento-kpi-grid" id="bentoKpiGrid" aria-label="Ringkasan Masalah per Divisi" :style="!isAdmin ? 'grid-template-columns: minmax(260px, 380px)' : ''">
         
         <!-- Physical Sliding Highlight Layer (Meluncur Halus Saat Pindah Divisi) -->
-        <div class="bento-kpi-slider" id="kpiSliderIndicator"></div>
+        <div
+          class="bento-kpi-slider"
+          id="kpiSliderIndicator"
+          :style="!isAdmin ? 'width: 100% !important; transform: translate3d(0, 0, 0) !important;' : ''"
+        ></div>
 
         <div
           v-for="(card, idx) in scanDivisionCards"
@@ -195,7 +241,7 @@
           class="bento-kpi cascade-entry"
           :class="[
             'delay-kpi-' + (idx + 1),
-            (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
+            (!isAdmin || scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
           ]"
         >
           <!-- Card Header -->
@@ -350,7 +396,7 @@
 
                 <div class="bento-ring-center">
                   <div class="bento-ring-val">
-                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || 45 }}</span>
+                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || (isAdmin ? 45 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
                   </div>
                   <div class="bento-ring-sub">
                     {{ animRingStats.percentText || (animRingStats.percent + '%') }} bermasalah
@@ -418,8 +464,8 @@
               />
             </div>
 
-            <!-- Scope Selector Pill Dropdown (Sinkron 100% dengan Tab, Topbar & 4 Kartu KPI) -->
-            <div class="relative">
+            <!-- Scope Selector Pill Dropdown (Sinkron 100% dengan Tab, Topbar & 4 Kartu KPI - Admin Only) -->
+            <div v-if="isAdmin" class="relative">
               <select
                 :value="scanActiveDivision"
                 @change="setScanDivision($event.target.value)"
@@ -489,7 +535,7 @@
             <!-- Active Division & Year Filter Indicators -->
             <span v-if="scanActiveDivision !== 'all'" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#dff0ed] text-[#0f5c55] border border-teal-200">
               Divisi: {{ scanActiveDivision }}
-              <button type="button" @click="setScanDivision('all')" class="hover:text-rose-700 font-bold ml-1 cursor-pointer" title="Tampilkan semua divisi">&times;</button>
+              <button v-if="isAdmin" type="button" @click="setScanDivision('all')" class="hover:text-rose-700 font-bold ml-1 cursor-pointer" title="Tampilkan semua divisi">&times;</button>
             </span>
             <span v-if="scanActiveYear !== 'all'" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#dff0ed] text-[#0f5c55] border border-teal-200">
               Tahun: {{ scanActiveYear }}
@@ -509,7 +555,7 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </div>
-            <h3 class="text-sm font-bold text-slate-900">Siap Memindai 45 Tabel Google Sheets</h3>
+            <h3 class="text-sm font-bold text-slate-900">Siap Memindai {{ scanData?.totalTables || (isAdmin ? 45 : (scanDivisionCards[0]?.totalTables || 0)) }} Tabel Google Sheets</h3>
             <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
               Pilih cakupan di atas lalu klik <strong>Scan Data Error</strong> untuk mendeteksi baris bermasalah.
             </p>
@@ -908,5 +954,6 @@
           </div>
         </div>
       </aside>
+      </template>
 
     </div>

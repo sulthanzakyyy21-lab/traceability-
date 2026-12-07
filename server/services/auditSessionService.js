@@ -1,6 +1,7 @@
 const pool = require('../db');
 const { getVerification } = require('./verificationService');
-const { isVerificationComplete, validateBatchContext } = require('./verificationHelpers');
+const { isVerificationComplete, validateBatchContext, createHttpError } = require('./verificationHelpers');
+const { evaluateFlowPicGate, buildGateBatchVariants, reconcileActiveSession } = require('../review/completionGate');
 const { getBatchVariants } = require('./verificationTxHelpers');
 const { initSessionTable } = require('./sessionInit');
 
@@ -60,27 +61,8 @@ async function getActiveSession(filter = {}) {
     }
 
     const verification = await getVerification(row.no_batch, row.tahun, row.tower);
-    const isVerifDone = isVerificationComplete(verification);
-
-    if (row.status === 'running' && isVerifDone) {
-      const startMs = row.start_time ? new Date(row.start_time).getTime() : Date.now();
-      const finalSec = Math.max(1, Math.floor((Date.now() - startMs) / 1000));
-      await pool.query(
-        'UPDATE `audit_session_state` SET `status` = "completed", `end_time` = NOW(), `duration_seconds` = ? WHERE `id` = ?',
-        [finalSec, row.id]
-      );
-      row.status = 'completed';
-      row.duration_seconds = finalSec;
-      row.elapsed_seconds = finalSec;
-    } else if (row.status === 'running' && row.start_time) {
-      const startMs = new Date(row.start_time).getTime();
-      row.elapsed_seconds = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
-      row.duration_seconds = row.elapsed_seconds;
-    } else {
-      row.elapsed_seconds = row.duration_seconds || 0;
-    }
-
-    return { ...row, verification };
+    const flowReviewGate = await reconcileActiveSession(pool, row, isVerificationComplete(verification));
+    return { ...row, verification, flowReviewGate };
   } catch (err) {
     console.error('[AuditSessionService] getActiveSession error:', err.message);
     return null;
@@ -133,15 +115,24 @@ async function stopSession(filter = {}) {
   const session = await getActiveSession(filter);
   if (!session || session.status !== 'running') return session;
 
+  const targetBatch = session.no_batch || cleanBatch;
+  const cleanYear = session.tahun || parseInt(filter.tahun, 10) || 2026;
+  const cleanTower = session.tower || String(filter.tower || '1').trim();
+  const flowGate = targetBatch
+    ? await evaluateFlowPicGate(pool, { batch: targetBatch, tahun: cleanYear, tower: cleanTower })
+    : { enforceable: true, eligible: false, pendingBlocks: [], reason: 'Konteks batch tidak lengkap.' };
+  if (flowGate.enforceable && !flowGate.eligible) {
+    throw Object.assign(createHttpError(409, flowGate.reason), { pendingBlocks: flowGate.pendingBlocks });
+  }
+
   const startMs = session.start_time ? new Date(session.start_time).getTime() : Date.now();
   const finalSec = Math.max(1, Math.floor((Date.now() - startMs) / 1000));
-  const cleanYear = session.tahun || parseInt(filter.tahun, 10);
-  const cleanTower = session.tower || String(filter.tower || '').trim();
 
-  if (cleanBatch && cleanYear && cleanTower) {
-    const variants = getBatchVariants(cleanBatch);
+  if (targetBatch && cleanYear && cleanTower) {
+    const variants = buildGateBatchVariants(targetBatch, cleanYear, cleanTower);
+    const ph = variants.map(() => '?').join(', ');
     await pool.query(
-      'UPDATE `audit_session_state` SET `status` = "completed", `end_time` = NOW(), `duration_seconds` = ? WHERE (`no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)) AND `tahun` = ? AND `tower` = ?',
+      `UPDATE \`audit_session_state\` SET \`status\` = "completed", \`end_time\` = NOW(), \`duration_seconds\` = ? WHERE (\`no_batch\` IN (${ph}) OR \`session_key\` IN (${ph})) AND \`tahun\` = ? AND \`tower\` = ?`,
       [finalSec, ...variants, ...variants, cleanYear, cleanTower]
     );
     try {
@@ -149,7 +140,7 @@ async function stopSession(filter = {}) {
         `UPDATE \`traceability_work_orders\` 
          SET \`status\` = 'completed', \`duration\` = CONCAT(?, ' detik'), \`manual_total_waktu\` = CONCAT(?, ' detik'),
              \`timer_data\` = JSON_OBJECT('status', 'completed', 'startTime', ?, 'endTime', NOW(), 'intervalId', null, 'elapsedSeconds', ?)
-         WHERE \`no_batch\` IN (?, ?, ?) AND \`tahun\` = ? AND \`tower\` = ?`,
+         WHERE \`no_batch\` IN (${ph}) AND \`tahun\` = ? AND \`tower\` = ?`,
         [finalSec, finalSec, session.start_time, finalSec, ...variants, cleanYear, cleanTower]
       );
     } catch (_) {}

@@ -44,6 +44,32 @@
       </button>
     </div>
 
+    <!-- ── SYARAT WAJIB PEMERIKSAAN FLOW+PIC SEBELUM SELESAI AUDIT ── -->
+    <div
+      v-if="flowReviewGate && flowReviewGate.enforceable && !flowReviewGate.eligible && (isAuditRunning || traceResult)"
+      class="p-3 sm:p-3.5 bg-slate-50 border border-slate-300 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-slate-800 shadow-2xs">
+      <div class="flex items-center gap-2 flex-wrap text-xs">
+        <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white font-black text-[10px] uppercase tracking-wider">Syarat Wajib Selesai Audit</span>
+        <span class="font-bold text-slate-900">
+          {{ flowReviewGate.verifiedCount }}/{{ flowReviewGate.totalAvailable }} blok Flow+PIC disetujui Manager
+        </span>
+        <span v-if="flowReviewGate.pendingCount > 0" class="text-slate-600">
+          — {{ flowReviewGate.pendingCount }} wajib diperiksa:
+        </span>
+        <span v-for="b in (flowReviewGate.pendingBlocks || []).slice(0, 3)" :key="b.id"
+          class="px-2 py-0.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold text-[11px]">
+          {{ b.flowNumber }} · {{ b.label }}
+        </span>
+        <span v-if="(flowReviewGate.pendingBlocks || []).length > 3" class="text-[11px] font-semibold text-slate-500">
+          +{{ flowReviewGate.pendingBlocks.length - 3 }} lainnya
+        </span>
+      </div>
+      <button type="button" @click="openReviewForBlock(null)"
+        class="px-3.5 py-1.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer shrink-0 transition active:scale-95">
+        Periksa Blok Flow+PIC
+      </button>
+    </div>
+
     <!-- ── TOP WORK ORDER CONTEXT BAR (TERKUNCI & MUTLAK) ── -->
     <div
       class="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3 sm:py-3.5 rounded-2xl border border-slate-200/90 shadow-2xs">
@@ -501,6 +527,33 @@
           {{ traceResult.packing?.bo_box ? traceResult.packing.bo_box + ' Box BO' : 'BO' }}
         </span>
       </div>
+
+      <!-- Ringkasan Status Pemeriksaan Blok PIC (Tahap 1 Staff/SPV -> Keputusan Manager) -->
+      <div v-if="reviewSummary" class="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-extrabold text-slate-800">Status Pemeriksaan Blok PIC:</span>
+          <span class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800">
+            {{ reviewSummary.approvedCount }}/{{ reviewSummary.eligibleBlocks }} Disetujui Manager
+          </span>
+          <span v-if="reviewSummary.pendingManagerCount" class="px-2.5 py-0.5 rounded-full font-bold bg-amber-50 text-amber-800">
+            {{ reviewSummary.pendingManagerCount }} Menunggu Manager
+          </span>
+          <span v-if="reviewSummary.returnedCount" class="px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-800">
+            {{ reviewSummary.returnedCount }} Dikembalikan
+          </span>
+          <span v-if="reviewSummary.unmappedCount" class="px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600">
+            {{ reviewSummary.unmappedCount }} Belum Bisa Disetujui (SOP)
+          </span>
+          <span class="text-[11px] text-slate-500">Centang hanya berarti blok disetujui Manager, bukan rilis akhir.</span>
+        </div>
+        <button
+          type="button"
+          @click="openReviewForBlock(null)"
+          class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs shadow-2xs cursor-pointer transition active:scale-95"
+        >
+          Buka Pemeriksaan Departemen
+        </button>
+      </div>
     </div>
 
     <!-- ── STANDBY STATE: HANYA MUNCUL KETIKA AUDIT BELUM DIMULAI (DRAFT / IDLE) ── -->
@@ -576,10 +629,16 @@
             :class="selectedClusterKey === cfg.key ? 'is-active' : ''">
             <!-- Status Badge di Pojok Kanan Atas -->
             <span
-              v-if="(cfg.key === 'packing' || cfg.key === 'extraction') && (!auditVerification || !auditVerification.konsentrasi_lye || (!auditVerification.helper_packing && cfg.key === 'packing'))"
+              v-if="isClusterManagerApproved(cfg.key)"
+              class="absolute top-2 right-2.5 text-emerald-600 font-black text-xs"
+              title="Seluruh blok SOP pada tahap ini disetujui Manager"
+            >✓</span>
+            <span
+              v-else-if="hasClusterPendingOrReturned(cfg.key)"
               class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]"
-              title="Menunggu verifikasi lapangan"></span>
-            <span v-else class="sr-only">Navigasi tahapan, bukan persetujuan SPV</span>
+              title="Menunggu pemeriksaan / persetujuan Manager"
+            ></span>
+            <span v-else class="sr-only">Navigasi tahapan, bukan persetujuan Manager</span>
 
             <!-- Kotak Ikon: Rotating Border Beam & Inner Box -->
             <div class="flow-icon-beam-wrapper">
@@ -642,9 +701,29 @@
                       : 'bg-slate-100 text-slate-700 border-slate-200'">
                   <span class="w-1.5 h-1.5 rounded-full"
                     :class="flow.isAvailable !== false ? 'bg-emerald-500' : 'bg-white'"></span>
-                  <span>{{ flow.isAvailable !== false ? 'Sumber MySQL · bukan persetujuan' : 'Data tidak ditemukan' }}</span>
+                  <span>{{ flow.isAvailable !== false ? 'Data tersedia' : 'Data tidak ditemukan' }}</span>
                 </span>
               </div>
+            </div>
+
+            <!-- Strip Status Pemeriksaan Per Blok PIC di Dalam Flow -->
+            <div v-if="getReviewBlocksForFlow(flow.flowNumber).length" class="px-5 sm:px-6 py-2.5 bg-slate-50/80 border-b border-slate-200/70 flex flex-wrap items-center gap-2 text-[11.5px]">
+              <span class="font-bold text-slate-600 uppercase tracking-wider text-[10.5px]">Blok PIC:</span>
+              <button
+                v-for="blk in getReviewBlocksForFlow(flow.flowNumber)"
+                :key="blk.id"
+                type="button"
+                @click="openReviewForBlock(blk)"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-left cursor-pointer transition hover:shadow-2xs active:scale-98"
+                :class="getReviewPillClass(blk)"
+                title="Klik untuk membuka blok ini di Pemeriksaan Departemen"
+              >
+                <span class="font-extrabold uppercase">{{ blk.role }}</span>
+                <span class="opacity-60">&middot;</span>
+                <span>{{ getReviewDataLabel(blk.dataStatus) }}</span>
+                <span class="opacity-60">&middot;</span>
+                <span class="font-bold">{{ getReviewStatusLabel(blk.status) }}</span>
+              </button>
             </div>
 
             <!-- Notice Banner jika data PIC belum tersedia di database -->
@@ -1629,14 +1708,8 @@
                     class="font-bold text-slate-800">{{ flow.refDoc || 'Form F/QC/01.030' }}</span></span>
               </div>
 
-              <span v-if="flow.isAvailable !== false"
-                class="text-emerald-700 font-bold flex items-center gap-1.5 text-xs bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-                Referensi formulir · bukan persetujuan SPV
-              </span>
-              <span v-else
-                class="text-slate-600 font-medium flex items-center gap-1.5 text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                <span class="w-2 h-2 rounded-full bg-white"></span>
-                Menunggu Data PIC {{ flow.pendingPicName }}
+              <span class="font-bold flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border" :class="getFlowConsensusBadge(flow.flowNumber).badgeClass">
+                {{ getFlowConsensusBadge(flow.flowNumber).text }}
               </span>
             </div>
           </div>

@@ -43,7 +43,7 @@ async function migrateUsersTable() {
       \`tahun\` SMALLINT UNSIGNED NOT NULL,
       \`tower\` CHAR(1) NOT NULL,
       \`unit_id\` VARCHAR(48) NOT NULL,
-      \`status\` ENUM('draft', 'submitted', 'verified') NOT NULL DEFAULT 'draft',
+      \`status\` ENUM('draft', 'submitted', 'returned', 'verified') NOT NULL DEFAULT 'draft',
       \`version\` INT UNSIGNED NOT NULL DEFAULT 0,
       \`digest\` CHAR(64) NULL,
       \`submitted_by\` INT NULL,
@@ -53,6 +53,14 @@ async function migrateUsersTable() {
       PRIMARY KEY (\`batch\`, \`tahun\`, \`tower\`, \`unit_id\`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
+
+  const [revStatusCols] = await pool.query(
+    `SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'division_reviews' AND COLUMN_NAME = 'status'`
+  );
+  if (revStatusCols[0] && !String(revStatusCols[0].COLUMN_TYPE).includes("'returned'")) {
+    await pool.query("ALTER TABLE `division_reviews` MODIFY COLUMN `status` ENUM('draft', 'submitted', 'returned', 'verified') NOT NULL DEFAULT 'draft'");
+  }
 
   return { success: true, message: 'Users table verified; no accounts provisioned.' };
 }

@@ -12,10 +12,12 @@ createApp({
     const isPa = computed(() => authRole.value === 'pa');
     const isQc = computed(() => authRole.value === 'qc');
     const isViewer = computed(() => authRole.value === 'viewer');
+    const ROLE_DASHBOARD_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW' };
+    const userDashboardArea = computed(() => (isAdmin.value ? 'all' : (ROLE_DASHBOARD_AREA[authRole.value] || '')));
 
     // ── High-Performance Interactive Tactile Tools ──
     const copiedToast = ref('');
-    const scannerModule = window.useDataScanner ? window.useDataScanner({ copiedToast }) : {};
+    const scannerModule = window.useDataScanner ? window.useDataScanner({ copiedToast, allowedDivision: userDashboardArea }) : {};
     function copyToClipboard(text, label) {
       if (!text) return;
       navigator.clipboard.writeText(String(text)).then(() => {
@@ -131,6 +133,25 @@ createApp({
     const userMsg = ref('');
     const userErr = ref('');
     const userForm = reactive({ username: '', full_name: '', role: 'produksi', job_level: '', department: '', password: '' });
+    const usersSearch = ref('');
+    const usersStatusFilter = ref('all');
+    const assignRowId = ref(null);
+    const resetPassUser = ref(null);
+    const resetPassValue = ref('');
+    const resetPassShow = ref(false);
+    const resetPassLoading = ref(false);
+    const deleteConfirmUser = ref(null);
+    const deleteLoading = ref(false);
+    const filteredUsersList = computed(() => {
+      const q = (usersSearch.value || '').trim().toLowerCase();
+      return (usersList.value || []).filter((u) => {
+        if (usersStatusFilter.value === 'active' && !u.is_active) return false;
+        if (usersStatusFilter.value === 'inactive' && u.is_active) return false;
+        if (!q) return true;
+        return [u.full_name, u.username, u.role, u.job_level, u.department]
+          .some((v) => String(v || '').toLowerCase().includes(q));
+      });
+    });
 
     async function fetchBackups() {
       if (!isAdmin.value) return;
@@ -280,7 +301,7 @@ createApp({
         if (data.success) {
           usersList.value = (data.users || []).map((u) => ({
             ...u,
-            nextRole: ['produksi', 'qc', 'fgw', 'rmw', 'pa'].includes(u.role) ? u.role : '',
+            nextRole: ['produksi', 'qc', 'fgw', 'rmw', 'pa', 'viewer'].includes(u.role) ? u.role : '',
             nextLevel: ['staff', 'spv', 'manager'].includes(u.job_level) ? u.job_level : '',
           }));
         }
@@ -301,13 +322,131 @@ createApp({
       if (activeTab.value === 'users') activeTab.value = 'dashboard';
     }
 
-    function generateReadablePassphrase() {
+    function buildStrongPassphrase() {
       const words = ['Kopi', 'Santos', 'Jaya', 'Arabica', 'Robusta', 'Tower', 'Roast', 'Plant'];
       const w1 = words[Math.floor(Math.random() * words.length)];
       const w2 = words[Math.floor(Math.random() * words.length)];
       const num = Math.floor(1000 + Math.random() * 9000);
-      userForm.password = `${w1}-${w2}-${num}!Sja`;
+      return `${w1}-${w2}-${num}!Sja`;
+    }
+
+    function generateReadablePassphrase() {
+      userForm.password = buildStrongPassphrase();
       userFormShowPass.value = true;
+    }
+
+    function getUserInitials(fullName, username) {
+      const src = String(fullName || username || '?').trim();
+      const parts = src.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return src.slice(0, 2).toUpperCase();
+    }
+
+    function getUserAvatarClass(role) {
+      if (role === 'admin') return 'bg-slate-900 text-white';
+      if (role === 'produksi') return 'bg-teal-100 text-[#0f625c]';
+      if (role === 'qc') return 'bg-cyan-100 text-cyan-800';
+      if (role === 'pa') return 'bg-amber-100 text-amber-800';
+      if (role === 'fgw') return 'bg-indigo-100 text-indigo-800';
+      if (role === 'rmw') return 'bg-emerald-100 text-emerald-800';
+      return 'bg-slate-100 text-slate-700';
+    }
+
+    function getRoleBadgeClass(role) {
+      if (role === 'admin') return 'bg-slate-900 text-white';
+      if (role === 'viewer') return 'bg-slate-100 text-slate-700';
+      return 'bg-teal-50 text-[#0f625c]';
+    }
+
+    function toggleAssignRow(u) {
+      if (!u?.id) return;
+      assignRowId.value = assignRowId.value === u.id ? null : u.id;
+      resetPassUser.value = null;
+      deleteConfirmUser.value = null;
+    }
+
+    function openResetPasswordRow(u) {
+      if (!isAdmin.value || !u?.id) return;
+      if (resetPassUser.value?.id === u.id) {
+        cancelResetPasswordRow();
+        return;
+      }
+      assignRowId.value = null;
+      deleteConfirmUser.value = null;
+      resetPassUser.value = u;
+      resetPassValue.value = '';
+      resetPassShow.value = false;
+      userErr.value = '';
+      userMsg.value = '';
+    }
+
+    function cancelResetPasswordRow() {
+      resetPassUser.value = null;
+      resetPassValue.value = '';
+      resetPassShow.value = false;
+    }
+
+    function generateResetPassphrase() {
+      resetPassValue.value = buildStrongPassphrase();
+      resetPassShow.value = true;
+    }
+
+    async function submitResetPassword() {
+      if (!isAdmin.value || !resetPassUser.value?.id || resetPassLoading.value) return;
+      resetPassLoading.value = true;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch(`/api/auth/users/${resetPassUser.value.id}/reset-password`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+          body: JSON.stringify({ newPassword: resetPassValue.value }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          userErr.value = data.message || 'Gagal mereset kata sandi.';
+          return;
+        }
+        userMsg.value = data.message || 'Kata sandi berhasil direset.';
+        cancelResetPasswordRow();
+      } catch {
+        userErr.value = 'Gagal menghubungi server saat mereset kata sandi.';
+      } finally {
+        resetPassLoading.value = false;
+      }
+    }
+
+    function requestDeleteUser(u) {
+      if (!isAdmin.value || !u?.id || authUser.value?.id === u.id) return;
+      assignRowId.value = null;
+      resetPassUser.value = null;
+      deleteConfirmUser.value = deleteConfirmUser.value?.id === u.id ? null : u;
+    }
+
+    async function confirmDeleteUserAccount(u) {
+      if (!isAdmin.value || !u?.id || authUser.value?.id === u.id || deleteLoading.value) return;
+      deleteLoading.value = true;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch(`/api/auth/users/${u.id}`, {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          userErr.value = data.message || 'Gagal menghapus akun.';
+          return;
+        }
+        deleteConfirmUser.value = null;
+        if (resetPassUser.value?.id === u.id) cancelResetPasswordRow();
+        userMsg.value = data.message || 'Akun berhasil dihapus.';
+        await fetchUsers();
+      } catch {
+        userErr.value = 'Gagal menghubungi server saat menghapus akun.';
+      } finally {
+        deleteLoading.value = false;
+      }
     }
 
     async function submitCreateUser() {
@@ -338,15 +477,16 @@ createApp({
     }
 
     async function assignUser(u) {
-      if (!isAdmin.value || !u.nextRole || !u.nextLevel) return;
+      if (!isAdmin.value || !u.nextRole || (u.nextRole !== 'viewer' && !u.nextLevel)) return;
       try {
         const res = await fetch(`/api/auth/users/${u.id}/assignment`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
-          body: JSON.stringify({ role: u.nextRole, job_level: u.nextLevel }),
+          body: JSON.stringify({ role: u.nextRole, job_level: u.nextRole === 'viewer' ? null : u.nextLevel }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.message);
+        assignRowId.value = null;
         await fetchUsers(); userErr.value=''; userMsg.value='Penugasan tersimpan.';
       } catch(e) { userErr.value=e.message || 'Penugasan gagal.'; }
     }
@@ -647,21 +787,22 @@ createApp({
         }
       }
     }
-    const validTabs = ['dashboard', 'pipeline', 'report', 'sync', 'pic', 'users', 'backup'];
+    const validTabs = ['dashboard', 'pipeline', 'report', 'review', 'sync', 'pic', 'users', 'backup'];
+    const ADMIN_ONLY_TABS = ['sync', 'pic', 'users', 'backup'];
     function isTabAllowed(tab) {
       if (!validTabs.includes(tab)) return false;
-      if ((tab === 'users' || tab === 'backup') && !isAdmin.value) return false;
+      if (ADMIN_ONLY_TABS.includes(tab) && !isAdmin.value) return false;
       return true;
     }
     function getInitialTab() {
       try {
         const hash = window.location.hash.replace('#', '').toLowerCase();
-        if (hash === 'data-explorer' || hash === 'explorer') return 'pic';
+        if (hash === 'data-explorer' || hash === 'explorer') return isAdmin.value ? 'pic' : 'pipeline';
         if (isTabAllowed(hash)) return hash;
         const saved = localStorage.getItem('traceability_active_tab');
         if (saved && isTabAllowed(saved)) return saved;
       } catch {}
-      return 'dashboard';
+      return isAdmin.value ? 'dashboard' : 'pipeline';
     }
     const activeTab = ref(getInitialTab());
 
@@ -2497,6 +2638,7 @@ createApp({
       auditVerification.value = s.verification || null;
       if (s.noBatch) {
         fetchVerificationForBatch(s.noBatch, s.tahun || 2026, s.tower || '1');
+        fetchReviewStatusForBatch(s.noBatch, s.tahun || 2026, s.tower || '1');
       }
 
       nextTick(() => {
@@ -3071,11 +3213,17 @@ createApp({
       );
     }
 
+    function isFlowGateCompleted(s) {
+      const g = s?.flowReviewGate || (!s || (activeSession.value && s.id === activeSession.value.id) ? flowReviewGate.value : null);
+      if (!g || !g.enforceable) return true;
+      return Boolean(g.eligible);
+    }
+
     function isSessionRunning(s) {
       if (!s) return false;
       const v = getSessionVerification(s);
-      // Auto-stop: jika kedua PIC telah mengonfirmasi secara resmi, sesi selesai (bukan running)
-      if (isVerificationConsensusComplete(v)) {
+      // Auto-stop hanya jika kedua PIC konfirmasi DAN syarat wajib blok Flow+PIC terpenuhi
+      if (isVerificationConsensusComplete(v) && isFlowGateCompleted(s)) {
         return false;
       }
       if (s.status === 'completed' || s.timer?.status === 'completed') return false;
@@ -3091,7 +3239,7 @@ createApp({
     function isSessionCompleted(s) {
       if (!s) return false;
       const v = getSessionVerification(s);
-      if (isVerificationConsensusComplete(v)) return true;
+      if (isVerificationConsensusComplete(v) && isFlowGateCompleted(s)) return true;
       if (isSessionRunning(s)) return false;
       return s.status === 'completed' || s.timer?.status === 'completed';
     }
@@ -3184,20 +3332,19 @@ createApp({
           const sess = findSessionByContext(batch, tahun, tower);
           if (sess) {
             sess.verification = v;
-            if (isVerificationConsensusComplete(v)) {
+            if (isVerificationConsensusComplete(v) && isFlowGateCompleted(sess)) {
               sess.status = 'completed';
               if (!sess.timer) sess.timer = {};
               sess.timer.status = 'completed';
               if (v.duration_seconds > 0) sess.timer.elapsedSeconds = v.duration_seconds;
               sess.duration = formatElapsedDuration(sess.timer.elapsedSeconds || v.duration_seconds || 1);
               sess.manualTotalWaktu = sess.duration;
-
             }
           }
           const currCtx = getVerificationBatchContext();
           if (currCtx && extractBatchNum(currCtx.no_batch) === extractBatchNum(batch) && Number(currCtx.tahun) === Number(tahun) && String(currCtx.tower) === String(tower)) {
             auditVerification.value = v;
-            if (isVerificationConsensusComplete(v)) {
+            if (isVerificationConsensusComplete(v) && isFlowGateCompleted(activeSession.value)) {
               auditTimer.status = 'completed';
               if (v.duration_seconds > 0) auditTimer.elapsedSeconds = v.duration_seconds;
               auditTimer.endTime = auditTimer.endTime || new Date();
@@ -3293,13 +3440,19 @@ createApp({
         }
       }
 
-      // Auto-stop mutlak: hanya jika KEDUA PIC telah mengonfirmasi atau status server resmi 'completed'
+      if (s.flowReviewGate) {
+        flowReviewGate.value = s.flowReviewGate;
+        if (activeSession.value) activeSession.value.flowReviewGate = s.flowReviewGate;
+      }
+
+      // Auto-stop mutlak: hanya jika kedua PIC mengonfirmasi DAN seluruh blok Flow+PIC wajib disetujui Manager
       const isVerifDone = Boolean(
         isVerificationConsensusComplete(s.verification) ||
         isVerificationConsensusComplete(auditVerification.value)
       );
+      const isFlowDone = isFlowGateCompleted(s);
 
-      if (isVerifDone || s.status === 'completed') {
+      if ((isVerifDone && isFlowDone) || s.status === 'completed') {
         auditTimer.status = 'completed';
         auditTimer.elapsedSeconds = s.duration_seconds || s.elapsed_seconds || auditTimer.elapsedSeconds || 0;
         if (s.end_time) auditTimer.endTime = new Date(s.end_time);
@@ -3480,34 +3633,15 @@ createApp({
       if (!isAdmin.value && !isVerifDone) {
         copiedToast.value = 'Waktu hanya dapat dihentikan oleh Admin atau saat verifikasi lengkap.';
         setTimeout(() => { copiedToast.value = ''; }, 3000);
-        return;
+        return false;
       }
-      // Hentikan timer lokal segera secara responsif
-      auditTimer.status = 'completed';
-      auditTimer.endTime = new Date();
+      if (flowReviewGate.value?.enforceable && !flowReviewGate.value.eligible) {
+        copiedToast.value = flowReviewGate.value.reason || 'Masih ada blok Flow+PIC yang wajib disetujui Manager.';
+        setTimeout(() => { copiedToast.value = ''; }, 5000);
+        return false;
+      }
       const ctx = getVerificationBatchContext();
-      if (!ctx) return;
-      const targetBatch = ctx.no_batch;
-      const durationFormatted = formatElapsedDuration(auditTimer.elapsedSeconds);
-      const matchedWo = findSessionByContext(ctx.no_batch, ctx.tahun, ctx.tower);
-      if (matchedWo) {
-        matchedWo.status = 'completed';
-        if (!matchedWo.timer) matchedWo.timer = {};
-        matchedWo.timer.status = 'completed';
-        matchedWo.timer.endTime = new Date().toISOString();
-        matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-        matchedWo.duration = durationFormatted;
-        matchedWo.manualTotalWaktu = durationFormatted;
-      }
-      if (activeSession.value) {
-        activeSession.value.status = 'completed';
-        if (!activeSession.value.timer) activeSession.value.timer = {};
-        activeSession.value.timer.status = 'completed';
-        activeSession.value.timer.endTime = new Date().toISOString();
-        activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-        activeSession.value.duration = durationFormatted;
-        activeSession.value.manualTotalWaktu = durationFormatted;
-      }
+      if (!ctx) return false;
 
       try {
         const res = await fetch('/api/trace/session/stop', {
@@ -3523,11 +3657,18 @@ createApp({
           })
         });
         const data = await res.json();
-        if (data.success && data.session) {
-          applyServerSession(data.session);
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || 'Belum dapat menyelesaikan audit: pemeriksaan Flow+PIC belum lengkap.';
+          setTimeout(() => { copiedToast.value = ''; }, 5000);
+          return false;
         }
+        if (data.session) applyServerSession(data.session);
+        return true;
       } catch (err) {
         console.error('stopTraceabilityAudit error:', err);
+        copiedToast.value = 'Gagal menghubungi server untuk menyelesaikan audit.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return false;
       }
     }
 
@@ -3933,36 +4074,16 @@ createApp({
           }
         }
 
-        const isComplete = isVerificationConsensusComplete(data.verification);
+        const isComplete = isVerificationConsensusComplete(data.verification) && isFlowGateCompleted(activeSession.value);
         if (isComplete) {
-          auditTimer.status = 'completed';
-          auditTimer.endTime = new Date();
-          if (data.verification.duration_seconds > 0) {
-            auditTimer.elapsedSeconds = data.verification.duration_seconds;
+          const stopped = await stopTraceabilityAudit();
+          if (stopped) {
+            copiedToast.value = `Seluruh PIC dan blok Flow+PIC telah disetujui! Audit resmi selesai dalam ${formatElapsedDuration(auditTimer.elapsedSeconds)}.`;
+            setTimeout(() => { copiedToast.value = ''; }, 4000);
           }
-          if (activeSession.value) {
-            activeSession.value.status = 'completed';
-            if (!activeSession.value.timer) activeSession.value.timer = {};
-            activeSession.value.timer.status = 'completed';
-            activeSession.value.timer.endTime = new Date().toISOString();
-            activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-            activeSession.value.duration = formatElapsedDuration(auditTimer.elapsedSeconds);
-            activeSession.value.manualTotalWaktu = activeSession.value.duration;
-
-          }
-          if (targetSession && targetSession.id !== activeSession.value?.id) {
-            targetSession.status = 'completed';
-            if (!targetSession.timer) targetSession.timer = {};
-            targetSession.timer.status = 'completed';
-            targetSession.timer.endTime = new Date().toISOString();
-            targetSession.timer.elapsedSeconds = data.verification.duration_seconds || targetSession.timer.elapsedSeconds || 1;
-            targetSession.duration = formatElapsedDuration(targetSession.timer.elapsedSeconds);
-            targetSession.manualTotalWaktu = targetSession.duration;
-
-          }
-          await stopTraceabilityAudit();
-          copiedToast.value = `Seluruh PIC telah menyepakati! Audit resmi selesai dalam ${formatElapsedDuration(auditTimer.elapsedSeconds)}.`;
-          setTimeout(() => { copiedToast.value = ''; }, 4000);
+        } else if (isVerificationConsensusComplete(data.verification)) {
+          copiedToast.value = flowReviewGate.value?.reason || 'Parameter PA & Produksi tersimpan; menunggu persetujuan Manager pada seluruh blok Flow+PIC.';
+          setTimeout(() => { copiedToast.value = ''; }, 5000);
         } else {
           if (role === 'pa') {
             copiedToast.value = `Verifikasi PA resmi dikonfirmasi! Menunggu konfirmasi dari PIC Produksi.`;
@@ -4587,6 +4708,11 @@ createApp({
         triggerChipAnimation();
       }
       if (newTab === 'dashboard') {
+        if ((isAdmin.value || userDashboardArea.value) && scannerModule.loadScannerResults && !scannerModule.scanData?.value) {
+          if (scannerModule.setScanDivision) scannerModule.setScanDivision(userDashboardArea.value || 'all');
+          if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+          scannerModule.loadScannerResults();
+        }
         nextTick(() => {
           if (scannerModule.triggerDashboardEntranceAnimations) {
             scannerModule.triggerDashboardEntranceAnimations();
@@ -6040,10 +6166,11 @@ createApp({
             activeSession.value.traceResult = data;
 
           }
+          fetchReviewStatusForBatch(data.input?.batch || traceForm.noBatch, data.input?.tahun || traceForm.tahun, data.input?.tower || traceForm.tower);
           triggerCounters();
 
           // Human-in-the-Loop Verifikasi Audit (Konsentrasi Lye & Helper Packing)
-          const isComplete = isVerificationConsensusComplete(data.verification);
+          const isComplete = isVerificationConsensusComplete(data.verification) && isFlowGateCompleted(activeSession.value);
 
           if (isComplete) {
             auditVerification.value = data.verification;
@@ -6443,21 +6570,25 @@ createApp({
       } catch {
         dbConnected.value = false;
       }
-      refreshAllCounts();
-      if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
-      if (scannerModule.loadScannerResults) {
-        scannerModule.loadScannerResults().then(() => {
-          if (activeTab.value === 'dashboard' && scannerModule.triggerDashboardEntranceAnimations) {
-            scannerModule.triggerDashboardEntranceAnimations();
-          }
-        });
+      if (isAdmin.value) {
+        refreshAllCounts();
+        if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+        if (scannerModule.loadScannerResults) {
+          scannerModule.loadScannerResults().then(() => {
+            if (activeTab.value === 'dashboard' && scannerModule.triggerDashboardEntranceAnimations) {
+              scannerModule.triggerDashboardEntranceAnimations();
+            }
+          });
+        }
+        if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
+        checkActiveSyncStatus();
+        loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
+        loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
       }
-      if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
-      checkActiveSyncStatus();
 
-      fetchWorkOrdersFromDB().catch(e => console.warn('[WorkOrder] Mount fetch error:', e));
-      loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
-      loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
+      if (authIsLoggedIn.value) {
+        fetchWorkOrdersFromDB().catch(e => console.warn('[WorkOrder] Mount fetch error:', e));
+      }
 
       // Real-Time Global Audit Session Synchronization (Lintas Tab & Multi-Device)
       await syncActiveAuditSession();
@@ -6469,7 +6600,7 @@ createApp({
         if (auditTimer.status === 'running') {
           const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
           const activeVerif = activeSession.value?.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(activeBatch) ? auditVerification.value : null);
-          const activeDone = isVerificationConsensusComplete(activeVerif);
+          const activeDone = isVerificationConsensusComplete(activeVerif) && isFlowGateCompleted(activeSession.value);
 
           if (activeDone) {
             auditTimer.status = 'completed';
@@ -6495,7 +6626,7 @@ createApp({
         // Menjamin timer tetap berjalan akurat dan terisolasi untuk setiap batch!
         traceabilitySessions.forEach(s => {
           const verif = s.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(s.noBatch) ? auditVerification.value : null);
-          const verifDone = isVerificationConsensusComplete(verif);
+          const verifDone = isVerificationConsensusComplete(verif) && isFlowGateCompleted(s);
 
           if (verifDone) {
             if (s.status === 'running' || s.timer?.status === 'running') {
@@ -6624,7 +6755,19 @@ createApp({
         if (document.body) document.body.classList.add('logged-in');
         if (activeTab.value === 'users' && isAdmin.value) fetchUsers();
         else if (activeTab.value === 'backup' && isAdmin.value) fetchBackups();
-        else if ((activeTab.value === 'users' || activeTab.value === 'backup') && !isAdmin.value) activeTab.value = 'dashboard';
+        else if (!isTabAllowed(activeTab.value)) activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
+        fetchWorkOrdersFromDB().catch(() => {});
+        if (isAdmin.value) {
+          refreshAllCounts();
+          if (scannerModule.setScanDivision) scannerModule.setScanDivision('all');
+          if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
+          checkActiveSyncStatus();
+        } else if (userDashboardArea.value) {
+          if (scannerModule.setScanDivision) scannerModule.setScanDivision(userDashboardArea.value);
+          if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
+        }
         nextTick(() => {
           syncPostLoginLayout({ triggerEntrance: false });
           setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 120);
@@ -6645,8 +6788,8 @@ createApp({
     let isNavigatingFromHistory = false;
 
     watch(activeTab, (newTab) => {
-      if ((newTab === 'users' || newTab === 'backup') && !isAdmin.value) {
-        activeTab.value = 'dashboard';
+      if (!isTabAllowed(newTab)) {
+        activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
         return;
       }
       if (newTab === 'users') {
@@ -6654,7 +6797,7 @@ createApp({
       } else if (newTab === 'backup') {
         fetchBackups();
       }
-      if (newTab === 'pic') {
+      if (newTab === 'pic' && isAdmin.value) {
         refreshAllCounts();
         if (!picTableRows.value.length) {
           loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
@@ -6708,6 +6851,129 @@ createApp({
         activeTab.value = tab;
       }
     });
+
+    const reviewSections = ref([]);
+    const reviewSummary = ref(null);
+    const flowReviewGate = ref(null);
+    const reviewFocusRole = ref('');
+    const reviewFocusUnit = ref('');
+
+    async function fetchReviewStatusForBatch(batch, tahun, tower) {
+      if (!authIsLoggedIn.value || !batch) return;
+      try {
+        const qs = new URLSearchParams({
+          batch: String(batch),
+          tahun: String(tahun || 2026),
+          tower: String(tower || '1'),
+        });
+        const res = await fetch(`/api/review?${qs.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        reviewSummary.value = data.summary || null;
+        flowReviewGate.value = data.flowReviewGate || null;
+        if (activeSession.value) activeSession.value.flowReviewGate = data.flowReviewGate || null;
+        reviewSections.value = Array.isArray(data.sections) ? data.sections : [];
+      } catch {}
+    }
+
+    function onDivisionWorkspaceUpdated(payload) {
+      if (!payload) return;
+      reviewSummary.value = payload.summary || null;
+      if (payload.flowReviewGate !== undefined) {
+        flowReviewGate.value = payload.flowReviewGate || null;
+        if (activeSession.value) activeSession.value.flowReviewGate = payload.flowReviewGate || null;
+      }
+      reviewSections.value = Array.isArray(payload.sections) ? payload.sections : [];
+    }
+
+    function getReviewBlocksForFlow(flowNumber) {
+      return (reviewSections.value || []).filter((s) => s.flowNumber === flowNumber);
+    }
+
+    function isClusterManagerApproved(clusterKey) {
+      const blocks = (reviewSections.value || []).filter((s) => s.clusterKey === clusterKey);
+      if (!blocks.length) return false;
+      return blocks.every((s) => s.approvalEligible && s.status === 'verified');
+    }
+
+    function hasClusterPendingOrReturned(clusterKey) {
+      const blocks = (reviewSections.value || []).filter((s) => s.clusterKey === clusterKey);
+      return blocks.some((s) => ['submitted', 'returned', 'draft'].includes(s.status));
+    }
+
+    function getReviewDataLabel(st) {
+      return ({
+        available: 'Data tersedia',
+        missing: 'Data tidak ditemukan',
+        unmapped: 'Belum disahkan SOP',
+        unmapped_with_data: 'Data ada (SOP belum sah)',
+      })[st] || st;
+    }
+
+    function getReviewStatusLabel(st) {
+      return ({
+        draft: 'Belum diperiksa',
+        missing: 'Menunggu data sumber',
+        submitted: 'Menunggu persetujuan Manager',
+        returned: 'Dikembalikan Manager',
+        verified: '✓ Disetujui Manager',
+        unmapped: 'Belum bisa disetujui',
+      })[st] || st;
+    }
+
+    function getReviewPillClass(blk) {
+      if (blk.status === 'verified') return 'bg-emerald-50 border-emerald-300 text-emerald-900';
+      if (blk.status === 'submitted') return 'bg-amber-50 border-amber-300 text-amber-900';
+      if (blk.status === 'returned') return 'bg-rose-50 border-rose-300 text-rose-900';
+      return 'bg-white border-slate-300 text-slate-700';
+    }
+
+    function getFlowConsensusBadge(flowNumber) {
+      const blocks = getReviewBlocksForFlow(flowNumber);
+      if (!blocks.length) {
+        return { text: 'Menunggu status pemeriksaan blok PIC', badgeClass: 'bg-slate-50 text-slate-600 border-slate-200' };
+      }
+      const eligible = blocks.filter((b) => b.approvalEligible);
+      const verified = eligible.filter((b) => b.status === 'verified');
+      const unmapped = blocks.filter((b) => !b.approvalEligible);
+      if (eligible.length > 0 && verified.length === eligible.length && unmapped.length === 0) {
+        return { text: `✓ ${verified.length}/${eligible.length} Blok PIC Disetujui Manager`, badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      }
+      if (eligible.length === 0) {
+        return { text: 'Belum dapat disetujui Manager (keterkaitan SOP belum disahkan)', badgeClass: 'bg-amber-50 text-amber-900 border-amber-200' };
+      }
+      return {
+        text: `${verified.length}/${eligible.length} Blok Eligible Disetujui Manager${unmapped.length ? ` · ${unmapped.length} belum disahkan SOP` : ''}`,
+        badgeClass: 'bg-slate-50 text-slate-700 border-slate-200',
+      };
+    }
+
+    function openReviewForBlock(blk) {
+      const divisions = ['produksi', 'qc', 'pa', 'fgw', 'rmw'];
+      if (blk) {
+        reviewFocusRole.value = blk.role || '';
+        reviewFocusUnit.value = blk.id || '';
+      } else {
+        reviewFocusRole.value = divisions.includes(authRole.value) ? authRole.value : 'produksi';
+        reviewFocusUnit.value = '';
+      }
+      activeTab.value = 'review';
+      closeMobileSidebarIfNarrow();
+    }
+
+    async function jumpFromReviewToFlow({ batch, tahun, tower, clusterKey }) {
+      if (batch) {
+        traceForm.noBatch = batch;
+        if (tahun) traceForm.tahun = Number(tahun);
+        if (tower) traceForm.tower = String(tower);
+        await doTrace(false);
+      }
+      if (clusterKey) {
+        selectCluster(clusterKey);
+      }
+      activeTab.value = 'pipeline';
+      closeMobileSidebarIfNarrow();
+    }
 
     return {
       ingestionTab,
@@ -7091,6 +7357,7 @@ createApp({
       authUser,
       authIsLoggedIn,
       isAdmin,
+      userDashboardArea,
       isProduksi,
       isPa,
       isQc,
@@ -7154,10 +7421,30 @@ createApp({
       userMsg,
       userErr,
       userForm,
+      usersSearch,
+      usersStatusFilter,
+      filteredUsersList,
+      assignRowId,
+      resetPassUser,
+      resetPassValue,
+      resetPassShow,
+      resetPassLoading,
+      deleteConfirmUser,
+      deleteLoading,
+      getUserInitials,
+      getUserAvatarClass,
+      getRoleBadgeClass,
+      toggleAssignRow,
       openUsersModal,
       closeUsersModal,
       fetchUsers,
       generateReadablePassphrase,
+      openResetPasswordRow,
+      cancelResetPasswordRow,
+      generateResetPassphrase,
+      submitResetPassword,
+      requestDeleteUser,
+      confirmDeleteUserAccount,
       submitCreateUser,
       assignUser,
       toggleUserActive,
@@ -7172,6 +7459,22 @@ createApp({
       focusAccountMatrix,
       isMatrixColHighlighted,
       getMatrixBadgeClass,
+      reviewSections,
+      reviewSummary,
+      flowReviewGate,
+      reviewFocusRole,
+      reviewFocusUnit,
+      fetchReviewStatusForBatch,
+      onDivisionWorkspaceUpdated,
+      getReviewBlocksForFlow,
+      isClusterManagerApproved,
+      hasClusterPendingOrReturned,
+      getReviewDataLabel,
+      getReviewStatusLabel,
+      getReviewPillClass,
+      getFlowConsensusBadge,
+      openReviewForBlock,
+      jumpFromReviewToFlow,
       copiedToast,
       copyToClipboard,
       currentTimeStr,

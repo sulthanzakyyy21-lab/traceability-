@@ -36,63 +36,218 @@
       </div>
 
       <!-- Card: Daftar Akun Pengguna -->
-      <section v-if="usersTab === 'list'" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section v-if="usersTab === 'list'" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-5">
+        <!-- Toolbar Card: Judul, Ringkasan Status & Pencarian -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 class="text-sm font-extrabold text-slate-900">Daftar Akun Terdaftar</h2>
-            <p class="text-xs text-slate-500">Klik baris akun untuk menyorot hak aksesnya pada matriks di bawah.</p>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h2 class="text-base font-extrabold text-slate-900">Daftar Akun Terdaftar</h2>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-100 text-slate-700">{{ usersList.length }} total</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-50 text-emerald-700">{{ usersList.filter(u => u.is_active).length }} aktif</span>
+              <span v-if="usersList.some(u => !['admin','viewer'].includes(u.role) && !u.job_level)" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800">
+                {{ usersList.filter(u => !['admin','viewer'].includes(u.role) && !u.job_level).length }} perlu jabatan
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Klik baris akun untuk menyorot cakupan hak aksesnya pada tabel matriks di bawah.</p>
           </div>
-          <span class="text-xs font-mono font-bold text-slate-500">{{ usersList.length }} akun</span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="relative">
+              <svg class="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <input
+                v-model="usersSearch"
+                type="search"
+                placeholder="Cari nama, @username, divisi..."
+                class="w-56 sm:w-64 rounded-xl border border-slate-300 bg-slate-50/70 focus:bg-white pl-8 pr-3 py-1.5 text-xs font-medium text-slate-900 focus:outline-none focus:border-[#0f625c] transition"
+              />
+            </div>
+            <div class="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200/80 text-[11px] font-bold">
+              <button type="button" @click="usersStatusFilter = 'all'" class="px-2.5 py-1 rounded-lg cursor-pointer transition" :class="usersStatusFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'">Semua</button>
+              <button type="button" @click="usersStatusFilter = 'active'" class="px-2.5 py-1 rounded-lg cursor-pointer transition" :class="usersStatusFilter === 'active' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'">Aktif</button>
+              <button type="button" @click="usersStatusFilter = 'inactive'" class="px-2.5 py-1 rounded-lg cursor-pointer transition" :class="usersStatusFilter === 'inactive' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'">Nonaktif</button>
+            </div>
+          </div>
         </div>
 
-        <div v-if="usersLoading" class="py-10 text-center text-xs text-slate-500">Memuat daftar pengguna dari database...</div>
-        <div v-else-if="usersList.length === 0" class="py-10 text-center text-xs font-semibold text-slate-500">Data tidak ditemukan</div>
+        <div v-if="usersLoading" class="py-12 text-center text-xs text-slate-500">Memuat daftar pengguna dari database...</div>
+        <div v-else-if="filteredUsersList.length === 0" class="py-12 text-center text-xs font-semibold text-slate-500">Data tidak ditemukan</div>
         <div v-else class="overflow-x-auto -mx-6 px-6">
-          <table class="w-full text-left border-collapse min-w-[780px]">
+          <table class="w-full text-left border-collapse min-w-[820px]">
             <thead>
-              <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th class="py-2.5 pr-4">Pengguna</th>
-                <th class="py-2.5 px-3">Peran &amp; Jabatan</th>
-                <th class="py-2.5 px-3">Hak Akses Aktif</th>
-                <th class="py-2.5 px-3">Status</th>
-                <th class="py-2.5 pl-3 text-right">Tindakan</th>
+              <tr class="border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-3 pr-4">Pengguna</th>
+                <th class="py-3 px-3">Peran &amp; Jabatan</th>
+                <th class="py-3 px-3">Hak Akses Aktif</th>
+                <th class="py-3 px-3">Status</th>
+                <th class="py-3 pl-3 text-right">Tindakan</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-xs">
-              <tr v-for="u in usersList" :key="u.id" @click="focusAccountMatrix(u)" class="hover:bg-slate-50/80 transition-colors cursor-pointer" :class="matrixHighlightRole === u.role && matrixHighlightLevel === (u.job_level || '') ? 'bg-teal-50/40' : ''">
+              <template v-for="u in filteredUsersList" :key="u.id">
+              <tr @click="focusAccountMatrix(u)" class="hover:bg-slate-50/90 transition-colors cursor-pointer" :class="matrixHighlightRole === u.role && matrixHighlightLevel === (u.job_level || '') ? 'bg-teal-50/50' : ''">
                 <td class="py-3.5 pr-4 align-top">
-                  <div class="font-bold text-slate-900">{{ u.full_name }}</div>
-                  <div class="flex items-center gap-2 mt-0.5 flex-wrap">
-                    <span class="font-mono text-[11px] text-slate-600">@{{ u.username }}</span>
-                    <span class="text-[11px] text-slate-400">&bull; {{ u.department || 'Data tidak ditemukan' }}</span>
+                  <div class="flex items-center gap-3">
+                    <div class="h-9 w-9 rounded-xl flex items-center justify-center font-extrabold text-xs shrink-0 tracking-tight" :class="getUserAvatarClass(u.role)">
+                      {{ getUserInitials(u.full_name, u.username) }}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="font-bold text-slate-900 truncate">{{ u.full_name }}</div>
+                      <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <span class="font-mono text-[11px] font-semibold text-slate-600">@{{ u.username }}</span>
+                        <span class="text-slate-300">&bull;</span>
+                        <span class="text-[11px] text-slate-500">{{ u.department || 'Data tidak ditemukan' }}</span>
+                      </div>
+                    </div>
                   </div>
                 </td>
                 <td class="py-3.5 px-3 align-top">
-                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-extrabold uppercase bg-teal-50 text-[#0f625c]">{{ u.role }} &middot; {{ u.job_level || 'Tanpa jabatan' }}</span>
-                  <details v-if="u.role !== 'admin'" @click.stop class="mt-2 text-[11px] text-slate-600">
-                    <summary class="cursor-pointer font-semibold text-[#0f625c] hover:underline">Ubah penugasan</summary>
-                    <div class="mt-2 flex items-center gap-2 flex-wrap">
-                      <select v-model="u.nextRole" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800">
-                        <option disabled value="">Divisi</option>
-                        <option v-for="r in ['produksi','qc','fgw','rmw','pa']" :key="r" :value="r">{{ r.toUpperCase() }}</option>
-                      </select>
-                      <select v-model="u.nextLevel" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800">
-                        <option disabled value="">Jabatan</option>
-                        <option v-for="j in ['staff','spv','manager']" :key="j" :value="j">{{ j.toUpperCase() }}</option>
-                      </select>
-                      <button type="button" :disabled="!u.nextRole || !u.nextLevel" @click.stop="assignUser(u)" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-slate-800 disabled:opacity-45 cursor-pointer">Simpan</button>
-                    </div>
-                  </details>
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-extrabold uppercase tracking-wide" :class="getRoleBadgeClass(u.role)">{{ u.role }}</span>
+                    <span v-if="u.job_level" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold uppercase bg-slate-100 text-slate-800">{{ u.job_level }}</span>
+                    <span v-else-if="!['admin','viewer'].includes(u.role)" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-50 text-amber-800">Perlu jabatan</span>
+                  </div>
+                  <button v-if="u.role !== 'admin'" type="button" @click.stop="toggleAssignRow(u)" class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f625c] hover:text-[#0b4b46] cursor-pointer">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
+                    <span>{{ assignRowId === u.id ? 'Tutup penugasan' : 'Ubah penugasan' }}</span>
+                  </button>
                 </td>
-                <td class="py-3.5 px-3 align-top text-[11.5px] text-slate-700 leading-relaxed max-w-xs">{{ getUserAccessSummary(u.role, u.job_level) }}</td>
+                <td class="py-3.5 px-3 align-top text-[11.5px] text-slate-600 leading-relaxed max-w-xs">{{ getUserAccessSummary(u.role, u.job_level) }}</td>
                 <td class="py-3.5 px-3 align-top">
-                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold" :class="u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold" :class="u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
+                    <span class="w-1.5 h-1.5 rounded-full" :class="u.is_active ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                    {{ u.is_active ? 'Aktif' : 'Nonaktif' }}
+                  </span>
                 </td>
                 <td class="py-3.5 pl-3 align-top text-right">
-                  <button v-if="authUser?.id !== u.id" type="button" @click.stop="toggleUserActive(u)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition active:scale-95">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                  <span v-else class="text-[11px] font-semibold text-slate-400">Akun aktif Anda</span>
+                  <div v-if="authUser?.id !== u.id" class="inline-flex items-center justify-end gap-1.5">
+                    <!-- Icon-Only: Reset Sandi -->
+                    <div class="relative group">
+                      <button
+                        type="button"
+                        @click.stop="openResetPasswordRow(u)"
+                        class="h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
+                        :class="resetPassUser?.id === u.id ? 'border-amber-500 bg-amber-100 text-amber-950' : 'border-slate-300 bg-white hover:border-amber-400 text-amber-800'"
+                        title="Reset Kata Sandi Pengguna"
+                      >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+                        </svg>
+                      </button>
+                      <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">Reset Sandi</span>
+                    </div>
+                    <!-- Icon-Only: Nonaktifkan / Aktifkan -->
+                    <div class="relative group">
+                      <button
+                        type="button"
+                        @click.stop="toggleUserActive(u)"
+                        class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:border-slate-400 flex items-center justify-center cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
+                        :class="u.is_active ? 'text-slate-800 hover:bg-slate-50' : 'text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50'"
+                        :title="u.is_active ? 'Nonaktifkan Akun' : 'Aktifkan Kembali Akun'"
+                      >
+                        <svg v-if="u.is_active" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                        </svg>
+                        <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                      </button>
+                      <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</span>
+                    </div>
+                    <!-- Icon-Only: Hapus Akun -->
+                    <div class="relative group">
+                      <button
+                        type="button"
+                        @click.stop="requestDeleteUser(u)"
+                        class="h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
+                        :class="deleteConfirmUser?.id === u.id ? 'border-rose-500 bg-rose-100 text-rose-900' : 'border-slate-300 bg-white hover:border-rose-400 hover:bg-rose-50 text-rose-700'"
+                        title="Hapus Akun Permanen"
+                      >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                        </svg>
+                      </button>
+                      <span class="pointer-events-none absolute -bottom-8.5 right-0 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">Hapus Akun</span>
+                    </div>
+                  </div>
+                  <span v-else class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-bold text-slate-500">Akun aktif Anda</span>
                 </td>
               </tr>
+
+              <!-- Inline Panel: Ubah Penugasan (Tanpa Pop-up) -->
+              <tr v-if="assignRowId === u.id" @click.stop class="bg-teal-50/45 border-b border-teal-200/70">
+                <td colspan="5" class="px-4 py-3">
+                  <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="text-xs font-bold text-slate-800">
+                      Penugasan Divisi &amp; Jabatan <span class="font-mono text-[#0f625c]">@{{ u.username }}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <div class="inline-flex flex-wrap gap-1">
+                        <button v-for="r in ['produksi','qc','fgw','rmw','pa','viewer']" :key="r" type="button" @click="u.nextRole = r" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextRole === r ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ r.toUpperCase() }}</button>
+                      </div>
+                      <span v-if="u.nextRole && u.nextRole !== 'viewer'" class="h-4 w-px bg-slate-300"></span>
+                      <div v-if="u.nextRole && u.nextRole !== 'viewer'" class="inline-flex gap-1">
+                        <button v-for="j in ['staff','spv','manager']" :key="j" type="button" @click="u.nextLevel = j" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextLevel === j ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ j.toUpperCase() }}</button>
+                      </div>
+                      <button type="button" :disabled="!u.nextRole || (u.nextRole !== 'viewer' && !u.nextLevel)" @click="assignUser(u)" class="px-3.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer disabled:opacity-45 transition active:scale-95">Simpan Penugasan</button>
+                      <button type="button" @click="assignRowId = null" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer">Batal</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- Inline Panel: Reset Kata Sandi -->
+              <tr v-if="resetPassUser?.id === u.id" @click.stop class="bg-amber-50/55 border-b border-amber-200/80">
+                <td colspan="5" class="px-4 py-3.5">
+                  <form @submit.prevent="submitResetPassword" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 flex-wrap text-xs">
+                      <span class="font-bold text-slate-900">Reset Sandi <span class="font-mono text-[#0f625c]">@{{ u.username }}</span></span>
+                      <span class="px-2 py-0.5 rounded-full font-mono text-[10.5px] font-bold" :class="(resetPassValue || '').length >= 15 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                        {{ (resetPassValue || '').length }}/15 min.
+                      </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
+                      <input
+                        v-model="resetPassValue"
+                        :type="resetPassShow ? 'text' : 'password'"
+                        required
+                        minlength="15"
+                        placeholder="Kata sandi baru minimal 15 karakter (NIST SP 800-63B-4)"
+                        class="w-full sm:w-72 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:border-[#0f625c]"
+                      />
+                      <div class="relative group">
+                        <button type="button" @click="resetPassShow = !resetPassShow" class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:scale-105 active:scale-95 text-slate-800 flex items-center justify-center cursor-pointer transition-all duration-150" title="Tampilkan / Sembunyikan Sandi">
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                          </svg>
+                        </button>
+                        <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">Lihat Sandi</span>
+                      </div>
+                      <button type="button" @click="generateResetPassphrase" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11.5px] font-bold text-[#0f625c] cursor-pointer transition active:scale-95">Sandi Acak</button>
+                      <button type="submit" :disabled="resetPassLoading || (resetPassValue || '').length < 15" class="px-3.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer transition active:scale-95 disabled:opacity-50">{{ resetPassLoading ? 'Menyimpan...' : 'Simpan Sandi' }}</button>
+                      <button type="button" @click="cancelResetPasswordRow" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer">Batal</button>
+                    </div>
+                  </form>
+                </td>
+              </tr>
+
+              <!-- Inline Panel: Konfirmasi Hapus Akun (Tanpa Pop-up) -->
+              <tr v-if="deleteConfirmUser?.id === u.id" @click.stop class="bg-rose-50/75 border-b border-rose-200">
+                <td colspan="5" class="px-4 py-3">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="text-xs text-rose-900">
+                      <strong class="font-extrabold">Konfirmasi Hapus Permanen:</strong>
+                      Hapus akun <span class="font-mono font-bold">@{{ u.username }}</span> ({{ u.full_name }})? Histori log audit tetap tersimpan, namun akun tidak bisa login lagi.
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <button type="button" @click="confirmDeleteUserAccount(u)" :disabled="deleteLoading" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer transition active:scale-95 disabled:opacity-60">{{ deleteLoading ? 'Menghapus...' : 'Ya, Hapus Permanen' }}</button>
+                      <button type="button" @click="deleteConfirmUser = null" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">Batal</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              </template>
             </tbody>
           </table>
         </div>
