@@ -68,7 +68,7 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
           updateLiveSyncProgress({ currentTable: tblKey, currentLabel: config.title, currentDivision: 'Produksi', completedCount: allResults.length, totalImported });
         }
       }
-      if (!isSyncCancelled()) { const kr = await require('./pemakaianKemasSyncService').syncKemasanForProduksi(activeTower, allResults); totalImported += kr.imported; totalDuplicates += kr.duplicates; }
+      if (!isSyncCancelled()) { const kr = await require('./pemakaianKemasSyncService').syncKemasanForProduksi(activeTower, allResults); const rr = await require('./prosesReworkSyncService').syncReworkForProduksi(activeTower, allResults); totalImported += kr.imported + rr.imported; totalDuplicates += kr.duplicates + rr.duplicates; }
       for (const k of Object.keys(workbookCache)) delete workbookCache[k];
     }
 

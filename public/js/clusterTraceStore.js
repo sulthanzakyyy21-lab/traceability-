@@ -166,8 +166,8 @@ function getTraceItemValue(key, d) {
   if (key === 'packing_micro_ym') return d.qc?.qc_packing_yeast_mold || '';
   if (key === 'packing_micro_pic') return d.qc?.qc_packing_pic_mikro || '';
 
-  // 4. REWORK (Flow 3) - TIDAK ADA REWORK DI DATABASE UNTUK BATCH INI
-  if (key.startsWith('rework_')) {
+  // 4. REWORK (Flow 3) - From MySQL proses_rework_t*, qc_rework_t*, & fgw_distribusi.batch_rework
+  if (key.startsWith('rework_') || key.startsWith('qc_rework_')) {
     if (d.rework && d.rework[key.replace('rework_', '')]) {
       return String(d.rework[key.replace('rework_', '')]);
     }
@@ -331,7 +331,7 @@ function buildClusterData(traceResult, tower = '1') {
   const hasUpbm = Boolean(d.upbm && !d.upbm.error && (d.upbm.waktu_inload || d.upbm.raw_rows?.length));
   const hasMassBalance = Boolean(d.mass_balance && (d.mass_balance.total_output_produk || d.mass_balance.rasio_ic));
   const hasPaWater = Boolean(d.pa && !d.pa.error && d.pa.water);
-  const hasRework = Boolean(d.rework && !d.rework.error && d.rework.raw_rows?.length);
+  const hasRework = Boolean(d.rework && !d.rework.error && (d.rework.raw_rows?.length || d.rework.qc_raw_rows?.length || d.rework.fgw_rows?.length));
   const hasDistribusi = Boolean(d.distribusi && !d.distribusi.error && d.distribusi.raw_rows?.length);
   const hasRmw = Boolean(d.rmw && !d.rmw.error && d.rmw.raw_rows?.length);
   const hasFgwKemas = Boolean(d.fgw && !d.fgw.error && d.fgw.raw_rows?.length);
@@ -1190,10 +1190,33 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Verifikasi Final Rinse', value: d.pa?.cip?.rework?.rinse || '' },
             { label: 'PIC PA', value: '' },
           ]),
-          qcTitle: null,
-          qcMetrics: [],
-          prodTable: null,
-          qcTable: null,
+          qcTitle: d.rework?.qc_raw_rows?.length ? 'Analisa Kualitas Rework (QF/PDQC/QC/016)' : null,
+          qcMetrics: cleanMetrics([
+            { label: 'Verifikasi bahan rework', value: d.rework?.qc_verifikasi || '' },
+            { label: 'Visual / FM', value: d.rework?.qc_visual_fm || '', spec: 'OK / OK' },
+            { label: 'Brix / TS', value: d.rework?.qc_brix_ts || '' },
+            { label: 'Viskositas', value: d.rework?.qc_viskositas || '' },
+            { label: 'Density', value: d.rework?.qc_density || '' },
+            { label: 'Screening Test', value: d.rework?.qc_screening || '' },
+            { label: 'Cuptest Wangi', value: d.rework?.qc_wangi || '' },
+            { label: 'Cuptest Pahit', value: d.rework?.qc_pahit || '' },
+            { label: 'Cuptest Asam', value: d.rework?.qc_asam || '' },
+            { label: 'Status', value: d.rework?.qc_status || '', spec: 'OK' },
+          ]),
+          prodTable: d.rework?.raw_rows?.length ? {
+            pic: 'Produksi',
+            title: `Tabel Proses Rework (${d.rework.table})`,
+            tableName: d.rework.table,
+            rows: d.rework.raw_rows,
+            columns: d.rework.columns || [],
+          } : null,
+          qcTable: d.rework?.qc_raw_rows?.length ? {
+            pic: 'QC',
+            title: `Tabel Analisa Kualitas Rework (${d.rework.qc_table})`,
+            tableName: d.rework.qc_table,
+            rows: d.rework.qc_raw_rows,
+            columns: d.rework.qc_columns || [],
+          } : null,
           paTable: d.pa?.tables?.rework?.rows?.length ? {
             pic: 'PA',
             title: `Tabel Verifikasi Sanitasi CIP Tank Rework (${d.pa.tables.rework.tableName})`,
@@ -1204,7 +1227,7 @@ function buildClusterData(traceResult, tower = '1') {
           } : null,
           pic: {
             operasional: d.rework?.operator || '',
-            qc: '',
+            qc: d.rework?.qc_pic || '',
             pa: d.pa?.cip?.rework?.pic || '',
           },
         },

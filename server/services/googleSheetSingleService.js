@@ -82,6 +82,9 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   if (tableName === 'pemakaian_kemasan_t1' || tableName === 'pemakaian_kemasan_t2') {
     return require('./pemakaianKemasSyncService').syncPemakaianKemasanTable(tableName, customSheetId);
   }
+  if (tableName === 'proses_rework_t1' || tableName === 'proses_rework_t2') {
+    return require('./prosesReworkSyncService').syncProsesReworkTable(tableName, customSheetId);
+  }
   if (tableName === 'fgw_distribusi') {
     const fs = require('fs');
     const path = require('path');

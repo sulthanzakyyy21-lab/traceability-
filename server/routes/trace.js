@@ -122,6 +122,10 @@ router.get('/', async (req, res) => {
     // 0. Packing stage
     result.packing = await getPackingFlow(batch, tahun, effectiveTower);
 
+    // 0.5. Rework stage (Flow 3: proses_rework + qc_rework + fgw_distribusi.batch_rework)
+    const { getReworkFlow } = require('../services/reworkService');
+    result.rework = await getReworkFlow(batch, tahun, effectiveTower, normalizedBatchFull);
+
     // 1. Dryer stage
     result.dryer = await getDryerFlow(batch, tahun, effectiveTower);
 

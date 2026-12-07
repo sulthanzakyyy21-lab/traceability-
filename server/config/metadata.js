@@ -124,6 +124,26 @@ const TABLE_METADATA = {
     targetSheet: 'Laporan Pemakaian Kemasan -T2',
     keywords: ['penggunaan box', 'karton awal', 'karton pakai', 'nama supplier karton', 'plastik inner pakai'],
   },
+  proses_rework_t1: {
+    key: 'proses_rework_t1',
+    label: 'Proses Rework - Tower 1',
+    flow: 'REWORK',
+    pic: 'Produksi',
+    tower: 'Tower 1',
+    sheetKeyword: 'rework',
+    targetSheet: 'Checklist Proses Rework - T1',
+    keywords: ['make up ke', 'total penimbangan bahan rework', 'no karton ke - 1'],
+  },
+  proses_rework_t2: {
+    key: 'proses_rework_t2',
+    label: 'Proses Rework - Tower 2',
+    flow: 'REWORK',
+    pic: 'Produksi',
+    tower: 'Tower 2',
+    sheetKeyword: 'rework',
+    targetSheet: 'Checklist Proses Rework - T2',
+    keywords: ['make up ke', 'total penimbangan bahan rework', 'no karton ke - 1'],
+  },
 };
 
 module.exports = { TABLE_METADATA };

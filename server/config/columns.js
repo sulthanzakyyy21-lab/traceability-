@@ -116,6 +116,16 @@ const TABLE_COLUMNS_MAP = {
     'plastik_awal', 'plastik_ambil', 'plastik_pakai', 'waste_plastik', 'plastik_akhir', 'supplier_plastik', 'batch_plastik',
     'kabel_ties_pakai', 'supplier_kabel_ties', 'batch_kabel_ties', 'plakban_pakai', 'supplier_plakban', 'batch_plakban', 'no_karton',
   ],
+
+  proses_rework_t1: [
+    'stamp', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'batch', 'mode', 'produk', 'formula', 'make_up_ke',
+    'no_karton', 'total_penimbangan_kg', 'waktu_start_proses', 'waktu_stop_proses', 'jumlah_masakan', 'transfer_ke',
+  ],
+
+  proses_rework_t2: [
+    'stamp', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'batch', 'mode', 'produk', 'formula', 'make_up_ke',
+    'no_karton', 'total_penimbangan_kg', 'waktu_start_proses', 'waktu_stop_proses', 'jumlah_masakan', 'transfer_ke',
+  ],
 };
 
 module.exports = { TABLE_COLUMNS_MAP };

@@ -4812,6 +4812,8 @@ createApp({
       { key: 'packing_tower_2',    label: 'Packing Tower 2',    flow: 'PACKING',     pic: 'Produksi', tower: 'Tower 2', count: null },
       { key: 'pemakaian_kemasan_t1', label: 'Pemakaian Kemasan - Tower 1', flow: 'PACKING', pic: 'Produksi', tower: 'Tower 1', count: null },
       { key: 'pemakaian_kemasan_t2', label: 'Pemakaian Kemasan - Tower 2', flow: 'PACKING', pic: 'Produksi', tower: 'Tower 2', count: null },
+      { key: 'proses_rework_t1', label: 'Proses Rework - Tower 1', flow: 'REWORK', pic: 'Produksi', tower: 'Tower 1', count: null },
+      { key: 'proses_rework_t2', label: 'Proses Rework - Tower 2', flow: 'REWORK', pic: 'Produksi', tower: 'Tower 2', count: null },
       // QC Tower 1 (11 Tabel)
       { key: 'qc_rework_t1',       label: 'QC Rework T1',            flow: 'REWORK',      pic: 'QC', tower: 'Tower 1', count: null },
       { key: 'qc_dryer_t1',        label: 'QC Dryer T1',             flow: 'DRYER',       pic: 'QC', tower: 'Tower 1', count: null },
