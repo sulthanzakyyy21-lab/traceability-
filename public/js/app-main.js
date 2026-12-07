@@ -133,10 +133,25 @@ createApp({
     const userMsg = ref('');
     const userErr = ref('');
     const userForm = reactive({ username: '', full_name: '', role: 'produksi', job_level: '', department: '', password: '' });
+    const usersSearch = ref('');
+    const usersStatusFilter = ref('all');
+    const assignRowId = ref(null);
     const resetPassUser = ref(null);
     const resetPassValue = ref('');
     const resetPassShow = ref(false);
     const resetPassLoading = ref(false);
+    const deleteConfirmUser = ref(null);
+    const deleteLoading = ref(false);
+    const filteredUsersList = computed(() => {
+      const q = (usersSearch.value || '').trim().toLowerCase();
+      return (usersList.value || []).filter((u) => {
+        if (usersStatusFilter.value === 'active' && !u.is_active) return false;
+        if (usersStatusFilter.value === 'inactive' && u.is_active) return false;
+        if (!q) return true;
+        return [u.full_name, u.username, u.role, u.job_level, u.department]
+          .some((v) => String(v || '').toLowerCase().includes(q));
+      });
+    });
 
     async function fetchBackups() {
       if (!isAdmin.value) return;
@@ -320,12 +335,44 @@ createApp({
       userFormShowPass.value = true;
     }
 
+    function getUserInitials(fullName, username) {
+      const src = String(fullName || username || '?').trim();
+      const parts = src.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return src.slice(0, 2).toUpperCase();
+    }
+
+    function getUserAvatarClass(role) {
+      if (role === 'admin') return 'bg-slate-900 text-white';
+      if (role === 'produksi') return 'bg-teal-100 text-[#0f625c]';
+      if (role === 'qc') return 'bg-cyan-100 text-cyan-800';
+      if (role === 'pa') return 'bg-amber-100 text-amber-800';
+      if (role === 'fgw') return 'bg-indigo-100 text-indigo-800';
+      if (role === 'rmw') return 'bg-emerald-100 text-emerald-800';
+      return 'bg-slate-100 text-slate-700';
+    }
+
+    function getRoleBadgeClass(role) {
+      if (role === 'admin') return 'bg-slate-900 text-white';
+      if (role === 'viewer') return 'bg-slate-100 text-slate-700';
+      return 'bg-teal-50 text-[#0f625c]';
+    }
+
+    function toggleAssignRow(u) {
+      if (!u?.id) return;
+      assignRowId.value = assignRowId.value === u.id ? null : u.id;
+      resetPassUser.value = null;
+      deleteConfirmUser.value = null;
+    }
+
     function openResetPasswordRow(u) {
       if (!isAdmin.value || !u?.id) return;
       if (resetPassUser.value?.id === u.id) {
         cancelResetPasswordRow();
         return;
       }
+      assignRowId.value = null;
+      deleteConfirmUser.value = null;
       resetPassUser.value = u;
       resetPassValue.value = '';
       resetPassShow.value = false;
@@ -369,9 +416,16 @@ createApp({
       }
     }
 
-    async function deleteUserAccount(u) {
+    function requestDeleteUser(u) {
       if (!isAdmin.value || !u?.id || authUser.value?.id === u.id) return;
-      if (!confirm(`Hapus permanen akun @${u.username} (${u.full_name})? Tindakan ini tidak dapat dibatalkan.`)) return;
+      assignRowId.value = null;
+      resetPassUser.value = null;
+      deleteConfirmUser.value = deleteConfirmUser.value?.id === u.id ? null : u;
+    }
+
+    async function confirmDeleteUserAccount(u) {
+      if (!isAdmin.value || !u?.id || authUser.value?.id === u.id || deleteLoading.value) return;
+      deleteLoading.value = true;
       userMsg.value = '';
       userErr.value = '';
       try {
@@ -384,11 +438,14 @@ createApp({
           userErr.value = data.message || 'Gagal menghapus akun.';
           return;
         }
+        deleteConfirmUser.value = null;
         if (resetPassUser.value?.id === u.id) cancelResetPasswordRow();
         userMsg.value = data.message || 'Akun berhasil dihapus.';
         await fetchUsers();
       } catch {
         userErr.value = 'Gagal menghubungi server saat menghapus akun.';
+      } finally {
+        deleteLoading.value = false;
       }
     }
 
@@ -429,6 +486,7 @@ createApp({
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.message);
+        assignRowId.value = null;
         await fetchUsers(); userErr.value=''; userMsg.value='Penugasan tersimpan.';
       } catch(e) { userErr.value=e.message || 'Penugasan gagal.'; }
     }
@@ -7363,10 +7421,20 @@ createApp({
       userMsg,
       userErr,
       userForm,
+      usersSearch,
+      usersStatusFilter,
+      filteredUsersList,
+      assignRowId,
       resetPassUser,
       resetPassValue,
       resetPassShow,
       resetPassLoading,
+      deleteConfirmUser,
+      deleteLoading,
+      getUserInitials,
+      getUserAvatarClass,
+      getRoleBadgeClass,
+      toggleAssignRow,
       openUsersModal,
       closeUsersModal,
       fetchUsers,
@@ -7375,7 +7443,8 @@ createApp({
       cancelResetPasswordRow,
       generateResetPassphrase,
       submitResetPassword,
-      deleteUserAccount,
+      requestDeleteUser,
+      confirmDeleteUserAccount,
       submitCreateUser,
       assignUser,
       toggleUserActive,
