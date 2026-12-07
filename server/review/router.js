@@ -4,6 +4,7 @@ const { verifyToken } = require('../middleware/auth');
 const { recordAuditLog } = require('../services/auditLogService');
 const { units, evidence } = require('./evidence');
 const { allowed, context, present, transition, digest, summarize, fail } = require('./policy');
+const { summarizeGateFromSections, evaluateFlowPicGate, syncSessionLifecycleTx } = require('./completionGate');
 
 const router = express.Router();
 
@@ -48,7 +49,7 @@ router.get('/', transaction(async (conn, ctx, req) => {
     const row = state.find((r) => r.unit_id === unit.id);
     sections.push(present(req.user, unit, row, await evidence(conn, unit, ctx, memo)));
   }
-  return { context: ctx, summary: summarize(sections), sections };
+  return { context: ctx, summary: summarize(sections), flowReviewGate: summarizeGateFromSections(sections), sections };
 }));
 
 router.post('/:unit', transaction(async (conn, ctx, req) => {
@@ -96,7 +97,10 @@ router.post('/:unit', transaction(async (conn, ctx, req) => {
     ipAddress: req.ip,
   });
 
-  return { section: present(req.user, unit, after, rows) };
+  const flowGate = await evaluateFlowPicGate(conn, ctx);
+  await syncSessionLifecycleTx(conn, ctx, flowGate, action);
+
+  return { section: present(req.user, unit, after, rows), flowReviewGate: flowGate };
 }));
 
 module.exports = router;

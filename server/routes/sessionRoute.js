@@ -71,7 +71,7 @@ router.post('/stop', verifyToken, requireRole('admin', 'produksi', 'pa'), async 
     return res.json({ success: true, session });
   } catch (err) {
     console.error('POST /api/trace/session/stop error:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, error: err.message, pendingBlocks: err.pendingBlocks || [] });
   }
 });
 

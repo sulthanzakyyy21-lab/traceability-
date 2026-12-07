@@ -1,4 +1,5 @@
 const { createHttpError, hasField } = require('./verificationHelpers');
+const { evaluateFlowPicGate } = require('../review/completionGate');
 
 function buildDivisionUpdate(actor, payload, existing) {
   const action = payload.action ? String(payload.action).trim() : '';
@@ -81,7 +82,10 @@ function getBatchVariants(b) {
 
 async function syncRelatedStatusTx(conn, { cleanBatch, cleanYear, cleanTower, durSec, verified, wasComplete, isComplete, action, actorRole }) {
   const variants = getBatchVariants(cleanBatch);
-  if (isComplete) {
+  const flowGate = await evaluateFlowPicGate(conn, { batch: cleanBatch, tahun: cleanYear, tower: cleanTower });
+  const canComplete = isComplete && (!flowGate.enforceable || flowGate.eligible);
+
+  if (canComplete) {
     const dur = durSec || verified.duration_seconds || 1;
     await conn.query(
       "UPDATE `audit_session_state` SET `status` = 'completed', `end_time` = NOW(), `duration_seconds` = CASE WHEN `duration_seconds` = 0 THEN ? ELSE `duration_seconds` END WHERE (`no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)) AND `tahun` = ? AND `tower` = ?",
@@ -91,7 +95,7 @@ async function syncRelatedStatusTx(conn, { cleanBatch, cleanYear, cleanTower, du
       "UPDATE `traceability_work_orders` SET `status` = 'completed', `duration` = ?, `manual_total_waktu` = ? WHERE `no_batch` IN (?, ?, ?) AND `tahun` = ? AND `tower` = ?",
       [`${dur} detik`, `${dur} detik`, ...variants, cleanYear, cleanTower]
     );
-  } else if ((wasComplete && !isComplete) || action === 'unverify_pa' || action === 'unverify_produksi' || actorRole === 'admin') {
+  } else if ((wasComplete && !canComplete) || action === 'unverify_pa' || action === 'unverify_produksi' || actorRole === 'admin') {
     await conn.query(
       "UPDATE `audit_session_state` SET `status` = 'running', `end_time` = NULL WHERE (`no_batch` IN (?, ?, ?) OR `session_key` IN (?, ?, ?)) AND `tahun` = ? AND `tower` = ?",
       [...variants, ...variants, cleanYear, cleanTower]

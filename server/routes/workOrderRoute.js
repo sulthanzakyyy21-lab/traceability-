@@ -2,11 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { verifyToken, requireRole } = require('../middleware/auth');
 const { recordAuditLog } = require('../services/auditLogService');
-const {
-  getAllWorkOrders,
-  upsertWorkOrder,
-  deleteWorkOrder
-} = require('../services/workOrderService');
+const { getAllWorkOrders, upsertWorkOrder, deleteWorkOrder } = require('../services/workOrderService');
+const pool = require('../db');
+const { evaluateFlowPicGate } = require('../review/completionGate');
 
 router.get('/', async (req, res) => {
   try {
@@ -20,6 +18,16 @@ router.get('/', async (req, res) => {
 
 router.post('/', verifyToken, requireRole('admin'), async (req, res) => {
   try {
+    if (String(req.body?.status || '').toLowerCase() === 'completed') {
+      const gate = await evaluateFlowPicGate(pool, {
+        batch: req.body.noBatch || req.body.targetBatch,
+        tahun: req.body.tahun || 2026,
+        tower: req.body.tower || '1',
+      });
+      if (gate.enforceable && !gate.eligible) {
+        return res.status(409).json({ success: false, error: gate.reason, pendingBlocks: gate.pendingBlocks });
+      }
+    }
     const saved = await upsertWorkOrder(req.body);
     await recordAuditLog({
       userId: req.user?.id,

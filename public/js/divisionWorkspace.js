@@ -101,7 +101,7 @@ window.DivisionWorkspace = {
       this.loaded = { ...ctx };
       this.summary = result.summary || null;
       this.sections = result.sections || [];
-      this.$emit('updated', { context: result.context, summary: result.summary, sections: result.sections });
+      this.$emit('updated', { context: result.context, summary: result.summary, flowReviewGate: result.flowReviewGate || null, sections: result.sections });
     },
     async search() {
       if (this.busy || !this.form.batch) return;

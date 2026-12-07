@@ -3073,11 +3073,17 @@ createApp({
       );
     }
 
+    function isFlowGateCompleted(s) {
+      const g = s?.flowReviewGate || (!s || (activeSession.value && s.id === activeSession.value.id) ? flowReviewGate.value : null);
+      if (!g || !g.enforceable) return true;
+      return Boolean(g.eligible);
+    }
+
     function isSessionRunning(s) {
       if (!s) return false;
       const v = getSessionVerification(s);
-      // Auto-stop: jika kedua PIC telah mengonfirmasi secara resmi, sesi selesai (bukan running)
-      if (isVerificationConsensusComplete(v)) {
+      // Auto-stop hanya jika kedua PIC konfirmasi DAN syarat wajib blok Flow+PIC terpenuhi
+      if (isVerificationConsensusComplete(v) && isFlowGateCompleted(s)) {
         return false;
       }
       if (s.status === 'completed' || s.timer?.status === 'completed') return false;
@@ -3093,7 +3099,7 @@ createApp({
     function isSessionCompleted(s) {
       if (!s) return false;
       const v = getSessionVerification(s);
-      if (isVerificationConsensusComplete(v)) return true;
+      if (isVerificationConsensusComplete(v) && isFlowGateCompleted(s)) return true;
       if (isSessionRunning(s)) return false;
       return s.status === 'completed' || s.timer?.status === 'completed';
     }
@@ -3186,20 +3192,19 @@ createApp({
           const sess = findSessionByContext(batch, tahun, tower);
           if (sess) {
             sess.verification = v;
-            if (isVerificationConsensusComplete(v)) {
+            if (isVerificationConsensusComplete(v) && isFlowGateCompleted(sess)) {
               sess.status = 'completed';
               if (!sess.timer) sess.timer = {};
               sess.timer.status = 'completed';
               if (v.duration_seconds > 0) sess.timer.elapsedSeconds = v.duration_seconds;
               sess.duration = formatElapsedDuration(sess.timer.elapsedSeconds || v.duration_seconds || 1);
               sess.manualTotalWaktu = sess.duration;
-
             }
           }
           const currCtx = getVerificationBatchContext();
           if (currCtx && extractBatchNum(currCtx.no_batch) === extractBatchNum(batch) && Number(currCtx.tahun) === Number(tahun) && String(currCtx.tower) === String(tower)) {
             auditVerification.value = v;
-            if (isVerificationConsensusComplete(v)) {
+            if (isVerificationConsensusComplete(v) && isFlowGateCompleted(activeSession.value)) {
               auditTimer.status = 'completed';
               if (v.duration_seconds > 0) auditTimer.elapsedSeconds = v.duration_seconds;
               auditTimer.endTime = auditTimer.endTime || new Date();
@@ -3295,13 +3300,19 @@ createApp({
         }
       }
 
-      // Auto-stop mutlak: hanya jika KEDUA PIC telah mengonfirmasi atau status server resmi 'completed'
+      if (s.flowReviewGate) {
+        flowReviewGate.value = s.flowReviewGate;
+        if (activeSession.value) activeSession.value.flowReviewGate = s.flowReviewGate;
+      }
+
+      // Auto-stop mutlak: hanya jika kedua PIC mengonfirmasi DAN seluruh blok Flow+PIC wajib disetujui Manager
       const isVerifDone = Boolean(
         isVerificationConsensusComplete(s.verification) ||
         isVerificationConsensusComplete(auditVerification.value)
       );
+      const isFlowDone = isFlowGateCompleted(s);
 
-      if (isVerifDone || s.status === 'completed') {
+      if ((isVerifDone && isFlowDone) || s.status === 'completed') {
         auditTimer.status = 'completed';
         auditTimer.elapsedSeconds = s.duration_seconds || s.elapsed_seconds || auditTimer.elapsedSeconds || 0;
         if (s.end_time) auditTimer.endTime = new Date(s.end_time);
@@ -3482,34 +3493,15 @@ createApp({
       if (!isAdmin.value && !isVerifDone) {
         copiedToast.value = 'Waktu hanya dapat dihentikan oleh Admin atau saat verifikasi lengkap.';
         setTimeout(() => { copiedToast.value = ''; }, 3000);
-        return;
+        return false;
       }
-      // Hentikan timer lokal segera secara responsif
-      auditTimer.status = 'completed';
-      auditTimer.endTime = new Date();
+      if (flowReviewGate.value?.enforceable && !flowReviewGate.value.eligible) {
+        copiedToast.value = flowReviewGate.value.reason || 'Masih ada blok Flow+PIC yang wajib disetujui Manager.';
+        setTimeout(() => { copiedToast.value = ''; }, 5000);
+        return false;
+      }
       const ctx = getVerificationBatchContext();
-      if (!ctx) return;
-      const targetBatch = ctx.no_batch;
-      const durationFormatted = formatElapsedDuration(auditTimer.elapsedSeconds);
-      const matchedWo = findSessionByContext(ctx.no_batch, ctx.tahun, ctx.tower);
-      if (matchedWo) {
-        matchedWo.status = 'completed';
-        if (!matchedWo.timer) matchedWo.timer = {};
-        matchedWo.timer.status = 'completed';
-        matchedWo.timer.endTime = new Date().toISOString();
-        matchedWo.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-        matchedWo.duration = durationFormatted;
-        matchedWo.manualTotalWaktu = durationFormatted;
-      }
-      if (activeSession.value) {
-        activeSession.value.status = 'completed';
-        if (!activeSession.value.timer) activeSession.value.timer = {};
-        activeSession.value.timer.status = 'completed';
-        activeSession.value.timer.endTime = new Date().toISOString();
-        activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-        activeSession.value.duration = durationFormatted;
-        activeSession.value.manualTotalWaktu = durationFormatted;
-      }
+      if (!ctx) return false;
 
       try {
         const res = await fetch('/api/trace/session/stop', {
@@ -3525,11 +3517,18 @@ createApp({
           })
         });
         const data = await res.json();
-        if (data.success && data.session) {
-          applyServerSession(data.session);
+        if (!res.ok || !data.success) {
+          copiedToast.value = data.error || 'Belum dapat menyelesaikan audit: pemeriksaan Flow+PIC belum lengkap.';
+          setTimeout(() => { copiedToast.value = ''; }, 5000);
+          return false;
         }
+        if (data.session) applyServerSession(data.session);
+        return true;
       } catch (err) {
         console.error('stopTraceabilityAudit error:', err);
+        copiedToast.value = 'Gagal menghubungi server untuk menyelesaikan audit.';
+        setTimeout(() => { copiedToast.value = ''; }, 3000);
+        return false;
       }
     }
 
@@ -3935,36 +3934,16 @@ createApp({
           }
         }
 
-        const isComplete = isVerificationConsensusComplete(data.verification);
+        const isComplete = isVerificationConsensusComplete(data.verification) && isFlowGateCompleted(activeSession.value);
         if (isComplete) {
-          auditTimer.status = 'completed';
-          auditTimer.endTime = new Date();
-          if (data.verification.duration_seconds > 0) {
-            auditTimer.elapsedSeconds = data.verification.duration_seconds;
+          const stopped = await stopTraceabilityAudit();
+          if (stopped) {
+            copiedToast.value = `Seluruh PIC dan blok Flow+PIC telah disetujui! Audit resmi selesai dalam ${formatElapsedDuration(auditTimer.elapsedSeconds)}.`;
+            setTimeout(() => { copiedToast.value = ''; }, 4000);
           }
-          if (activeSession.value) {
-            activeSession.value.status = 'completed';
-            if (!activeSession.value.timer) activeSession.value.timer = {};
-            activeSession.value.timer.status = 'completed';
-            activeSession.value.timer.endTime = new Date().toISOString();
-            activeSession.value.timer.elapsedSeconds = auditTimer.elapsedSeconds;
-            activeSession.value.duration = formatElapsedDuration(auditTimer.elapsedSeconds);
-            activeSession.value.manualTotalWaktu = activeSession.value.duration;
-
-          }
-          if (targetSession && targetSession.id !== activeSession.value?.id) {
-            targetSession.status = 'completed';
-            if (!targetSession.timer) targetSession.timer = {};
-            targetSession.timer.status = 'completed';
-            targetSession.timer.endTime = new Date().toISOString();
-            targetSession.timer.elapsedSeconds = data.verification.duration_seconds || targetSession.timer.elapsedSeconds || 1;
-            targetSession.duration = formatElapsedDuration(targetSession.timer.elapsedSeconds);
-            targetSession.manualTotalWaktu = targetSession.duration;
-
-          }
-          await stopTraceabilityAudit();
-          copiedToast.value = `Seluruh PIC telah menyepakati! Audit resmi selesai dalam ${formatElapsedDuration(auditTimer.elapsedSeconds)}.`;
-          setTimeout(() => { copiedToast.value = ''; }, 4000);
+        } else if (isVerificationConsensusComplete(data.verification)) {
+          copiedToast.value = flowReviewGate.value?.reason || 'Parameter PA & Produksi tersimpan; menunggu persetujuan Manager pada seluruh blok Flow+PIC.';
+          setTimeout(() => { copiedToast.value = ''; }, 5000);
         } else {
           if (role === 'pa') {
             copiedToast.value = `Verifikasi PA resmi dikonfirmasi! Menunggu konfirmasi dari PIC Produksi.`;
@@ -6046,7 +6025,7 @@ createApp({
           triggerCounters();
 
           // Human-in-the-Loop Verifikasi Audit (Konsentrasi Lye & Helper Packing)
-          const isComplete = isVerificationConsensusComplete(data.verification);
+          const isComplete = isVerificationConsensusComplete(data.verification) && isFlowGateCompleted(activeSession.value);
 
           if (isComplete) {
             auditVerification.value = data.verification;
@@ -6476,7 +6455,7 @@ createApp({
         if (auditTimer.status === 'running') {
           const activeBatch = traceForm.noBatch || activeSession.value?.noBatch;
           const activeVerif = activeSession.value?.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(activeBatch) ? auditVerification.value : null);
-          const activeDone = isVerificationConsensusComplete(activeVerif);
+          const activeDone = isVerificationConsensusComplete(activeVerif) && isFlowGateCompleted(activeSession.value);
 
           if (activeDone) {
             auditTimer.status = 'completed';
@@ -6502,7 +6481,7 @@ createApp({
         // Menjamin timer tetap berjalan akurat dan terisolasi untuk setiap batch!
         traceabilitySessions.forEach(s => {
           const verif = s.verification || (extractBatchNum(auditVerification.value?.no_batch) === extractBatchNum(s.noBatch) ? auditVerification.value : null);
-          const verifDone = isVerificationConsensusComplete(verif);
+          const verifDone = isVerificationConsensusComplete(verif) && isFlowGateCompleted(s);
 
           if (verifDone) {
             if (s.status === 'running' || s.timer?.status === 'running') {
@@ -6727,6 +6706,7 @@ createApp({
 
     const reviewSections = ref([]);
     const reviewSummary = ref(null);
+    const flowReviewGate = ref(null);
     const reviewFocusRole = ref('');
     const reviewFocusUnit = ref('');
 
@@ -6742,6 +6722,8 @@ createApp({
         if (!res.ok) return;
         const data = await res.json();
         reviewSummary.value = data.summary || null;
+        flowReviewGate.value = data.flowReviewGate || null;
+        if (activeSession.value) activeSession.value.flowReviewGate = data.flowReviewGate || null;
         reviewSections.value = Array.isArray(data.sections) ? data.sections : [];
       } catch {}
     }
@@ -6749,6 +6731,10 @@ createApp({
     function onDivisionWorkspaceUpdated(payload) {
       if (!payload) return;
       reviewSummary.value = payload.summary || null;
+      if (payload.flowReviewGate !== undefined) {
+        flowReviewGate.value = payload.flowReviewGate || null;
+        if (activeSession.value) activeSession.value.flowReviewGate = payload.flowReviewGate || null;
+      }
       reviewSections.value = Array.isArray(payload.sections) ? payload.sections : [];
     }
 
@@ -7306,6 +7292,7 @@ createApp({
       getMatrixBadgeClass,
       reviewSections,
       reviewSummary,
+      flowReviewGate,
       reviewFocusRole,
       reviewFocusUnit,
       fetchReviewStatusForBatch,
