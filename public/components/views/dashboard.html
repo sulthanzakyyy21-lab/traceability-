@@ -227,7 +227,11 @@
       <section class="bento-kpi-grid" id="bentoKpiGrid" aria-label="Ringkasan Masalah per Divisi" :style="!isAdmin ? 'grid-template-columns: minmax(260px, 380px)' : ''">
         
         <!-- Physical Sliding Highlight Layer (Meluncur Halus Saat Pindah Divisi) -->
-        <div class="bento-kpi-slider" id="kpiSliderIndicator"></div>
+        <div
+          class="bento-kpi-slider"
+          id="kpiSliderIndicator"
+          :style="!isAdmin ? 'width: 100% !important; transform: translate3d(0, 0, 0) !important;' : ''"
+        ></div>
 
         <div
           v-for="(card, idx) in scanDivisionCards"
@@ -237,7 +241,7 @@
           class="bento-kpi cascade-entry"
           :class="[
             'delay-kpi-' + (idx + 1),
-            (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
+            (!isAdmin || scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
           ]"
         >
           <!-- Card Header -->

@@ -4570,6 +4570,11 @@ createApp({
         triggerChipAnimation();
       }
       if (newTab === 'dashboard') {
+        if ((isAdmin.value || userDashboardArea.value) && scannerModule.loadScannerResults && !scannerModule.scanData?.value) {
+          if (scannerModule.setScanDivision) scannerModule.setScanDivision(userDashboardArea.value || 'all');
+          if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+          scannerModule.loadScannerResults();
+        }
         nextTick(() => {
           if (scannerModule.triggerDashboardEntranceAnimations) {
             scannerModule.triggerDashboardEntranceAnimations();

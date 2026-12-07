@@ -76,7 +76,7 @@
   <script src="js/authStore.js?v=10.0"></script>
   <script src="flowSections.js?v=9.19"></script>
   <script src="js/clusterTraceStore.js?v=9.19"></script>
-  <script src="js/dataScannerModule.js?v=9.20"></script>
+  <script src="js/dataScannerModule.js?v=9.21"></script>
   <script src="js/formDownloadHelper.js?v=1.0"></script>
 
   <link rel="stylesheet" href="/css/custom-styles.css?v=9.22">
@@ -1518,7 +1518,11 @@
       <section class="bento-kpi-grid" id="bentoKpiGrid" aria-label="Ringkasan Masalah per Divisi" :style="!isAdmin ? 'grid-template-columns: minmax(260px, 380px)' : ''">
         
         <!-- Physical Sliding Highlight Layer (Meluncur Halus Saat Pindah Divisi) -->
-        <div class="bento-kpi-slider" id="kpiSliderIndicator"></div>
+        <div
+          class="bento-kpi-slider"
+          id="kpiSliderIndicator"
+          :style="!isAdmin ? 'width: 100% !important; transform: translate3d(0, 0, 0) !important;' : ''"
+        ></div>
 
         <div
           v-for="(card, idx) in scanDivisionCards"
@@ -1528,7 +1532,7 @@
           class="bento-kpi cascade-entry"
           :class="[
             'delay-kpi-' + (idx + 1),
-            (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
+            (!isAdmin || scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
           ]"
         >
           <!-- Card Header -->
@@ -8997,9 +9001,9 @@
   </div>
 </template>
 
-<script src="/js/divisionWorkspace.js?v=2"></script>
-<script src="/js/accessMatrixData.js?v=2.0"></script>
-<script src="/js/app-main.js?v=10.3"></script>
+<script src="/js/divisionWorkspace.js?v=3"></script>
+<script src="/js/accessMatrixData.js?v=2.1"></script>
+<script src="/js/app-main.js?v=10.4"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

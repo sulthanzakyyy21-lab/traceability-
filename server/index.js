@@ -77,7 +77,7 @@ app.use('/app', (req, res) => res.redirect(302, '/'));
 app.use(express.static(path.join(__dirname, '../public'), {
   maxAge: '1h',
   setHeaders: (res, p) => {
-    if (p.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    if (/\.(html|js|css)$/i.test(p)) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   }
 }));
 
@@ -86,8 +86,10 @@ app.use('/api', (_req,res,next)=>{ res.set('Cache-Control','no-store'); next(); 
 // API Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/review', require('./review/router'));
-// Admin-only endpoints for mutations, imports, sync, scanner, backup, and audit logs.
-app.use(['/api/import','/api/gsheet','/api/scanner','/api/backup'], verifyToken, requireRole('admin'));
+// Admin-only endpoints for mutations, imports, sync, backup, and audit logs.
+app.use(['/api/import','/api/gsheet','/api/backup'], verifyToken, requireRole('admin'));
+// Scanner is authenticated and filtered per area inside routes/scanner.js (Admin sees all areas).
+app.use('/api/scanner', verifyToken);
 // Traceability Complete is readable by all authenticated departments; writes/decisions stay role-scoped.
 app.use('/api/trace', verifyToken);
 app.use('/api/import', require('./routes/import'));

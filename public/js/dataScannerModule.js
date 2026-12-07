@@ -304,9 +304,10 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     const slider = document.getElementById('kpiSliderIndicator');
     if (!grid || !slider) return;
 
+    const fixed = getFixedDivision();
     const divList = ['Produksi', 'QC', 'PA', 'RMW'];
-    const targetDiv = scanActiveDivision.value === 'all' ? 'Produksi' : scanActiveDivision.value;
-    const idx = Math.max(0, divList.indexOf(targetDiv));
+    const targetDiv = fixed && fixed !== '__NONE__' ? fixed : (scanActiveDivision.value === 'all' ? 'Produksi' : scanActiveDivision.value);
+    const idx = fixed ? 0 : Math.max(0, divList.indexOf(targetDiv));
     grid.style.setProperty('--kpi-idx', String(idx));
 
     if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
