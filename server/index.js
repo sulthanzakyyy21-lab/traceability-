@@ -91,6 +91,7 @@ app.use('/api/review', require('./review/router'));
 app.use(['/api/import','/api/trace','/api/gsheet','/api/scanner','/api/backup'], verifyToken, requireRole('admin'));
 app.use('/api/import', require('./routes/import'));
 app.use('/api/trace', require('./routes/trace'));
+app.use('/api/trace/export-form', require('./routes/formExportRoute'));
 app.use('/api/trace/work-orders', require('./routes/workOrderRoute'));
 app.use('/api/trace/session', require('./routes/sessionRoute'));
 app.use('/api/trace/verify', require('./routes/verificationRoute'));

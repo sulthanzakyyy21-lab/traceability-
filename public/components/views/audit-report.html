@@ -80,8 +80,8 @@
           </div>
         </div>
 
-        <!-- Kanan: Tombol Aksi (+ Sesi Baru, Alur Visual, Cetak / PDF) -->
-        <div class="flex items-center gap-2 shrink-0 self-start sm:self-center">
+        <!-- Kanan: Tombol Aksi (+ Sesi Baru, Alur Visual, Download Form, Cetak / PDF) -->
+        <div class="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
           <!-- Tombol Alur Visual -->
           <button
             type="button"
@@ -113,6 +113,56 @@
             </svg>
             <span>Sesi Baru</span>
           </button>
+
+          <!-- Tombol Download Form (Dropdown Word / Excel / HTML) -->
+          <div class="relative z-40" id="formDownloadMenuWrap">
+            <button
+              type="button"
+              @click="toggleDownloadFormMenu"
+              :disabled="downloadFormLoading"
+              :aria-expanded="downloadFormMenuOpen"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-stone-50 text-stone-800 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 transition-all duration-200 shadow-2xs hover:border-[#0f625c] hover:text-[#0f625c] hover:-translate-y-0.5 active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
+              title="Unduh Form F/QC/01.030 dalam format Excel, Word, atau HTML"
+            >
+              <svg class="w-4 h-4 text-[#0f625c]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+              </svg>
+              <span>{{ downloadFormLoading ? 'Mengunduh...' : 'Download Form' }}</span>
+              <svg class="w-3.5 h-3.5 transition-transform duration-150" :class="{ 'rotate-180': downloadFormMenuOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </button>
+
+            <div
+              v-show="downloadFormMenuOpen"
+              class="absolute right-0 top-full mt-2 w-60 rounded-2xl bg-white border border-stone-200 p-1.5 z-50 text-left shadow-lg"
+            >
+              <button
+                type="button"
+                @click="downloadFormAs('xlsx')"
+                class="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-800 hover:bg-emerald-50 hover:text-[#0f625c] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span>Excel Workbook (.xlsx)</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">XLSX</span>
+              </button>
+              <button
+                type="button"
+                @click="downloadFormAs('word')"
+                class="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-800 hover:bg-emerald-50 hover:text-[#0f625c] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span>Dokumen Word (.doc)</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold">DOC</span>
+              </button>
+              <button
+                type="button"
+                @click="downloadFormAs('html')"
+                class="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-800 hover:bg-emerald-50 hover:text-[#0f625c] flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span>Dokumen Cetak Offline (.html)</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 font-bold">HTML</span>
+              </button>
+            </div>
+          </div>
 
           <!-- Tombol Cetak / PDF -->
           <button

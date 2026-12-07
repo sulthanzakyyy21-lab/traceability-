@@ -364,6 +364,11 @@
                 <span v-if="headerOutputBox > 0" class="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
                   ({{ headerOutputBox.toLocaleString('id-ID') }} box)
                 </span>
+                <span v-if="headerIsFgwShipped"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 dark:bg-emerald-950 dark:border-emerald-700 dark:text-emerald-300"
+                  title="Dihitung dari total box yang sudah dikirim (FGW Distribusi)">
+                  TERKIRIM
+                </span>
                 <span v-if="headerIsHoldOutput"
                   class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950 dark:border-amber-700 dark:text-amber-300"
                   title="Seluruh output packing berstatus Hold QC">
@@ -387,6 +392,14 @@
               <span v-else-if="headerIsBoOutput && headerOutputKg > 0"
                 class="text-[10.5px] font-semibold text-rose-700 dark:text-rose-400 block mt-0.5">
                 Seluruh box berstatus BO (Blocked / Back Order)
+              </span>
+              <span v-if="headerIsFgwShipped && headerFgwSisaBox > 0"
+                class="text-[10.5px] font-semibold text-sky-700 dark:text-sky-300 block mt-0.5">
+                + {{ headerFgwSisaBox.toLocaleString('id-ID') }} box belum dikirim
+              </span>
+              <span v-if="headerIsFgwShipped && headerFgwReworkBox > 0"
+                class="text-[10.5px] font-semibold text-rose-700 dark:text-rose-400 block mt-0.5">
+                + {{ headerFgwReworkBox.toLocaleString('id-ID') }} box BO (ke Rework)
               </span>
               <span v-if="headerHoldBox > 0 && !headerIsHoldOutput && headerOutputKg > 0"
                 class="text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 block mt-0.5">
@@ -655,9 +668,9 @@
             </div>
 
             <!-- Body Kartu: Data Operasional & Uji Mutu (Hanya jika data tersedia) -->
-            <div v-if="flow.isAvailable !== false" class="p-5 sm:p-6 space-y-5">
+            <div v-if="flow.isAvailable !== false" class="p-5 sm:p-6 space-y-5 min-w-0">
               <!-- ── CONTAINER 1: OPERASIONAL UTAMA (Produksi / PA Air / RMW) ── -->
-              <div class="slide-up-box slide-up-box-1 rounded-2xl p-4 sm:p-5 shadow-2xs border"
+              <div class="slide-up-box slide-up-box-1 rounded-2xl p-4 sm:p-5 shadow-2xs border min-w-0"
                 :class="getProdRole(flow) === 'PA' ? 'border-blue-300 bg-blue-50/50' : 'border-emerald-300 bg-emerald-50/50'"
                 :style="{ animationDelay: (flowIdx * 0.18 + 0.04).toFixed(3) + 's' }">
                 <div class="slide-up-item slide-up-header flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b"
@@ -736,7 +749,14 @@
                             f.badge }}</span>
                         </div>
                         <div class="my-0.5 min-w-0 min-h-[1.5rem] flex items-center">
-                          <span
+                          <span v-if="splitFieldItems(f.value).length > 1"
+                            class="text-xs sm:text-[13px] md:text-sm font-bold text-stone-900 break-words leading-relaxed"
+                            :title="formatMetricVal(f.value)">
+                            <template v-for="(item, iIdx) in splitFieldItems(f.value)" :key="iIdx">
+                              <span class="underline decoration-stone-900 underline-offset-4">{{ item }}</span><span v-if="iIdx < splitFieldItems(f.value).length - 1">, </span>
+                            </template>
+                          </span>
+                          <span v-else
                             class="text-xs sm:text-[13px] md:text-sm font-bold text-stone-900 break-words leading-tight"
                             :title="formatMetricVal(f.value)">
                             {{ formatMetricVal(f.value) }}
@@ -930,7 +950,14 @@
                         f.badge }}</span>
                     </div>
                     <div class="my-0.5 min-w-0 min-h-[1.5rem] flex items-center">
-                      <span class="text-xs sm:text-[13px] md:text-sm font-bold text-stone-900 break-words leading-tight"
+                      <span v-if="splitFieldItems(f.value).length > 1"
+                        class="text-xs sm:text-[13px] md:text-sm font-bold text-stone-900 break-words leading-relaxed"
+                        :title="f.value || '-'">
+                        <template v-for="(item, iIdx) in splitFieldItems(f.value)" :key="iIdx">
+                          <span class="underline decoration-stone-900 underline-offset-4">{{ item }}</span><span v-if="iIdx < splitFieldItems(f.value).length - 1">, </span>
+                        </template>
+                      </span>
+                      <span v-else class="text-xs sm:text-[13px] md:text-sm font-bold text-stone-900 break-words leading-tight"
                         :title="f.value || '-'">
                         {{ formatMetricVal(f.value) || (f.value && String(f.value).toLowerCase().includes('tidak ditemukan') ? 'Data tidak ditemukan' : '-') }}
                       </span>
@@ -973,6 +1000,104 @@
                           <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{{ sj.jumlah_box }} Box</td>
                           <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">{{ Number(sj.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
                           <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600">{{ sj.pallets }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <!-- ── PEMISAHAN BO / REWORK KE PRODUKSI (TERSTRUKTUR PER BARIS) ── -->
+                <div v-if="flow.distribusiRework && flow.distribusiRework.rows.length > 0"
+                  class="slide-up-item mt-4 bg-white rounded-xl border border-amber-200/90 shadow-2xs overflow-hidden"
+                  :style="{ animationDelay: '0.24s' }">
+                  <div class="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Pemisahan BO / Rework ke Produksi</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300/70">DIPISAH</span>
+                    </div>
+                    <span class="font-mono text-[11px] font-bold text-amber-900">
+                      {{ flow.distribusiRework.totalBox }} Box &bull; {{ flow.distribusiRework.rows.length }} Baris
+                    </span>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr class="border-b border-slate-200 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider bg-white">
+                          <th class="py-2.5 px-3 text-center w-10">NO</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">TGL KELUAR</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">NO. SURAT JALAN</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">TUJUAN / KODE BO</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">BATCH REWORK</th>
+                          <th class="py-2.5 px-3 text-right whitespace-nowrap">JUMLAH (BOX)</th>
+                          <th class="py-2.5 px-3 text-right whitespace-nowrap">BERAT (KG)</th>
+                          <th class="py-2.5 px-3 whitespace-nowrap">PALLET</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 text-slate-800">
+                        <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no" class="hover:bg-amber-50/40">
+                          <td class="py-2.5 px-3 text-center font-mono text-slate-400">{{ rw.no }}</td>
+                          <td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">{{ rw.tanggal_keluar }}</td>
+                          <td class="py-2.5 px-3 font-mono font-bold text-amber-900 whitespace-nowrap">{{ rw.no_sj }}</td>
+                          <td class="py-2.5 px-3 whitespace-nowrap">
+                            <span class="font-semibold text-slate-800">{{ rw.tujuan }}</span>
+                            <span v-if="rw.kode_bo" class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">{{ rw.kode_bo }}</span>
+                          </td>
+                          <td class="py-2.5 px-3 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200">{{ rw.batch_rework }}</span>
+                          </td>
+                          <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{{ rw.jumlah_box }} Box</td>
+                          <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">{{ Number(rw.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
+                          <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">{{ rw.pallet }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <!-- ── RINCIAN KEDATANGAN & SERAH TERIMA BAHAN KEMAS (PISAH KARTON & PLASTIK) ── -->
+                <div v-for="grp in (flow.fgwKemasGroups || [])" :key="grp.key"
+                  class="slide-up-item mt-4 bg-white rounded-xl border shadow-2xs overflow-hidden"
+                  :class="grp.borderClass"
+                  :style="{ animationDelay: '0.24s' }">
+                  <div class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs" :class="grp.headerClass">
+                    <div class="flex items-center gap-2">
+                      <span class="w-2 h-2 rounded-full shrink-0" :class="grp.dotClass"></span>
+                      <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">{{ grp.title }}</span>
+                    </div>
+                    <span class="font-mono text-[11px] font-bold" :class="grp.countClass">{{ grp.rows.length }} Baris</span>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                          <th class="py-2 px-3 text-center">No</th>
+                          <th class="py-2 px-3">Tgl Datang</th>
+                          <th class="py-2 px-3">Supplier</th>
+                          <th class="py-2 px-3">No. Truk</th>
+                          <th class="py-2 px-3">No. PO</th>
+                          <th class="py-2 px-3">Lot / Batch</th>
+                          <th class="py-2 px-3">Pallet</th>
+                          <th class="py-2 px-3">No. Bon</th>
+                          <th class="py-2 px-3">Tgl Serah Terima</th>
+                          <th class="py-2 px-3 text-right">Jumlah</th>
+                          <th class="py-2 px-3 text-center">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 text-slate-800">
+                        <tr v-for="fk in grp.rows" :key="fk.no" class="hover:bg-slate-50/70">
+                          <td class="py-2 px-3 text-center font-mono text-slate-400">{{ fk.no }}</td>
+                          <td class="py-2 px-3 font-mono whitespace-nowrap">{{ fk.tgl_kedatangan }}</td>
+                          <td class="py-2 px-3 whitespace-nowrap">{{ fk.suplier }}</td>
+                          <td class="py-2 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">{{ fk.plat_nomor }}</td>
+                          <td class="py-2 px-3 font-mono whitespace-nowrap">{{ fk.no_po }}</td>
+                          <td class="py-2 px-3 font-mono font-semibold text-emerald-800 whitespace-nowrap">{{ fk.no_batch }}</td>
+                          <td class="py-2 px-3 font-mono text-[11px] whitespace-nowrap">{{ fk.pallet }}</td>
+                          <td class="py-2 px-3 font-mono text-[11px] whitespace-nowrap">{{ fk.no_bon_packing }}</td>
+                          <td class="py-2 px-3 font-mono font-semibold whitespace-nowrap">{{ fk.tanggal_keluar }}</td>
+                          <td class="py-2 px-3 text-right font-mono font-bold whitespace-nowrap">{{ fk.jumlah }}</td>
+                          <td class="py-2 px-3 text-center whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[10px]" :class="fk.status === 'OK' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'">{{ fk.status }}</span>
+                          </td>
                         </tr>
                       </tbody>
                     </table>

@@ -85,6 +85,11 @@ function uniqueJoin(arr, sep = ' & ') {
       result.push(cap);
     }
   });
+  if (sep === ' & ' && result.length >= 2) {
+    return result.length === 2
+      ? `${result[0]} & ${result[1]}`
+      : `${result.slice(0, -1).join(', ')} & ${result[result.length - 1]}`;
+  }
   return result.join(sep);
 }
 

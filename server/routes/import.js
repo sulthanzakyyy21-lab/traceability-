@@ -49,7 +49,7 @@ router.post('/:tableName', verifyToken, requireRole('admin'), upload.single('fil
       afterData: { imported: result?.imported, updated: result?.updated, duplicates: result?.duplicates }
     });
     res.json(result);
-  } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat impor data ke database.' }); }
+  } catch (err) { console.error('[IMPORT ERROR]', req.params?.tableName, err.message); res.status(500).json({ error: 'Terjadi kesalahan internal saat impor data ke database.' }); }
 });
 
 router.post('/:tableName/row', verifyToken, requireRole('admin'), async (req, res) => {
@@ -105,17 +105,21 @@ router.get('/:tableName/template', verifyToken, async (req, res) => {
 router.delete('/all/clear-all', verifyToken, requireRole('admin'), requireRecentBackup(24), async (req, res) => {
   const conn = await pool.getConnection();
   try {
+    const raw = typeof req.query.tables === 'string' ? req.query.tables.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const targetTables = raw.length > 0 ? raw.filter((t) => ALLOWED_TABLES.includes(t)) : ALLOWED_TABLES;
+    if (targetTables.length === 0) return res.status(400).json({ error: 'Tidak ada tabel valid yang dipilih untuk dikosongkan.' });
     await conn.execute('SET FOREIGN_KEY_CHECKS = 0');
-    for (const tbl of ALLOWED_TABLES) {
+    for (const tbl of targetTables) {
       try { await conn.execute(`TRUNCATE TABLE \`${tbl}\``); }
       catch { await conn.execute(`DELETE FROM \`${tbl}\``); await conn.execute(`ALTER TABLE \`${tbl}\` AUTO_INCREMENT = 1`); }
     }
     await conn.execute('SET FOREIGN_KEY_CHECKS = 1');
     await recordAuditLog({
       userId: req.user?.id, username: req.user?.username, role: req.user?.role,
-      action: 'CLEAR_DATA', tableName: 'ALL_TABLES', reason: 'Admin truncate all tables'
+      action: 'CLEAR_DATA', tableName: targetTables.length === ALLOWED_TABLES.length ? 'ALL_TABLES' : targetTables.join(','),
+      reason: targetTables.length === ALLOWED_TABLES.length ? 'Admin truncate all tables' : `Admin truncate ${targetTables.length} division tables`
     });
-    res.json({ success: true, count: ALLOWED_TABLES.length, message: `Seluruh data pada ${ALLOWED_TABLES.length} tabel database berhasil dikosongkan.` });
+    res.json({ success: true, count: targetTables.length, message: `Seluruh data pada ${targetTables.length} tabel berhasil dikosongkan.` });
   } catch (err) {
     try { await conn.execute('SET FOREIGN_KEY_CHECKS = 1'); } catch {}
     res.status(500).json({ error: 'Terjadi kesalahan internal saat mengosongkan data.' });

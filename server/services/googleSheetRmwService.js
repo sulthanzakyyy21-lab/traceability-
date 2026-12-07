@@ -30,8 +30,8 @@ async function syncRmwDivision(allResults, cancelOpts = {}) {
       duplicates += ps.updated || 0;
 
       const { syncAndScanRoastingOrUpbm } = require('./syncScannerBridge');
-      syncAndScanRoastingOrUpbm('upbm_data_kopi_mentah', token).catch(() => {});
-      syncAndScanRoastingOrUpbm('upbm_pengisian_silo', token).catch(() => {});
+      await syncAndScanRoastingOrUpbm('upbm_data_kopi_mentah', token);
+      await syncAndScanRoastingOrUpbm('upbm_pengisian_silo', token);
     } catch (uErr) {
       allResults.push({ table: 'upbm_data_kopi_mentah', label: 'Data Kopi Mentah UPBM', pic: 'RMW', tower: 'Non-Tower', imported: 0, duplicates: 0, message: uErr.message, success: false });
       allResults.push({ table: 'upbm_pengisian_silo', label: 'Laporan Pengisian Silo UPBM', pic: 'RMW', tower: 'Non-Tower', imported: 0, duplicates: 0, message: uErr.message, success: false });

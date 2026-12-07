@@ -79,41 +79,48 @@
         </div>
       </div>
 
-      <!-- Item 2: Batch Traceability (Accordion with Sub-Menu) -->
-      <div class="relative group" data-tab="pipeline">
-        <button
-          type="button"
-          @click="toggleBatchTraceMenu()"
-          :aria-expanded="batchTraceMenuOpen"
-          aria-controls="batch-submenu-container"
-          :class="[
-            (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
-            !sidebarOpen ? 'sidebar-item-collapsed' : ''
-          ]"
-          class="sidebar-item"
-        >
-          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-            <circle cx="6" cy="18" r="3"></circle>
-            <circle cx="6" cy="6" r="3"></circle>
-            <circle cx="18" cy="12" r="3"></circle>
-            <path d="M6 9v6"></path>
-            <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
-          </svg>
-          <div class="sidebar-label-text sidebar-item-text">
-            <span class="truncate font-bold text-[13px]">Batch Traceability</span>
-            <span
-              @click.stop="toggleBatchTraceMenu(true)"
-              class="sidebar-accordion-toggle"
-              :class="{ 'is-open': batchTraceMenuOpen }"
-              :title="batchTraceMenuOpen ? 'Tutup sub-menu Batch Traceability' : 'Buka sub-menu Batch Traceability'"
-              aria-hidden="true"
-            >
-              <svg class="sidebar-menu-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 6 15 12 9 18"></polyline>
-              </svg>
-            </span>
+      <!-- Item 2: Batch Traceability (Accordion with Sub-Menu & Collapsed Mini-Rail) -->
+      <div data-tab="pipeline">
+        <div class="relative group">
+          <button
+            type="button"
+            @click="toggleBatchTraceMenu()"
+            :aria-expanded="batchTraceMenuOpen"
+            aria-controls="batch-submenu-container"
+            :class="[
+              (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
+              !sidebarOpen ? 'sidebar-item-collapsed' : ''
+            ]"
+            class="sidebar-item"
+          >
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="6" cy="6" r="3"></circle>
+              <circle cx="18" cy="12" r="3"></circle>
+              <path d="M6 9v6"></path>
+              <path d="M9 6h4a5 5 0 0 1 5 5v1"></path>
+            </svg>
+            <div class="sidebar-label-text sidebar-item-text">
+              <span class="truncate font-bold text-[13px]">Batch Traceability</span>
+              <span
+                @click.stop="toggleBatchTraceMenu(true)"
+                class="sidebar-accordion-toggle"
+                :class="{ 'is-open': batchTraceMenuOpen }"
+                :title="batchTraceMenuOpen ? 'Tutup sub-menu Batch Traceability' : 'Buka sub-menu Batch Traceability'"
+                aria-hidden="true"
+              >
+                <svg class="sidebar-menu-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 6 15 12 9 18"></polyline>
+                </svg>
+              </span>
+            </div>
+          </button>
+
+          <div class="sidebar-gemini-tooltip">
+            <div class="font-bold text-xs text-white">Batch Traceability</div>
+            <div class="text-[10px] text-stone-300 font-normal">Alur Visual &amp; Form F/QC/01.030</div>
           </div>
-        </button>
+        </div>
 
         <!-- Sub-menu Accordion (Saat Sidebar Terbuka) -->
         <div
@@ -172,40 +179,52 @@
           </div>
         </div>
 
-        <!-- Mini-Rail Batch Traceability Chips (Saat Sidebar Tertutup / Collapsed) -->
+        <!-- Mini-Rail Pelacakan & Form dengan Sliding Pill (Saat Sidebar Tertutup / Collapsed) -->
         <div
           class="sidebar-mini-rail-wrap flex flex-col items-center"
           :class="{ 'is-open': !sidebarOpen && batchTraceMenuOpen }"
         >
-          <div class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs">
+          <div
+            id="batch-mini-rail-chips-container"
+            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/95 border border-slate-200/80 rounded-2xl shadow-xs"
+          >
+            <!-- MINI SLIDING PILL INDICATOR -->
+            <div id="batch-mini-rail-active-pill" aria-hidden="true"></div>
+
             <button
+              v-for="item in miniBatchList"
+              :key="item.tab"
+              :data-mini-batch="item.tab"
               type="button"
-              @click.stop="selectBatchPipeline()"
-              :class="activeTab === 'pipeline'
-                ? 'bg-[#0f625c] text-white font-black shadow-xs'
-                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
-              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
-              title="Pelacakan Alur Batch"
+              @click.stop="selectBatchTabFromMiniRail(item.tab)"
+              :title="item.label"
+              :aria-label="item.label"
+              :class="activeTab === item.tab
+                ? 'text-white font-black'
+                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
+              class="group relative z-10 w-[34px] h-[26px] rounded-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-all duration-150 cursor-pointer select-none bg-transparent border-0"
             >
-              ALUR
-            </button>
-            <button
-              type="button"
-              @click.stop="selectBatchReport()"
-              :class="activeTab === 'report'
-                ? 'bg-[#0f625c] text-white font-black shadow-xs'
-                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
-              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
-              title="Form F/QC/01.030"
-            >
-              FORM
+              <!-- Icon: Lacak (Animated SearchIcon) -->
+              <svg v-if="item.tab === 'pipeline'" class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path stroke-dasharray="40" d="M10.76 13.24c-2.34 -2.34 -2.34 -6.14 0 -8.49c2.34 -2.34 6.14 -2.34 8.49 0c2.34 2.34 2.34 6.14 0 8.49c-2.34 2.34 -6.14 2.34 -8.49 0Z">
+                    <animate fill="freeze" attributeName="stroke-dashoffset" dur="0.5s" values="40;0" />
+                  </path>
+                  <path stroke-dasharray="14" stroke-dashoffset="14" d="M10.5 13.5l-7.5 7.5">
+                    <animate fill="freeze" attributeName="stroke-dashoffset" begin="0.5s" dur="0.2s" to="0" />
+                  </path>
+                </g>
+              </svg>
+              <!-- Icon: Form F/QC/01.030 (sama dengan icon di Batch) -->
+              <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <!-- Floating Micro-Tooltip -->
+              <span class="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-50">
+                {{ item.label }}
+              </span>
             </button>
           </div>
-        </div>
-
-        <div class="sidebar-gemini-tooltip">
-          <div class="font-bold text-xs text-white">Batch Traceability</div>
-          <div class="text-[10px] text-stone-300 font-normal">Alur Visual &amp; Form F/QC/01.030</div>
         </div>
       </div>
 
@@ -337,7 +356,7 @@
         >
           <div
             id="mini-rail-chips-container"
-            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs"
+            class="relative flex flex-col items-center gap-0.5 p-1 bg-white/95 border border-slate-200/80 rounded-2xl shadow-xs"
           >
             <!-- MINI SLIDING PILL INDICATOR -->
             <div id="mini-rail-active-pill" aria-hidden="true"></div>

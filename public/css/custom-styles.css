@@ -1096,6 +1096,8 @@
 
     /* ── MINI-RAIL HARDWARE-ACCELERATED SLIDING PILL (SAAT SIDEBAR TERTUTUP) ── */
     .sidebar-mini-rail-wrap {
+      position: relative;
+      z-index: 2;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -1104,18 +1106,20 @@
       padding-top: 0;
       overflow: hidden;
       pointer-events: none;
-      transition: max-height 0.28s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, padding-top 0.28s cubic-bezier(0.2, 0, 0, 1);
+      transition: max-height 0.18s cubic-bezier(0.2, 0, 0, 1), opacity 0.16s ease, padding-top 0.18s cubic-bezier(0.2, 0, 0, 1);
     }
     .app-sidebar.is-collapsed .sidebar-mini-rail-wrap.is-open {
-      max-height: 220px;
+      max-height: 185px;
       opacity: 1;
       padding-top: 6px;
       pointer-events: auto;
     }
-    #mini-rail-chips-container {
+    #mini-rail-chips-container,
+    #batch-mini-rail-chips-container {
       position: relative;
     }
-    #mini-rail-active-pill {
+    #mini-rail-active-pill,
+    #batch-mini-rail-active-pill {
       position: absolute;
       top: 0;
       left: 50%;
@@ -1355,6 +1359,7 @@
     .dynamic-param-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+      grid-auto-flow: dense;
       gap: 0.625rem;
     }
     .dynamic-qc-grid {

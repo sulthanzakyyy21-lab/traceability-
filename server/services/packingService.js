@@ -28,7 +28,7 @@ async function getPackingFlow(batch, tahun, tower) {
     const totalBoBox = rows.reduce((sum, r) => sum + parseInt(r.bo_box || 0, 10), 0);
     const totalBoKg = rows.reduce((sum, r) => sum + parseFloat(r.bo_kg || 0), 0);
 
-    const kgPerBox = namaProduk.includes('25') ? 25 : 30;
+    const kgPerBox = 30;
     const okOutputKg = totalOkBox * kgPerBox;
     const holdOutputKg = totalHoldBox * kgPerBox;
     const boOutputKg = totalBoKg > 0 ? totalBoKg : (totalBoBox * kgPerBox);

@@ -150,10 +150,10 @@ function getTraceItemValue(key, d) {
   if (key === 'packing_ccp') return d.packing?.dehumidifier ? withPrefix(d.packing.dehumidifier, 'Dehumidifier:') : '';
   if (key === 'packing_suhu_rh') return d.packing?.suhu_rh_packing || '';
   if (key === 'packing_kebersihan') return '';
-  if (key === 'packing_lot_karton') return '';
-  if (key === 'packing_supplier_karton') return '';
-  if (key === 'packing_lot_plastik') return '';
-  if (key === 'packing_supplier_plastik') return '';
+  if (key === 'packing_lot_karton') return d.packing?.lot_karton || d.fgw?.lot_karton || '';
+  if (key === 'packing_supplier_karton') return d.packing?.supplier_karton || d.fgw?.karton_supplier || '';
+  if (key === 'packing_lot_plastik') return d.packing?.lot_plastik || d.fgw?.lot_plastik || '';
+  if (key === 'packing_supplier_plastik') return d.packing?.supplier_plastik || d.fgw?.supplier_plastik || '';
   if (key === 'packing_abnormalitas') return d.packing?.abnormalitas || '';
   if (key === 'packing_berat_box') return d.packing?.berat_box || '';
   if (key === 'packing_total_output') return cleanVal(d.packing?.total_output) !== '' ? cleanVal(d.packing?.total_output) : (d.packing?.total_output_kg ? withUnit(d.packing.total_output_kg, 'kg') : '');
@@ -166,8 +166,8 @@ function getTraceItemValue(key, d) {
   if (key === 'packing_micro_ym') return d.qc?.qc_packing_yeast_mold || '';
   if (key === 'packing_micro_pic') return d.qc?.qc_packing_pic_mikro || '';
 
-  // 4. REWORK (Flow 3) - TIDAK ADA REWORK DI DATABASE UNTUK BATCH INI
-  if (key.startsWith('rework_')) {
+  // 4. REWORK (Flow 3) - From MySQL proses_rework_t*, qc_rework_t*, & fgw_distribusi.batch_rework
+  if (key.startsWith('rework_') || key.startsWith('qc_rework_')) {
     if (d.rework && d.rework[key.replace('rework_', '')]) {
       return String(d.rework[key.replace('rework_', '')]);
     }
@@ -331,7 +331,7 @@ function buildClusterData(traceResult, tower = '1') {
   const hasUpbm = Boolean(d.upbm && !d.upbm.error && (d.upbm.waktu_inload || d.upbm.raw_rows?.length));
   const hasMassBalance = Boolean(d.mass_balance && (d.mass_balance.total_output_produk || d.mass_balance.rasio_ic));
   const hasPaWater = Boolean(d.pa && !d.pa.error && d.pa.water);
-  const hasRework = Boolean(d.rework && !d.rework.error && d.rework.raw_rows?.length);
+  const hasRework = Boolean(d.rework && !d.rework.error && (d.rework.raw_rows?.length || d.rework.qc_raw_rows?.length || d.rework.fgw_rows?.length));
   const hasDistribusi = Boolean(d.distribusi && !d.distribusi.error && d.distribusi.raw_rows?.length);
   const hasRmw = Boolean(d.rmw && !d.rmw.error && d.rmw.raw_rows?.length);
   const hasFgwKemas = Boolean(d.fgw && !d.fgw.error && d.fgw.raw_rows?.length);
@@ -342,7 +342,7 @@ function buildClusterData(traceResult, tower = '1') {
     ? 'Scolari 1'
     : (roastMachineCode === 'SCL 2'
       ? 'Scolari 2'
-      : (roastMachineCode === 'PRB' ? 'Probat Line 1' : (roastMachineCode || '')));
+      : (roastMachineCode === 'PRB' ? 'Probat' : (roastMachineCode || '')));
   const roastTableKey = d.roasting?.table || (roastMachineCode === 'SCL 1' ? 'roasting_scolari_1' : (roastMachineCode === 'SCL 2' ? 'roasting_scolari_2' : 'roasting_probat'));
 
   // Dates
@@ -353,7 +353,15 @@ function buildClusterData(traceResult, tower = '1') {
   const packDate = formatFlowDate(d.packing?.tanggal || d.packing?.waktu_proses);
 
   // Helper to preserve fields
-  const cleanFields = (arr) => (arr || []).filter(f => f && isValidVal(f.value));
+  const cleanFields = (arr) => (arr || [])
+    .filter(f => f && isValidVal(f.value))
+    .map((f) => {
+      if (f.colSpan) return f;
+      const len = String(f.value).trim().length;
+      if (len > 75) return { ...f, colSpan: 'sm:col-span-2 lg:col-span-3' };
+      if (len > 26) return { ...f, colSpan: 'sm:col-span-2' };
+      return f;
+    });
   const cleanMetrics = (arr) => (arr || []).filter(m => m && isValidVal(m.value));
 
   function buildQcChecklist(flowNumber) {
@@ -1182,10 +1190,33 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Verifikasi Final Rinse', value: d.pa?.cip?.rework?.rinse || '' },
             { label: 'PIC PA', value: '' },
           ]),
-          qcTitle: null,
-          qcMetrics: [],
-          prodTable: null,
-          qcTable: null,
+          qcTitle: d.rework?.qc_raw_rows?.length ? 'Analisa Kualitas Rework (QF/PDQC/QC/016)' : null,
+          qcMetrics: cleanMetrics([
+            { label: 'Verifikasi bahan rework', value: d.rework?.qc_verifikasi || '' },
+            { label: 'Visual / FM', value: d.rework?.qc_visual_fm || '', spec: 'OK / OK' },
+            { label: 'Brix / TS', value: d.rework?.qc_brix_ts || '' },
+            { label: 'Viskositas', value: d.rework?.qc_viskositas || '' },
+            { label: 'Density', value: d.rework?.qc_density || '' },
+            { label: 'Screening Test', value: d.rework?.qc_screening || '' },
+            { label: 'Cuptest Wangi', value: d.rework?.qc_wangi || '' },
+            { label: 'Cuptest Pahit', value: d.rework?.qc_pahit || '' },
+            { label: 'Cuptest Asam', value: d.rework?.qc_asam || '' },
+            { label: 'Status', value: d.rework?.qc_status || '', spec: 'OK' },
+          ]),
+          prodTable: d.rework?.raw_rows?.length ? {
+            pic: 'Produksi',
+            title: `Tabel Proses Rework (${d.rework.table})`,
+            tableName: d.rework.table,
+            rows: d.rework.raw_rows,
+            columns: d.rework.columns || [],
+          } : null,
+          qcTable: d.rework?.qc_raw_rows?.length ? {
+            pic: 'QC',
+            title: `Tabel Analisa Kualitas Rework (${d.rework.qc_table})`,
+            tableName: d.rework.qc_table,
+            rows: d.rework.qc_raw_rows,
+            columns: d.rework.qc_columns || [],
+          } : null,
           paTable: d.pa?.tables?.rework?.rows?.length ? {
             pic: 'PA',
             title: `Tabel Verifikasi Sanitasi CIP Tank Rework (${d.pa.tables.rework.tableName})`,
@@ -1196,7 +1227,7 @@ function buildClusterData(traceResult, tower = '1') {
           } : null,
           pic: {
             operasional: d.rework?.operator || '',
-            qc: '',
+            qc: d.rework?.qc_pic || '',
             pa: d.pa?.cip?.rework?.pic || '',
           },
         },
@@ -1226,10 +1257,10 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Waktu dan hasil verifikasi/validasi CCP', value: d.packing?.dehumidifier ? withPrefix(d.packing.dehumidifier, 'Dehumidifier:') : '' },
             { label: 'Suhu dan RH ruang packing', value: d.packing?.suhu_rh_packing || '' },
             { label: 'Checklist kebersihan area packing', value: '' },
-            { label: 'No Lot/Batch karton', value: '' },
-            { label: 'Nama supplier karton', value: '' },
-            { label: 'No Lot/Batch plastik', value: '' },
-            { label: 'Nama supplier plastik', value: '' },
+            { label: 'No Lot/Batch karton', value: d.packing?.lot_karton || d.fgw?.lot_karton || '' },
+            { label: 'Nama supplier karton', value: d.packing?.supplier_karton || d.fgw?.karton_supplier || '' },
+            { label: 'No Lot/Batch plastik', value: d.packing?.lot_plastik || d.fgw?.lot_plastik || '' },
+            { label: 'Nama supplier plastik', value: d.packing?.supplier_plastik || d.fgw?.supplier_plastik || '' },
             { label: 'Catatan abnormalitas proses', value: d.packing?.abnormalitas || '' },
             { label: 'Berat box', value: d.packing?.berat_box || '' },
             { label: 'Total output produk', value: cleanVal(d.packing?.total_output) !== '' ? cleanVal(d.packing?.total_output) : (d.packing?.total_output_kg ? withUnit(d.packing.total_output_kg, 'kg') : '') },
@@ -1390,8 +1421,8 @@ function buildClusterData(traceResult, tower = '1') {
           title: 'INCOMING BAHAN KEMAS',
           refDoc: 'Form F/SC/02.6, F/SC/02.11 & F/QC/01.030',
           isAvailable: hasFgwKemas,
-          pendingPicName: hasFgwKemas ? 'FGW & QC' : 'FGW & QC (Data belum ada di database)',
-          noticeText: 'Data Kedatangan Bahan Kemasan Karton & Plastik belum ada di database MySQL.',
+          pendingPicName: hasFgwKemas ? 'FGW & QC' : 'FGW (Data tidak ditemukan di database)',
+          noticeText: hasFgwKemas ? '' : 'Data Kedatangan Bahan Kemasan Karton & Plastik tidak ditemukan di database MySQL.',
           operationalTitle: 'Data Kedatangan Bahan Kemasan Karton & Plastik',
           prodRole: 'FGW',
           sections: [
@@ -1463,7 +1494,40 @@ function buildClusterData(traceResult, tower = '1') {
             },
           ],
           qcMetrics: [],
-          prodTable: null,
+          fgwKemasGroups: (() => {
+            const rows = d.fgw?.raw_rows || [];
+            if (!rows.length) return [];
+            const mapRow = (r, idx) => {
+              const qty = Number(r.jumlah_keluar) > 0 ? Number(r.jumlah_keluar) : Number(r.jumlah_barang || 0);
+              const sat = String(r.satuan || 'PCS').trim().toUpperCase();
+              return {
+                no: idx + 1,
+                tgl_kedatangan: formatFlowDate(r.tgl_kedatangan) || '-',
+                suplier: r.suplier || '-',
+                plat_nomor: r.plat_nomor || '-',
+                no_po: r.no_po || '-',
+                no_batch: r.no_batch || '-',
+                pallet: r.pallet || '-',
+                no_bon_packing: r.no_bon_packing || '-',
+                tanggal_keluar: formatFlowDate(r.tanggal_keluar) || '-',
+                jumlah: qty > 0 ? `${Math.round(qty).toLocaleString('id-ID')} ${sat}` : '-',
+                status: r.status || '-',
+              };
+            };
+            const kartonRows = rows.filter((r) => /karton/i.test(String(r.nama_barang || ''))).map(mapRow);
+            const plastikRows = rows.filter((r) => /plastik/i.test(String(r.nama_barang || ''))).map(mapRow);
+            const groups = [];
+            if (kartonRows.length) groups.push({ key: 'karton', title: 'Rincian Kedatangan & Serah Terima Karton', dotClass: 'bg-amber-700', headerClass: 'bg-amber-50/70 border-amber-200/80', borderClass: 'border-amber-200/90', countClass: 'text-amber-900', rows: kartonRows });
+            if (plastikRows.length) groups.push({ key: 'plastik', title: 'Rincian Kedatangan & Serah Terima Plastik', dotClass: 'bg-indigo-600', headerClass: 'bg-indigo-50/70 border-indigo-200/80', borderClass: 'border-indigo-200/90', countClass: 'text-indigo-900', rows: plastikRows });
+            return groups;
+          })(),
+          prodTable: hasFgwKemas ? {
+            pic: 'FGW',
+            title: 'Tabel Incoming & Pengeluaran Bahan Kemas (fgw_incoming_kemas)',
+            tableName: 'fgw_incoming_kemas',
+            rows: d.fgw?.raw_rows || [],
+            columns: Object.keys((d.fgw?.raw_rows || [])[0] || {}),
+          } : null,
           qcTable: null,
           pic: { operasional: d.fgw?.karton_pic_fgw || '', qc: d.fgw?.qc_karton_pic || '' },
         },
@@ -1510,17 +1574,27 @@ function buildClusterData(traceResult, tower = '1') {
                 colSpan: 'sm:col-span-2 lg:col-span-3',
               });
             }
-            if (dist.rework_info) {
-              list.push({
-                label: 'Pemisahan BO / Rework ke Produksi',
-                value: dist.rework_info,
-                badge: 'DIPISAH',
-                colSpan: 'sm:col-span-2 lg:col-span-3',
-              });
-            }
             return list;
           })()),
           distribusiBreakdown: d.distribusi?.shipment_breakdown || [],
+          distribusiRework: (d.distribusi && (d.distribusi.rework_rows?.length > 0 || d.distribusi.rework_info))
+            ? {
+                totalBox: d.distribusi.rework_box || 0,
+                sjList: d.distribusi.rework_sj || '-',
+                targetList: d.distribusi.rework_targets || '-',
+                rows: (d.distribusi.rework_rows || []).map((r, idx) => ({
+                  no: idx + 1,
+                  tanggal_keluar: formatFlowDate(r.tanggal_keluar || r.tanggal_produksi) || '-',
+                  no_sj: r.no_sj || '-',
+                  tujuan: r.tujuan || 'PRODUKSI',
+                  kode_bo: r.kode_bo || '',
+                  batch_rework: r.batch_rework || '-',
+                  jumlah_box: parseInt(r.jumlah_in_box || r.jumlah_out_box || 0, 10),
+                  berat_kg: Math.round(parseFloat(r.berat_out_kg || r.berat_in_kg || 0) * 100) / 100,
+                  pallet: r.pallet || '-',
+                })),
+              }
+            : null,
           qcTitle: 'Verifikasi Dokumen & Pelepasan Pengiriman',
           qcRole: 'QC',
           qcMetrics: cleanMetrics([

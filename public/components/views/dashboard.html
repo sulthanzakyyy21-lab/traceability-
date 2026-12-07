@@ -424,12 +424,31 @@
                 :value="scanActiveDivision"
                 @change="setScanDivision($event.target.value)"
                 class="bento-select-pill pr-8 appearance-none"
+                aria-label="Filter Divisi"
               >
                 <option value="all">Semua Divisi (45 Tabel)</option>
                 <option value="Produksi">Divisi Produksi (11 Tabel)</option>
                 <option value="QC">Divisi QC (22 Tabel)</option>
                 <option value="PA">Divisi PA (8 Tabel)</option>
                 <option value="RMW">Divisi RMW (4 Tabel)</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-[#637572]">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Year Filter Pill Dropdown -->
+            <div class="relative">
+              <select
+                :value="scanActiveYear"
+                @change="setScanYear($event.target.value)"
+                class="bento-select-pill pr-8 appearance-none"
+                aria-label="Filter Tahun Anomali"
+              >
+                <option value="all">Semua Tahun (2025+)</option>
+                <option v-for="yr in availableScanYears" :key="yr" :value="yr">Tahun {{ yr }}</option>
               </select>
               <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-[#637572]">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
@@ -467,10 +486,14 @@
               </button>
             </div>
 
-            <!-- Active Division Filter Indicator -->
+            <!-- Active Division & Year Filter Indicators -->
             <span v-if="scanActiveDivision !== 'all'" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#dff0ed] text-[#0f5c55] border border-teal-200">
               Divisi: {{ scanActiveDivision }}
               <button type="button" @click="setScanDivision('all')" class="hover:text-rose-700 font-bold ml-1 cursor-pointer" title="Tampilkan semua divisi">&times;</button>
+            </span>
+            <span v-if="scanActiveYear !== 'all'" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#dff0ed] text-[#0f5c55] border border-teal-200">
+              Tahun: {{ scanActiveYear }}
+              <button type="button" @click="setScanYear('all')" class="hover:text-rose-700 font-bold ml-1 cursor-pointer" title="Tampilkan semua tahun">&times;</button>
             </span>
           </div>
         </div>
@@ -501,7 +524,7 @@
             </div>
             <h3 class="text-sm font-bold text-slate-900">Tidak Ada Baris Bermasalah</h3>
             <p class="text-xs text-slate-500 mt-1">
-              Seluruh tabel pada filter ini bersih dari error data sejak tahun 2025.
+              Seluruh tabel pada filter ini bersih dari error data {{ scanActiveYear === 'all' ? 'sejak tahun 2025' : 'tahun ' + scanActiveYear }}.
               <button type="button" @click="scanViewFilter = 'all'" class="text-[#0f5c55] font-bold hover:underline ml-1 cursor-pointer">Lihat semua tabel</button>
             </p>
           </div>
@@ -605,7 +628,7 @@
         <!-- Card Footer -->
         <div class="mt-4 pt-3 border-t border-[#e1e7e5] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#637572]">
           <span v-if="scanHasAnyScanned">
-            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ scanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ scanData?.scannedTables || 45 }} tabel)
+            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ yearFilteredScanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ yearFilteredScanData?.scannedTables || 45 }} tabel{{ scanActiveYear !== 'all' ? ' • Tahun ' + scanActiveYear : '' }})
           </span>
           <span v-else>Belum ada data pemindaian tersimpan</span>
           <span>Database MySQL: <strong class="text-[#13201e]">Active</strong> &bull; Mode Read-Only</span>

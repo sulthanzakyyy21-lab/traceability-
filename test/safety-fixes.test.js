@@ -311,4 +311,33 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     walk(serverDir);
   });
 
+  test('FIX-8: Export Form F/QC/01.030 menghasilkan buffer .xlsx valid dengan merge & struktur tabel lengkap', () => {
+    const xlsx = require('xlsx');
+    const { buildFormWorkbook } = require('../server/routes/formExportRoute');
+    const buf = buildFormWorkbook({
+      filenameBase: 'Form_F-QC-01.030_A370_26',
+      woCode: 'WO-2026-001',
+      batch: 'A370/26',
+      infoRows: [['Area', 'SJA Sukodono', 'Auditor', 'Pak Armando']],
+      identityRows: [['Nama Produk', 'IC 3 BR', 'Kategori Produk', '-']],
+      flowRows: [
+        { flowName: 'Flow 1', flowRowSpan: 2, blockRowSpan: 2, isHeader: false, label: 'Posisi Produk', value: 'Dikirim', docs: 'SJ FGW', pic: 'FGW' },
+        { flowName: '', flowRowSpan: 0, blockRowSpan: 0, isHeader: false, label: 'Jumlah', value: '200 Box', docs: '', pic: '' },
+      ],
+      signatures: [
+        { role: 'Dibuat Oleh:', name: 'Frengky', title: 'PIC Pelaksana Produksi' },
+        { role: 'Diperiksa Oleh:', name: 'Meisy', title: 'Auditee' },
+        { role: 'Disetujui Oleh:', name: 'Armando', title: 'Auditor QA' },
+        { role: 'Diketahui Oleh:', name: 'Suhendar', title: 'FSTL' },
+      ],
+      footerText: 'PT. Santos Jaya Abadi • Form F/QC/01.030 Rev.01',
+    });
+    assert.ok(Buffer.isBuffer(buf) && buf.length > 500, 'Output harus berupa buffer XLSX valid');
+    const wb = xlsx.read(buf, { type: 'buffer' });
+    assert.deepStrictEqual(wb.SheetNames, ['Form F-QC-01.030']);
+    const aoa = xlsx.utils.sheet_to_json(wb.Sheets['Form F-QC-01.030'], { header: 1 });
+    assert.ok(aoa.some((r) => r.includes('PT. SANTOS JAYA ABADI')));
+    assert.ok(aoa.some((r) => r.includes('Flow 1') && r.includes('Posisi Produk') && r.includes('Dikirim')));
+  });
+
 });

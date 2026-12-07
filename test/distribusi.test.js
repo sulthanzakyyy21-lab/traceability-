@@ -13,11 +13,13 @@ const { TABLE_COLUMNS_MAP } = require('../server/tableConfig');
 const CSV_HEADERS = [
   'ASAL BARANG', 'TANGGAL PRODUKSI', 'NAMA BARANG', 'STATUS', 'KODE BO', 'BATCH',
   'PALLET', 'LOKASI', 'JUMLAH IN (BOX)', 'BERAT IN (KG)', 'START_NO', ' - ', 'END_NO',
-  'no KARTON BARU', 'NO. URUT', 'PLAN KIRIM', '1', '2', '3', 'DIALOKASI UNTUK',
+  'no KARTON BARU', 'NO. URUT', 'PLAN KIRIM', 'plan_1', 'plan_2', 'plan_3', 'DIALOKASI UNTUK',
   'INFO PERUBAHAN', 'Batch Rework', 'TANGGAL KELUAR', 'NO POL', 'NO CONTAINER',
   'NAMA TRANSPORTER', 'NO. SJ', 'NO PO', 'TUJUAN', 'JUMLAH OUT (BOX)', 'BERAT OUT (KG)',
   'STOCK', 'BULAN PRODUKSI', 'TAHUN PRODUKSI', 'BULAN KELUAR', 'TAHUN KELUAR',
-  'TANGGAL BEST BEFORE', 'PENYEBARAN', 'Keterangan', 'Sisa Box'
+  'TANGGAL BEST BEFORE', 'PENYEBARAN', 'Keterangan', 'Sisa Box',
+  'month_to_best_before', 'wo', 'palet_awal', 'rak', 'rak2', 'rework_flag',
+  'opname', 'bo', 'rework_status', 'wo_2021', 'ddd', 'open_no'
 ];
 const CSV_HEADER_LINE = CSV_HEADERS.join(';');
 

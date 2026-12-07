@@ -97,7 +97,7 @@ async function syncRoastingTableByName(tableName, force = false) {
   else throw new Error(`Tabel roasting tidak dikenal: ${tableName}`);
 
   const { syncAndScanRoastingOrUpbm } = require('./syncScannerBridge');
-  syncAndScanRoastingOrUpbm(tableName, token).catch(() => {});
+  await syncAndScanRoastingOrUpbm(tableName, token);
   return res;
 }
 

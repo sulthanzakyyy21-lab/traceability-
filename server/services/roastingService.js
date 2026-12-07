@@ -158,9 +158,9 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       } catch (_) {}
     }
 
-    const rawOps = uniqueJoin(roastRows.map((r) => r['Nama Petugas']), ', ');
     const notFound = 'Data tidak ditemukan';
-    const upbmOps = rawOps || notFound;
+    // Tabel UPBM MySQL hanya menyimpan shift/team, bukan nama operator
+    const upbmOps = notFound;
     const upbmTotalDisplay = '-'; // Sesuai instruksi audit, dikosongkan karena nilai sama dengan Mass Balance
 
     // Abnormalitas UPBM: jika tidak ada kecacatan nyata di proses pengisian silo, isi 'tidak ada'

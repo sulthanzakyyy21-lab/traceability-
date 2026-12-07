@@ -122,6 +122,10 @@ router.get('/', async (req, res) => {
     // 0. Packing stage
     result.packing = await getPackingFlow(batch, tahun, effectiveTower);
 
+    // 0.5. Rework stage (Flow 3: proses_rework + qc_rework + fgw_distribusi.batch_rework)
+    const { getReworkFlow } = require('../services/reworkService');
+    result.rework = await getReworkFlow(batch, tahun, effectiveTower, normalizedBatchFull);
+
     // 1. Dryer stage
     result.dryer = await getDryerFlow(batch, tahun, effectiveTower);
 
@@ -160,6 +164,12 @@ router.get('/', async (req, res) => {
     // 6.6. Finished Goods Distribution stage (FGW)
     const { getDistribusiFlow } = require('../services/distribusiService');
     result.distribusi = await getDistribusiFlow(normalizedBatchFull, tahun);
+
+    // 6.7. Packaging Usage -> FGW Incoming Bahan Kemas chain (Flow 2 & Flow 12)
+    const { getKemasTraceFlow } = require('../services/kemasTraceService');
+    const { packingPatch, fgw } = await getKemasTraceFlow(effectiveTower, result.packing);
+    if (packingPatch && result.packing) Object.assign(result.packing, packingPatch);
+    result.fgw = fgw;
 
     // 7. Manual Verifications from DB (Human-in-the-Loop)
     const { getVerification } = require('../services/verificationService');

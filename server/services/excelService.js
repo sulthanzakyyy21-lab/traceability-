@@ -77,6 +77,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   }
 
   if (rowsToProcess.length === 0) {
+    await syncAndScanExcelTable(tableName, workbook, rejectedRows);
     return { imported: 0, duplicates: inBatchDuplicates, table: tableName, message: 'Tidak ada baris data unik untuk diproses. Database tidak diubah.' };
   }
 
@@ -87,7 +88,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   );
 
   if (toInsert.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {
-    syncAndScanExcelTable(tableName, workbook, rejectedRows).catch(() => {});
+    await syncAndScanExcelTable(tableName, workbook, rejectedRows);
     return {
       imported: 0,
       duplicates: inBatchDuplicates + dbDuplicates,
@@ -128,7 +129,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
     const rejSuffix = rejectedRows.length > 0 ? ` | ${rejectedRows.length} catatan anomali (lihat Scanner).` : '';
     const msg = `Berhasil Sinkronisasi: ${details} di ${tableName}.${rejSuffix}`;
 
-    syncAndScanExcelTable(tableName, workbook, rejectedRows).catch(() => {});
+    await syncAndScanExcelTable(tableName, workbook, rejectedRows);
 
     return { imported: totalInserted, updated: totalUpdated, deleted: totalDeleted, duplicates: inBatchDuplicates, rejected: rejectedRows.length, table: tableName, message: msg };
   } catch (err) {

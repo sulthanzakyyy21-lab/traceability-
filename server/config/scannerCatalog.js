@@ -170,9 +170,20 @@ function buildCatalog() {
 
 const SCANNER_CATALOG = buildCatalog();
 const SCANNER_CATALOG_MAP = Object.fromEntries(SCANNER_CATALOG.map((item) => [item.key, item]));
+const SEQUENTIAL_BATCH_TABLES = new Set([
+  'extraction_tower_1', 'extraction_tower_2',
+  'evaporation_tower_1', 'evaporation_tower_2',
+  'dryer_tower_1', 'dryer_tower_2',
+  'packing_tower_1', 'packing_tower_2',
+  'qc_dryer_t1', 'qc_feed_tank_t1', 'qc_final_tank_t1', 'qc_evaporasi_t1', 'qc_tank_system_t1',
+  'qc_pure_aroma_t1', 'qc_hydro_t1', 'qc_aroma_t1', 'qc_grinding_t1', 'qc_mesh_t1',
+  'qc_dryer_t2', 'qc_feed_tank_t2', 'qc_final_tank_t2', 'qc_evaporasi_t2', 'qc_tank_system_t2',
+  'qc_pure_aroma_t2', 'qc_hydro_t2', 'qc_aroma_t2', 'qc_grinding_t2', 'qc_mesh_t2',
+]);
 
 module.exports = {
   DIVISIONS,
   SCANNER_CATALOG,
   SCANNER_CATALOG_MAP,
+  SEQUENTIAL_BATCH_TABLES,
 };

@@ -314,4 +314,76 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     }
   });
 
+  test('SCAN-12: Deteksi batch lompat pada Dryer & QC (28 tabel) serta suffix A064/26 A & 313.A + issue_year', () => {
+    const { parseBatchNumber, extractYearHintFromBatch } = require('../server/services/scannerHelpers');
+    assert.strictEqual(parseBatchNumber('A064/26 A'), 64);
+    assert.strictEqual(parseBatchNumber('B110/26 C'), 110);
+    assert.strictEqual(parseBatchNumber('A434/26 - A'), 434);
+    assert.strictEqual(parseBatchNumber('313.A'), 313);
+    assert.strictEqual(extractYearHintFromBatch('A064/26 A'), 2026);
+
+    // Dryer Tower 1: 517-A -> 527-A (jump warning) -> 527-B -> 517-C (backward error)
+    const dCols = TABLE_COLUMNS_MAP.dryer_tower_1;
+    const mkDryer = (tgl, batch) => {
+      const r = new Array(dCols.length).fill('');
+      r[0] = `${tgl} 08:00:00`; r[1] = tgl; r[2] = '08:00'; r[3] = 'Operator'; r[4] = 'Shift 1'; r[5] = 'Team A'; r[6] = batch;
+      return r;
+    };
+    const wbDryer = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbDryer, xlsx.utils.aoa_to_sheet([
+      dCols,
+      mkDryer('2026-11-27', '517-A'),
+      mkDryer('2026-11-28', '527-A'),
+      mkDryer('2026-11-28', '527-B'),
+      mkDryer('2026-11-27', '517-C'),
+    ]), 'DRYER T1');
+    const resDryer = scanExcelTable(SCANNER_CATALOG_MAP.dryer_tower_1, wbDryer);
+    assert.ok(resDryer.issues.some((i) => i.excel_row === 3 && i.severity === 'warning' && i.reason.includes('melompat') && i.issue_year === 2026));
+    assert.ok(resDryer.issues.some((i) => i.excel_row === 5 && i.severity === 'error' && i.reason.includes('mundur') && i.issue_year === 2026));
+
+    // QC Feed Tank T1: A064/26 A -> A064/26 B -> A065/26 A aman, lalu A065/26 A -> A068/26 A terdeteksi lompat
+    const qCols = TABLE_COLUMNS_MAP.qc_feed_tank_t1;
+    const mkQc = (tgl, batch) => {
+      const r = new Array(qCols.length).fill('');
+      r[0] = `${tgl} 08:00:00`; r[1] = 'IC3'; r[2] = 'FTC01'; r[3] = batch; r[4] = tgl; r[5] = '08:00';
+      return r;
+    };
+    const wbQc = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbQc, xlsx.utils.aoa_to_sheet([
+      qCols,
+      mkQc('2026-02-10', 'A064/26 A'),
+      mkQc('2026-02-10', 'A064/26 B'),
+      mkQc('2026-02-11', 'A065/26 A'),
+      mkQc('2026-02-12', 'A068/26 A'),
+    ]), 'FEED TANK');
+    const resQc = scanExcelTable(SCANNER_CATALOG_MAP.qc_feed_tank_t1, wbQc);
+    assert.strictEqual(resQc.issues.length, 1);
+    assert.strictEqual(resQc.issues[0].excel_row, 5);
+    assert.strictEqual(resQc.issues[0].issue_year, 2026);
+    assert.ok(resQc.issues[0].reason.includes('melompat'));
+  });
+
+  test('SCAN-13: Baris template kosong dgn ID_No & Stamp 30/12/1899 (00:00:00) pada Extraction T2 tidak masuk peringatan import', () => {
+    const { parseSheetRowsWithRejections } = require('../server/utils/importRejectionLogger');
+    const cols = TABLE_COLUMNS_MAP.extraction_tower_2;
+    const mkExt = (id, stamp, tgl, batch) => {
+      const r = new Array(cols.length).fill('');
+      r[0] = id; r[1] = stamp; r[2] = tgl;
+      if (batch) { r[3] = 'Shift 2'; r[4] = 'Team D'; r[5] = batch; r[6] = 'IC1 SD'; r[8] = '5'; }
+      return r;
+    };
+    const ws = xlsx.utils.aoa_to_sheet([
+      cols,
+      mkExt('16328', '2026-11-30 19:35:00', '2026-11-30', '592'),
+      mkExt('16333', '00:00:00', '', ''),
+      mkExt('16334', '30/12/1899 0:00:00', '', ''),
+    ]);
+    const { incomingRows, rejectedRows } = parseSheetRowsWithRejections(
+      ws, cols, cols.map((_, i) => i), 1, 3,
+      { xlsx, isPacking: false, isExtraction: true, isEvap: false, sanitizePackingRow: (r) => r, excelCellToString: (c) => (c ? String(c.v ?? '') : null) }
+    );
+    assert.strictEqual(incomingRows.length, 1, 'Hanya baris aktif 16328 yang masuk database');
+    assert.strictEqual(rejectedRows.length, 0, 'Baris template kosong 16333/16334 tidak boleh masuk peringatan [IMPORT]');
+  });
+
 });
