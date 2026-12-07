@@ -6177,7 +6177,8 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-xs">
-              <tr v-for="u in usersList" :key="u.id" @click="focusAccountMatrix(u)" class="hover:bg-slate-50/80 transition-colors cursor-pointer" :class="matrixHighlightRole === u.role && matrixHighlightLevel === (u.job_level || '') ? 'bg-teal-50/40' : ''">
+              <template v-for="u in usersList" :key="u.id">
+              <tr @click="focusAccountMatrix(u)" class="hover:bg-slate-50/80 transition-colors cursor-pointer" :class="matrixHighlightRole === u.role && matrixHighlightLevel === (u.job_level || '') ? 'bg-teal-50/40' : ''">
                 <td class="py-3.5 pr-4 align-top">
                   <div class="font-bold text-slate-900">{{ u.full_name }}</div>
                   <div class="flex items-center gap-2 mt-0.5 flex-wrap">
@@ -6192,13 +6193,13 @@
                     <div class="mt-2 flex items-center gap-2 flex-wrap">
                       <select v-model="u.nextRole" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800">
                         <option disabled value="">Divisi</option>
-                        <option v-for="r in ['produksi','qc','fgw','rmw','pa']" :key="r" :value="r">{{ r.toUpperCase() }}</option>
+                        <option v-for="r in ['produksi','qc','fgw','rmw','pa','viewer']" :key="r" :value="r">{{ r.toUpperCase() }}</option>
                       </select>
-                      <select v-model="u.nextLevel" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800">
+                      <select v-if="u.nextRole !== 'viewer'" v-model="u.nextLevel" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800">
                         <option disabled value="">Jabatan</option>
                         <option v-for="j in ['staff','spv','manager']" :key="j" :value="j">{{ j.toUpperCase() }}</option>
                       </select>
-                      <button type="button" :disabled="!u.nextRole || !u.nextLevel" @click.stop="assignUser(u)" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-slate-800 disabled:opacity-45 cursor-pointer">Simpan</button>
+                      <button type="button" :disabled="!u.nextRole || (u.nextRole !== 'viewer' && !u.nextLevel)" @click.stop="assignUser(u)" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-slate-800 disabled:opacity-45 cursor-pointer">Simpan</button>
                     </div>
                   </details>
                 </td>
@@ -6207,10 +6208,44 @@
                   <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold" :class="u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span>
                 </td>
                 <td class="py-3.5 pl-3 align-top text-right">
-                  <button v-if="authUser?.id !== u.id" type="button" @click.stop="toggleUserActive(u)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition active:scale-95">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                  <div v-if="authUser?.id !== u.id" class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                    <button type="button" @click.stop="openResetPasswordRow(u)" class="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/70 hover:bg-amber-100 text-[11.5px] font-bold text-amber-900 cursor-pointer transition active:scale-95">Reset Sandi</button>
+                    <button type="button" @click.stop="toggleUserActive(u)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11.5px] font-bold text-slate-700 cursor-pointer transition active:scale-95">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                    <button type="button" @click.stop="deleteUserAccount(u)" class="px-2.5 py-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-[11.5px] font-bold text-rose-700 cursor-pointer transition active:scale-95">Hapus</button>
+                  </div>
                   <span v-else class="text-[11px] font-semibold text-slate-400">Akun aktif Anda</span>
                 </td>
               </tr>
+              <tr v-if="resetPassUser?.id === u.id" @click.stop class="bg-amber-50/60 border-b border-amber-200/80">
+                <td colspan="5" class="px-4 py-3">
+                  <form @submit.prevent="submitResetPassword" class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="text-xs font-bold text-slate-800">
+                      Reset Sandi <span class="font-mono text-[#0f625c]">@{{ u.username }}</span>
+                      <span class="ml-1.5 font-mono text-[10.5px] text-slate-500">({{ (resetPassValue || '').length }}/15 min.)</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 flex-1 md:justify-end">
+                      <input
+                        v-model="resetPassValue"
+                        :type="resetPassShow ? 'text' : 'password'"
+                        required
+                        minlength="15"
+                        placeholder="Kata sandi baru min. 15 karakter (NIST SP 800-63B-4)"
+                        class="w-full sm:w-72 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:border-[#0f625c]"
+                      />
+                      <button type="button" @click="resetPassShow = !resetPassShow" class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center cursor-pointer" title="Tampilkan / Sembunyikan Sandi">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                      </button>
+                      <button type="button" @click="generateResetPassphrase" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold text-[#0f625c] cursor-pointer">Sandi Acak</button>
+                      <button type="submit" :disabled="resetPassLoading" class="px-3.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer disabled:opacity-60">{{ resetPassLoading ? 'Menyimpan...' : 'Simpan Sandi' }}</button>
+                      <button type="button" @click="cancelResetPasswordRow" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer">Batal</button>
+                    </div>
+                  </form>
+                </td>
+              </tr>
+              </template>
             </tbody>
           </table>
         </div>
@@ -9002,8 +9037,8 @@
 </template>
 
 <script src="/js/divisionWorkspace.js?v=3"></script>
-<script src="/js/accessMatrixData.js?v=2.1"></script>
-<script src="/js/app-main.js?v=10.4"></script>
+<script src="/js/accessMatrixData.js?v=2.2"></script>
+<script src="/js/app-main.js?v=10.5"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

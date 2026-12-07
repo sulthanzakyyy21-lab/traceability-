@@ -55,8 +55,19 @@ window.SJA_ACCESS_MATRIX = {
       }
     },
     {
-      module: 'Dashboard Integritas, Data Ingestion & Google Sync',
-      endpoint: '/api/import, /api/gsheet, /api/scanner',
+      module: 'Dashboard Integritas Data per Area (Scanner)',
+      endpoint: '/api/scanner/* (terfilter role)',
+      access: {
+        admin: { level: 'full', text: 'Semua Area' },
+        staff: { level: 'scoped', text: 'Area sendiri' },
+        spv: { level: 'scoped', text: 'Area sendiri' },
+        manager: { level: 'scoped', text: 'Area sendiri' },
+        viewer: { level: 'none', text: 'Terkunci' }
+      }
+    },
+    {
+      module: 'Data Ingestion, Explorer & Google Sync',
+      endpoint: '/api/import, /api/gsheet',
       access: {
         admin: { level: 'full', text: 'Penuh' },
         staff: { level: 'none', text: 'Ditolak' },
@@ -66,10 +77,10 @@ window.SJA_ACCESS_MATRIX = {
       }
     },
     {
-      module: 'Setting: Kelola Akun, Backup/Restore & Audit Log Global',
+      module: 'Setting: Kelola Akun (Buat, Penugasan, Reset Sandi, Hapus), Backup & Audit Log',
       endpoint: '/api/auth/users*, /api/backup*, /api/audit-logs',
       access: {
-        admin: { level: 'full', text: 'Penuh' },
+        admin: { level: 'full', text: 'Khusus Super Admin' },
         staff: { level: 'none', text: 'Ditolak' },
         spv: { level: 'none', text: 'Ditolak' },
         manager: { level: 'none', text: 'Ditolak' },

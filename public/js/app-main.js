@@ -133,6 +133,10 @@ createApp({
     const userMsg = ref('');
     const userErr = ref('');
     const userForm = reactive({ username: '', full_name: '', role: 'produksi', job_level: '', department: '', password: '' });
+    const resetPassUser = ref(null);
+    const resetPassValue = ref('');
+    const resetPassShow = ref(false);
+    const resetPassLoading = ref(false);
 
     async function fetchBackups() {
       if (!isAdmin.value) return;
@@ -282,7 +286,7 @@ createApp({
         if (data.success) {
           usersList.value = (data.users || []).map((u) => ({
             ...u,
-            nextRole: ['produksi', 'qc', 'fgw', 'rmw', 'pa'].includes(u.role) ? u.role : '',
+            nextRole: ['produksi', 'qc', 'fgw', 'rmw', 'pa', 'viewer'].includes(u.role) ? u.role : '',
             nextLevel: ['staff', 'spv', 'manager'].includes(u.job_level) ? u.job_level : '',
           }));
         }
@@ -303,13 +307,89 @@ createApp({
       if (activeTab.value === 'users') activeTab.value = 'dashboard';
     }
 
-    function generateReadablePassphrase() {
+    function buildStrongPassphrase() {
       const words = ['Kopi', 'Santos', 'Jaya', 'Arabica', 'Robusta', 'Tower', 'Roast', 'Plant'];
       const w1 = words[Math.floor(Math.random() * words.length)];
       const w2 = words[Math.floor(Math.random() * words.length)];
       const num = Math.floor(1000 + Math.random() * 9000);
-      userForm.password = `${w1}-${w2}-${num}!Sja`;
+      return `${w1}-${w2}-${num}!Sja`;
+    }
+
+    function generateReadablePassphrase() {
+      userForm.password = buildStrongPassphrase();
       userFormShowPass.value = true;
+    }
+
+    function openResetPasswordRow(u) {
+      if (!isAdmin.value || !u?.id) return;
+      if (resetPassUser.value?.id === u.id) {
+        cancelResetPasswordRow();
+        return;
+      }
+      resetPassUser.value = u;
+      resetPassValue.value = '';
+      resetPassShow.value = false;
+      userErr.value = '';
+      userMsg.value = '';
+    }
+
+    function cancelResetPasswordRow() {
+      resetPassUser.value = null;
+      resetPassValue.value = '';
+      resetPassShow.value = false;
+    }
+
+    function generateResetPassphrase() {
+      resetPassValue.value = buildStrongPassphrase();
+      resetPassShow.value = true;
+    }
+
+    async function submitResetPassword() {
+      if (!isAdmin.value || !resetPassUser.value?.id || resetPassLoading.value) return;
+      resetPassLoading.value = true;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch(`/api/auth/users/${resetPassUser.value.id}/reset-password`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+          body: JSON.stringify({ newPassword: resetPassValue.value }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          userErr.value = data.message || 'Gagal mereset kata sandi.';
+          return;
+        }
+        userMsg.value = data.message || 'Kata sandi berhasil direset.';
+        cancelResetPasswordRow();
+      } catch {
+        userErr.value = 'Gagal menghubungi server saat mereset kata sandi.';
+      } finally {
+        resetPassLoading.value = false;
+      }
+    }
+
+    async function deleteUserAccount(u) {
+      if (!isAdmin.value || !u?.id || authUser.value?.id === u.id) return;
+      if (!confirm(`Hapus permanen akun @${u.username} (${u.full_name})? Tindakan ini tidak dapat dibatalkan.`)) return;
+      userMsg.value = '';
+      userErr.value = '';
+      try {
+        const res = await fetch(`/api/auth/users/${u.id}`, {
+          method: 'DELETE',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          userErr.value = data.message || 'Gagal menghapus akun.';
+          return;
+        }
+        if (resetPassUser.value?.id === u.id) cancelResetPasswordRow();
+        userMsg.value = data.message || 'Akun berhasil dihapus.';
+        await fetchUsers();
+      } catch {
+        userErr.value = 'Gagal menghubungi server saat menghapus akun.';
+      }
     }
 
     async function submitCreateUser() {
@@ -340,12 +420,12 @@ createApp({
     }
 
     async function assignUser(u) {
-      if (!isAdmin.value || !u.nextRole || !u.nextLevel) return;
+      if (!isAdmin.value || !u.nextRole || (u.nextRole !== 'viewer' && !u.nextLevel)) return;
       try {
         const res = await fetch(`/api/auth/users/${u.id}/assignment`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
-          body: JSON.stringify({ role: u.nextRole, job_level: u.nextLevel }),
+          body: JSON.stringify({ role: u.nextRole, job_level: u.nextRole === 'viewer' ? null : u.nextLevel }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.message);
@@ -7283,10 +7363,19 @@ createApp({
       userMsg,
       userErr,
       userForm,
+      resetPassUser,
+      resetPassValue,
+      resetPassShow,
+      resetPassLoading,
       openUsersModal,
       closeUsersModal,
       fetchUsers,
       generateReadablePassphrase,
+      openResetPasswordRow,
+      cancelResetPasswordRow,
+      generateResetPassphrase,
+      submitResetPassword,
+      deleteUserAccount,
       submitCreateUser,
       assignUser,
       toggleUserActive,

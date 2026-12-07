@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { z } = require('zod');
 const { loginUser, getUserProfile, listAllUsers, createNewUser, changeUserPassword, toggleUserStatus } = require('../services/authService');
+const { resetUserPasswordByAdmin, deleteUserByAdmin } = require('../services/userAdminService');
 const { verifyToken, requireRole } = require('../middleware/auth');
 const { validatePasswordPolicy } = require('../utils/passwordPolicy');
 const { loginRateLimiter, recordLoginFailure, resetLoginFailure } = require('../middleware/loginRateLimiter');
@@ -131,6 +132,43 @@ router.patch('/users/:id/toggle', verifyToken, requireRole('admin'), async (req,
     });
   } catch (err) {
     return res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+const adminResetPasswordSchema = z.object({
+  newPassword: z.string().min(1, 'Kata sandi baru wajib diisi').max(128),
+});
+
+router.patch('/users/:id/reset-password', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const parse = adminResetPasswordSchema.safeParse(req.body || {});
+    if (!parse.success) {
+      return res.status(400).json({ success: false, message: parse.error.issues[0]?.message || 'Input sandi tidak valid.' });
+    }
+    const target = await resetUserPasswordByAdmin({
+      targetUserId: req.params.id,
+      newPassword: parse.data.newPassword,
+      actingUserId: req.user.id,
+      actingUsername: req.user.username,
+      ipAddress: req.ip,
+    });
+    return res.json({ success: true, message: `Kata sandi akun '@${target.username}' berhasil direset.` });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/users/:id', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const deleted = await deleteUserByAdmin({
+      targetUserId: req.params.id,
+      actingUserId: req.user.id,
+      actingUsername: req.user.username,
+      ipAddress: req.ip,
+    });
+    return res.json({ success: true, message: `Akun '@${deleted.username}' berhasil dihapus.` });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
