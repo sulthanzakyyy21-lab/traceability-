@@ -78,7 +78,7 @@
   <script src="js/clusterTraceStore.js?v=9.19"></script>
   <script src="js/dataScannerModule.js?v=9.20"></script>
 
-  <link rel="stylesheet" href="/css/custom-styles.css?v=9.19">
+  <link rel="stylesheet" href="/css/custom-styles.css?v=9.21">
   <link rel="stylesheet" href="/css/dashboard-bento.css?v=1.4">
   <link rel="stylesheet" href="/css/data-explorer.css?v=1.0">
 </head>
@@ -453,6 +453,8 @@
         <button
           type="button"
           @click="toggleBatchTraceMenu()"
+          :aria-expanded="batchTraceMenuOpen"
+          aria-controls="batch-submenu-container"
           :class="[
             (activeTab === 'pipeline' || activeTab === 'report') ? 'active' : '',
             !sidebarOpen ? 'sidebar-item-collapsed' : ''
@@ -468,6 +470,17 @@
           </svg>
           <div class="sidebar-label-text sidebar-item-text">
             <span class="truncate font-bold text-[13px]">Batch Traceability</span>
+            <span
+              @click.stop="toggleBatchTraceMenu(true)"
+              class="sidebar-accordion-toggle"
+              :class="{ 'is-open': batchTraceMenuOpen }"
+              :title="batchTraceMenuOpen ? 'Tutup sub-menu Batch Traceability' : 'Buka sub-menu Batch Traceability'"
+              aria-hidden="true"
+            >
+              <svg class="sidebar-menu-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 6 15 12 9 18"></polyline>
+              </svg>
+            </span>
           </div>
         </button>
 
@@ -476,52 +489,85 @@
           class="sidebar-submenu-wrap"
           :class="{ 'is-open': sidebarOpen && batchTraceMenuOpen }"
         >
-          <div id="batch-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
-            <!-- BATCH SUB-MENU SLIDING PILL (120 FPS HARDWARE ACCELERATED) -->
-            <div id="batch-submenu-active-pill" aria-hidden="true"></div>
+          <div class="sidebar-submenu-rail">
+            <div id="batch-submenu-container" class="relative flex flex-col gap-1 py-0.5">
+              <!-- BATCH SUB-MENU SLIDING PILL (120 FPS HARDWARE ACCELERATED) -->
+              <div id="batch-submenu-active-pill" aria-hidden="true"></div>
 
-            <!-- Sub-item 1: Pelacakan Alur Batch -->
+              <!-- Sub-item 1: Pelacakan Alur Batch -->
+              <button
+                type="button"
+                data-sub-tab="pipeline"
+                @click.stop="selectBatchPipeline()"
+                :class="activeTab === 'pipeline'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+                class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Tampilkan peta alur pelacakan batch 8 simpul produksi visual"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'pipeline'
+                      ? 'bg-[#0f625c] ring-2 ring-[#0f625c]/25 scale-110'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Pelacakan Alur Batch</span>
+                </div>
+              </button>
+
+              <!-- Sub-item 2: Form F/QC/01.030 -->
+              <button
+                type="button"
+                data-sub-tab="report"
+                @click.stop="selectBatchReport()"
+                :class="activeTab === 'report'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+                class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Buka dokumen formulir resmi audit F/QC/01.030"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'report'
+                      ? 'bg-[#0f625c] ring-2 ring-[#0f625c]/25 scale-110'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Form F/QC/01.030</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mini-Rail Batch Traceability Chips (Saat Sidebar Tertutup / Collapsed) -->
+        <div
+          class="sidebar-mini-rail-wrap flex flex-col items-center"
+          :class="{ 'is-open': !sidebarOpen && batchTraceMenuOpen }"
+        >
+          <div class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs">
             <button
               type="button"
-              data-sub-tab="pipeline"
               @click.stop="selectBatchPipeline()"
               :class="activeTab === 'pipeline'
-                ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-              title="Tampilkan peta alur pelacakan batch 8 simpul produksi visual"
+                ? 'bg-[#0f625c] text-white font-black shadow-xs'
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
+              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
+              title="Pelacakan Alur Batch"
             >
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
-                  :class="activeTab === 'pipeline'
-                    ? 'bg-[#0f625c] scale-125'
-                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
-                ></span>
-                <span class="truncate">Pelacakan Alur Batch</span>
-              </div>
+              ALUR
             </button>
-
-            <!-- Sub-item 2: Form F/QC/01.030 -->
             <button
               type="button"
-              data-sub-tab="report"
               @click.stop="selectBatchReport()"
               :class="activeTab === 'report'
-                ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1.5 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-              title="Buka dokumen formulir resmi audit F/QC/01.030"
+                ? 'bg-[#0f625c] text-white font-black shadow-xs'
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
+              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
+              title="Form F/QC/01.030"
             >
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
-                  :class="activeTab === 'report'
-                    ? 'bg-[#0f625c] scale-125'
-                    : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
-                ></span>
-                <span class="truncate">Form F/QC/01.030</span>
-              </div>
+              FORM
             </button>
           </div>
         </div>
@@ -562,6 +608,8 @@
         <button
           type="button"
           @click="toggleDataExplorerMenu()"
+          :aria-expanded="dataExplorerMenuOpen"
+          aria-controls="sidebar-submenu-container"
           :class="[
             activeTab === 'pic' ? 'active' : '',
             !sidebarOpen ? 'sidebar-item-collapsed' : ''
@@ -575,6 +623,17 @@
           </svg>
           <div class="sidebar-label-text sidebar-item-text">
             <span class="truncate font-bold text-[13px]">Data Explorer</span>
+            <span
+              @click.stop="toggleDataExplorerMenu(true)"
+              class="sidebar-accordion-toggle"
+              :class="{ 'is-open': dataExplorerMenuOpen }"
+              :title="dataExplorerMenuOpen ? 'Tutup sub-menu Data Explorer' : 'Buka sub-menu Data Explorer'"
+              aria-hidden="true"
+            >
+              <svg class="sidebar-menu-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 6 15 12 9 18"></polyline>
+              </svg>
+            </span>
           </div>
         </button>
 
@@ -583,7 +642,8 @@
           class="sidebar-submenu-wrap"
           :class="{ 'is-open': sidebarOpen && dataExplorerMenuOpen }"
         >
-          <div id="sidebar-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
+          <div class="sidebar-submenu-rail">
+            <div id="sidebar-submenu-container" class="relative flex flex-col gap-0.5 py-0.5">
             <!-- SUB-MENU SLIDING PILL -->
             <div id="submenu-active-pill" aria-hidden="true"></div>
 
@@ -595,8 +655,8 @@
               @click.stop="selectPicFromSidebar(pic)"
               :class="activeTab === 'pic' && selectedPic === pic
                 ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub bg-transparent border-0"
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+              class="relative z-10 w-full min-h-[28px] flex items-center px-3 py-1 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub bg-transparent border-0"
             >
               <div class="flex items-center gap-2 min-w-0">
                 <span
@@ -616,8 +676,8 @@
               @click.stop="selectPicFromSidebar('Semua')"
               :class="activeTab === 'pic' && selectedPic === 'Semua'
                 ? 'text-[#0f625c] font-extrabold'
-                : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-full flex items-center px-2.5 py-1 rounded-lg text-xs transition-colors duration-200 text-left cursor-pointer group/sub bg-transparent border-0"
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+              class="relative z-10 w-full min-h-[28px] flex items-center px-3 py-1 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub bg-transparent border-0"
             >
               <div class="flex items-center gap-2 min-w-0">
                 <span
@@ -629,6 +689,7 @@
                 <span class="truncate">Semua Divisi</span>
               </div>
             </button>
+            </div>
           </div>
         </div>
 
@@ -8229,7 +8290,7 @@
 </Transition>
 </div>
 
-<script src="/js/app-main.js?v=9.20"></script>
+<script src="/js/app-main.js?v=9.21"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
