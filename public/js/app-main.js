@@ -4726,8 +4726,10 @@ createApp({
       setTimeout(updateAllPills, 310);
     });
 
-    function toggleBatchTraceMenu() {
-      if (activeTab.value !== 'pipeline' && activeTab.value !== 'report') {
+    function toggleBatchTraceMenu(onlyAccordion = false) {
+      if (onlyAccordion) {
+        batchTraceMenuOpen.value = !batchTraceMenuOpen.value;
+      } else if (activeTab.value !== 'pipeline' && activeTab.value !== 'report') {
         activeTab.value = 'pipeline';
         batchTraceMenuOpen.value = true;
       } else {
@@ -4735,7 +4737,7 @@ createApp({
       }
       nextTick(() => {
         updateAllPills();
-        if (activeTab.value === 'pipeline') triggerChipAnimation();
+        if (!onlyAccordion && activeTab.value === 'pipeline') triggerChipAnimation();
       });
       setTimeout(updateAllPills, 210);
     }
@@ -4780,8 +4782,10 @@ createApp({
       setTimeout(updateAllPills, 210);
     }
 
-    function toggleDataExplorerMenu() {
-      if (activeTab.value !== 'pic') {
+    function toggleDataExplorerMenu(onlyAccordion = false) {
+      if (onlyAccordion) {
+        dataExplorerMenuOpen.value = !dataExplorerMenuOpen.value;
+      } else if (activeTab.value !== 'pic') {
         activeTab.value = 'pic';
         dataExplorerMenuOpen.value = true;
         if (!picTableRows.value.length) loadPicTable(picSelectedTable.value, 1);
@@ -4790,7 +4794,7 @@ createApp({
       }
       nextTick(() => {
         updateAllPills();
-        if (activeTab.value === 'pipeline') {
+        if (!onlyAccordion && activeTab.value === 'pipeline') {
           triggerChipAnimation();
         }
       });
