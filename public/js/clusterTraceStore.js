@@ -150,10 +150,10 @@ function getTraceItemValue(key, d) {
   if (key === 'packing_ccp') return d.packing?.dehumidifier ? withPrefix(d.packing.dehumidifier, 'Dehumidifier:') : '';
   if (key === 'packing_suhu_rh') return d.packing?.suhu_rh_packing || '';
   if (key === 'packing_kebersihan') return '';
-  if (key === 'packing_lot_karton') return '';
-  if (key === 'packing_supplier_karton') return '';
-  if (key === 'packing_lot_plastik') return '';
-  if (key === 'packing_supplier_plastik') return '';
+  if (key === 'packing_lot_karton') return d.packing?.lot_karton || d.fgw?.lot_karton || '';
+  if (key === 'packing_supplier_karton') return d.packing?.supplier_karton || d.fgw?.karton_supplier || '';
+  if (key === 'packing_lot_plastik') return d.packing?.lot_plastik || d.fgw?.lot_plastik || '';
+  if (key === 'packing_supplier_plastik') return d.packing?.supplier_plastik || d.fgw?.supplier_plastik || '';
   if (key === 'packing_abnormalitas') return d.packing?.abnormalitas || '';
   if (key === 'packing_berat_box') return d.packing?.berat_box || '';
   if (key === 'packing_total_output') return cleanVal(d.packing?.total_output) !== '' ? cleanVal(d.packing?.total_output) : (d.packing?.total_output_kg ? withUnit(d.packing.total_output_kg, 'kg') : '');
@@ -342,7 +342,7 @@ function buildClusterData(traceResult, tower = '1') {
     ? 'Scolari 1'
     : (roastMachineCode === 'SCL 2'
       ? 'Scolari 2'
-      : (roastMachineCode === 'PRB' ? 'Probat Line 1' : (roastMachineCode || '')));
+      : (roastMachineCode === 'PRB' ? 'Probat' : (roastMachineCode || '')));
   const roastTableKey = d.roasting?.table || (roastMachineCode === 'SCL 1' ? 'roasting_scolari_1' : (roastMachineCode === 'SCL 2' ? 'roasting_scolari_2' : 'roasting_probat'));
 
   // Dates
@@ -353,7 +353,15 @@ function buildClusterData(traceResult, tower = '1') {
   const packDate = formatFlowDate(d.packing?.tanggal || d.packing?.waktu_proses);
 
   // Helper to preserve fields
-  const cleanFields = (arr) => (arr || []).filter(f => f && isValidVal(f.value));
+  const cleanFields = (arr) => (arr || [])
+    .filter(f => f && isValidVal(f.value))
+    .map((f) => {
+      if (f.colSpan) return f;
+      const len = String(f.value).trim().length;
+      if (len > 75) return { ...f, colSpan: 'sm:col-span-2 lg:col-span-3' };
+      if (len > 26) return { ...f, colSpan: 'sm:col-span-2' };
+      return f;
+    });
   const cleanMetrics = (arr) => (arr || []).filter(m => m && isValidVal(m.value));
 
   function buildQcChecklist(flowNumber) {
@@ -1226,10 +1234,10 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Waktu dan hasil verifikasi/validasi CCP', value: d.packing?.dehumidifier ? withPrefix(d.packing.dehumidifier, 'Dehumidifier:') : '' },
             { label: 'Suhu dan RH ruang packing', value: d.packing?.suhu_rh_packing || '' },
             { label: 'Checklist kebersihan area packing', value: '' },
-            { label: 'No Lot/Batch karton', value: '' },
-            { label: 'Nama supplier karton', value: '' },
-            { label: 'No Lot/Batch plastik', value: '' },
-            { label: 'Nama supplier plastik', value: '' },
+            { label: 'No Lot/Batch karton', value: d.packing?.lot_karton || d.fgw?.lot_karton || '' },
+            { label: 'Nama supplier karton', value: d.packing?.supplier_karton || d.fgw?.karton_supplier || '' },
+            { label: 'No Lot/Batch plastik', value: d.packing?.lot_plastik || d.fgw?.lot_plastik || '' },
+            { label: 'Nama supplier plastik', value: d.packing?.supplier_plastik || d.fgw?.supplier_plastik || '' },
             { label: 'Catatan abnormalitas proses', value: d.packing?.abnormalitas || '' },
             { label: 'Berat box', value: d.packing?.berat_box || '' },
             { label: 'Total output produk', value: cleanVal(d.packing?.total_output) !== '' ? cleanVal(d.packing?.total_output) : (d.packing?.total_output_kg ? withUnit(d.packing.total_output_kg, 'kg') : '') },
@@ -1390,8 +1398,8 @@ function buildClusterData(traceResult, tower = '1') {
           title: 'INCOMING BAHAN KEMAS',
           refDoc: 'Form F/SC/02.6, F/SC/02.11 & F/QC/01.030',
           isAvailable: hasFgwKemas,
-          pendingPicName: hasFgwKemas ? 'FGW & QC' : 'FGW & QC (Data belum ada di database)',
-          noticeText: 'Data Kedatangan Bahan Kemasan Karton & Plastik belum ada di database MySQL.',
+          pendingPicName: hasFgwKemas ? 'FGW & QC' : 'FGW (Data tidak ditemukan di database)',
+          noticeText: hasFgwKemas ? '' : 'Data Kedatangan Bahan Kemasan Karton & Plastik tidak ditemukan di database MySQL.',
           operationalTitle: 'Data Kedatangan Bahan Kemasan Karton & Plastik',
           prodRole: 'FGW',
           sections: [
@@ -1463,7 +1471,40 @@ function buildClusterData(traceResult, tower = '1') {
             },
           ],
           qcMetrics: [],
-          prodTable: null,
+          fgwKemasGroups: (() => {
+            const rows = d.fgw?.raw_rows || [];
+            if (!rows.length) return [];
+            const mapRow = (r, idx) => {
+              const qty = Number(r.jumlah_keluar) > 0 ? Number(r.jumlah_keluar) : Number(r.jumlah_barang || 0);
+              const sat = String(r.satuan || 'PCS').trim().toUpperCase();
+              return {
+                no: idx + 1,
+                tgl_kedatangan: formatFlowDate(r.tgl_kedatangan) || '-',
+                suplier: r.suplier || '-',
+                plat_nomor: r.plat_nomor || '-',
+                no_po: r.no_po || '-',
+                no_batch: r.no_batch || '-',
+                pallet: r.pallet || '-',
+                no_bon_packing: r.no_bon_packing || '-',
+                tanggal_keluar: formatFlowDate(r.tanggal_keluar) || '-',
+                jumlah: qty > 0 ? `${Math.round(qty).toLocaleString('id-ID')} ${sat}` : '-',
+                status: r.status || '-',
+              };
+            };
+            const kartonRows = rows.filter((r) => /karton/i.test(String(r.nama_barang || ''))).map(mapRow);
+            const plastikRows = rows.filter((r) => /plastik/i.test(String(r.nama_barang || ''))).map(mapRow);
+            const groups = [];
+            if (kartonRows.length) groups.push({ key: 'karton', title: 'Rincian Kedatangan & Serah Terima Karton', dotClass: 'bg-amber-700', headerClass: 'bg-amber-50/70 border-amber-200/80', borderClass: 'border-amber-200/90', countClass: 'text-amber-900', rows: kartonRows });
+            if (plastikRows.length) groups.push({ key: 'plastik', title: 'Rincian Kedatangan & Serah Terima Plastik', dotClass: 'bg-indigo-600', headerClass: 'bg-indigo-50/70 border-indigo-200/80', borderClass: 'border-indigo-200/90', countClass: 'text-indigo-900', rows: plastikRows });
+            return groups;
+          })(),
+          prodTable: hasFgwKemas ? {
+            pic: 'FGW',
+            title: 'Tabel Incoming & Pengeluaran Bahan Kemas (fgw_incoming_kemas)',
+            tableName: 'fgw_incoming_kemas',
+            rows: d.fgw?.raw_rows || [],
+            columns: Object.keys((d.fgw?.raw_rows || [])[0] || {}),
+          } : null,
           qcTable: null,
           pic: { operasional: d.fgw?.karton_pic_fgw || '', qc: d.fgw?.qc_karton_pic || '' },
         },

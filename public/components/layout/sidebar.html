@@ -187,9 +187,27 @@
               :class="activeTab === item.tab
                 ? 'text-white font-black'
                 : 'text-slate-600 hover:text-[#0f625c] font-bold'"
-              class="relative z-10 w-[36px] h-[24px] rounded-lg text-[9px] tracking-[0.02em] flex items-center justify-center font-mono whitespace-nowrap transition-colors duration-200 cursor-pointer select-none bg-transparent border-0"
+              class="group relative z-10 w-[34px] h-[26px] rounded-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-all duration-150 cursor-pointer select-none bg-transparent border-0"
             >
-              {{ item.code }}
+              <!-- Icon: Lacak (Animated SearchIcon) -->
+              <svg v-if="item.tab === 'pipeline'" class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path stroke-dasharray="40" d="M10.76 13.24c-2.34 -2.34 -2.34 -6.14 0 -8.49c2.34 -2.34 6.14 -2.34 8.49 0c2.34 2.34 2.34 6.14 0 8.49c-2.34 2.34 -6.14 2.34 -8.49 0Z">
+                    <animate fill="freeze" attributeName="stroke-dashoffset" dur="0.5s" values="40;0" />
+                  </path>
+                  <path stroke-dasharray="14" stroke-dashoffset="14" d="M10.5 13.5l-7.5 7.5">
+                    <animate fill="freeze" attributeName="stroke-dashoffset" begin="0.5s" dur="0.2s" to="0" />
+                  </path>
+                </g>
+              </svg>
+              <!-- Icon: Form F/QC/01.030 (sama dengan icon di Batch) -->
+              <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <!-- Floating Micro-Tooltip -->
+              <span class="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-50">
+                {{ item.label }}
+              </span>
             </button>
           </div>
         </div>

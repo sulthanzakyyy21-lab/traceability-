@@ -20,6 +20,29 @@ const FGW_TABLE_METADATA = {
     ],
     description: 'Data Stok Gudang & Pengiriman Barang Jadi (Upload CSV/Excel)',
   },
+  fgw_incoming_kemas: {
+    key: 'fgw_incoming_kemas',
+    label: 'Incoming & Pengeluaran Bahan Kemas (FGW)',
+    title: 'Incoming & Pengeluaran Bahan Kemas (FGW)',
+    flow: 'INCOMING BAHAN KEMAS',
+    pic: 'FGW',
+    tower: 'Non-Tower',
+    targetSheet: 'DATA KEMAS PACKING',
+    sheetKeyword: 'data kemas packing',
+    keywords: [
+      'tgl kedatangan',
+      'nama barang',
+      'no surat jalan',
+      'suplier',
+      'no. batch',
+      'plat nomor',
+      'jumlah barang',
+      'tanggal keluar',
+      'no bon packing',
+      'sisa saldo',
+    ],
+    description: 'Data Kedatangan & Pengeluaran Bahan Kemas Karton/Plastik ke Packing',
+  },
 };
 
 module.exports = { FGW_TABLE_METADATA };

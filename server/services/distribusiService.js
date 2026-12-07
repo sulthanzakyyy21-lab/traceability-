@@ -109,6 +109,8 @@ async function getDistribusiFlow(normalizedBatchFull, tahun) {
 
     if (shippedRows.length > 0) {
       const totalShippedBox = shippedRows.reduce((s, r) => s + parseInt(r.jumlah_out_box || r.jumlah_in_box || 0, 10), 0);
+      const rawShippedKg = shippedRows.reduce((s, r) => s + parseFloat(r.berat_out_kg || r.berat_in_kg || 0), 0);
+      const totalShippedKg = rawShippedKg > 0 ? Math.round(rawShippedKg * 100) / 100 : (totalShippedBox * 30);
       const sisaStokInfo = availableRows.length > 0
         ? `${totalAvailBox} Box masih tersedia di ${availGudang || 'Gudang'} (Rak: ${availRak || '-'} | Pallet: ${availPallet || '-'})`
         : '';
@@ -126,6 +128,7 @@ async function getDistribusiFlow(normalizedBatchFull, tahun) {
         nomer_pallet: '',
         pic_fgw: '',
         total_box_terkirim: totalShippedBox,
+        total_kg_terkirim: totalShippedKg,
         sisa_box: totalAvailBox,
         sisa_gudang: availGudang,
         sisa_rak: availRak,
@@ -150,6 +153,7 @@ async function getDistribusiFlow(normalizedBatchFull, tahun) {
         nomer_pallet: availPallet || '-',
         pic_fgw: NOT_FOUND,
         total_box_terkirim: 0,
+        total_kg_terkirim: 0,
         sisa_box: totalAvailBox,
         sisa_stok_info: '',
         shipment_breakdown: [],
@@ -170,6 +174,7 @@ async function getDistribusiFlow(normalizedBatchFull, tahun) {
       nomer_pallet: '',
       pic_fgw: NOT_FOUND,
       total_box_terkirim: 0,
+      total_kg_terkirim: 0,
       sisa_box: 0,
       sisa_stok_info: '',
       shipment_breakdown: [],

@@ -94,6 +94,7 @@ app.use(express.static(path.join(__dirname, '../public'), {
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/import', require('./routes/import'));
 app.use('/api/trace', require('./routes/trace'));
+app.use('/api/trace/export-form', require('./routes/formExportRoute'));
 app.use('/api/trace/work-orders', require('./routes/workOrderRoute'));
 app.use('/api/trace/session', require('./routes/sessionRoute'));
 app.use('/api/trace/verify', require('./routes/verificationRoute'));

@@ -104,6 +104,26 @@ const TABLE_METADATA = {
     targetSheet: 'Sheet59',
     keywords: ['roasting time (minute)', 'roasting time (second)', 'silocell', 'silo cell 4', 'susut goreng %', 'mode goreng', 'scolari 2', 'scl 2'],
   },
+  pemakaian_kemasan_t1: {
+    key: 'pemakaian_kemasan_t1',
+    label: 'Pemakaian Kemasan - Tower 1',
+    flow: 'PACKING',
+    pic: 'Produksi',
+    tower: 'Tower 1',
+    sheetKeyword: 'kemasan',
+    targetSheet: 'Laporan Pemakaian Kemasan -T1',
+    keywords: ['penggunaan box', 'karton awal', 'karton pakai', 'nama supplier karton', 'plastik inner pakai'],
+  },
+  pemakaian_kemasan_t2: {
+    key: 'pemakaian_kemasan_t2',
+    label: 'Pemakaian Kemasan - Tower 2',
+    flow: 'PACKING',
+    pic: 'Produksi',
+    tower: 'Tower 2',
+    sheetKeyword: 'kemasan',
+    targetSheet: 'Laporan Pemakaian Kemasan -T2',
+    keywords: ['penggunaan box', 'karton awal', 'karton pakai', 'nama supplier karton', 'plastik inner pakai'],
+  },
 };
 
 module.exports = { TABLE_METADATA };

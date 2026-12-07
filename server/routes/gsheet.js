@@ -15,7 +15,7 @@ const { recordAuditLog } = require('../services/auditLogService');
 const SyncBodySchema = z.object({
   sheetId: z.string().optional().nullable(),
   tower: z.enum(['1', '2', 'all', 'both', 'non-tower', 'nontower']).optional().default('all'),
-  division: z.enum(['qc', 'produksi', 'pa', 'rmw', 'all']).optional().default('all'),
+  division: z.enum(['qc', 'produksi', 'pa', 'rmw', 'fgw', 'all']).optional().default('all'),
   force: z.boolean().optional().default(false),
 });
 

@@ -102,6 +102,20 @@ const TABLE_COLUMNS_MAP = {
     'waste_over_size_kg', 'waste_blocking_kg', 'kondisi_dehumidifier', 'temp_ruang_packing',
     'rh_ruang_packing', 'temp_ruang_transit', 'rh_ruang_transit', 'level_prod_dari_bibir_karton', 'keterangan',
   ],
+
+  pemakaian_kemasan_t1: [
+    'stamp', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'penggunaan_box',
+    'karton_awal', 'karton_ambil', 'karton_pakai', 'waste_karton', 'karton_akhir', 'supplier_karton', 'batch_karton',
+    'plastik_awal', 'plastik_ambil', 'plastik_pakai', 'waste_plastik', 'plastik_akhir', 'supplier_plastik', 'batch_plastik',
+    'kabel_ties_pakai', 'supplier_kabel_ties', 'batch_kabel_ties', 'plakban_pakai', 'supplier_plakban', 'batch_plakban', 'no_karton',
+  ],
+
+  pemakaian_kemasan_t2: [
+    'stamp', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'penggunaan_box',
+    'karton_awal', 'karton_ambil', 'karton_pakai', 'waste_karton', 'karton_akhir', 'supplier_karton', 'batch_karton',
+    'plastik_awal', 'plastik_ambil', 'plastik_pakai', 'waste_plastik', 'plastik_akhir', 'supplier_plastik', 'batch_plastik',
+    'kabel_ties_pakai', 'supplier_kabel_ties', 'batch_kabel_ties', 'plakban_pakai', 'supplier_plakban', 'batch_plakban', 'no_karton',
+  ],
 };
 
 module.exports = { TABLE_COLUMNS_MAP };

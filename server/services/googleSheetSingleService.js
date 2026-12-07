@@ -78,6 +78,32 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
     };
   }
 
+  // 3.5. Khusus FGW Distribusi & Pemakaian Kemasan
+  if (tableName === 'pemakaian_kemasan_t1' || tableName === 'pemakaian_kemasan_t2') {
+    return require('./pemakaianKemasSyncService').syncPemakaianKemasanTable(tableName, customSheetId);
+  }
+  if (tableName === 'fgw_distribusi') {
+    const fs = require('fs');
+    const path = require('path');
+    const targetId = customSheetId || process.env.GOOGLE_SHEET_FGW_ID || '12q6fjq6WKYsdb_rLA9mPkqECPG5RepDC5Up1D_HWggA';
+    const fgwKey = path.resolve(process.cwd(), 'file_penghubung/fgw.json');
+    const headers = {};
+    if (fs.existsSync(fgwKey)) {
+      const { GoogleAuth } = require('google-auth-library');
+      const auth = new GoogleAuth({ keyFile: fgwKey, scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly', 'https://www.googleapis.com/auth/drive.readonly'] });
+      const { token } = await (await auth.getClient()).getAccessToken();
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const resp = await fetch(`https://docs.google.com/spreadsheets/d/${targetId}/export?format=xlsx`, { headers, redirect: 'follow' });
+    if (!resp.ok) throw new Error(`Gagal mengunduh spreadsheet FGW [${targetId}] (HTTP ${resp.status}).`);
+    const buffer = Buffer.from(await resp.arrayBuffer());
+    const res = await bulkInsertExcelData('fgw_distribusi', buffer, 'DATABASE (2)', { fullSheetSync: true });
+    return {
+      table: 'fgw_distribusi', label: 'Distribusi Finished Goods (FGW)', pic: 'FGW', tower: 'Non-Tower',
+      imported: res.imported || 0, duplicates: res.duplicates || 0, message: res.message, success: true,
+    };
+  }
+
   // 4. Standar untuk tabel-tabel normal (Extraction, Evap, Dryer, Packing, QC, PA)
   const isProd = Boolean(PROD_TABLE_MAP[tableName]);
   const isPa = Boolean(PA_TABLE_METADATA[tableName]);

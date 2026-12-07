@@ -1168,23 +1168,34 @@ createApp({
     const counterBox = ref(0);
     const counterYield = ref(0);
 
+    function resolveHeaderOutput(d) {
+      const distShippedBox = Number(d?.distribusi?.total_box_terkirim || 0);
+      if (distShippedBox > 0) {
+        const distShippedKg = Number(d?.distribusi?.total_kg_terkirim || 0) || (distShippedBox * 30);
+        return {
+          isFgwShipped: true,
+          kg: Math.round(distShippedKg),
+          box: Math.round(distShippedBox),
+          sisaBox: Math.round(Number(d?.distribusi?.sisa_box || 0)),
+          reworkBox: Math.round(Number(d?.distribusi?.rework_box || 0)),
+        };
+      }
+      const kg = Number(d?.packing?.total_output_kg) || 0;
+      let box = 0;
+      if (d?.packing?.output_status === 'HOLD') box = Math.round(Number(d?.packing?.hold_box || 0));
+      else if (d?.packing?.output_status === 'BO') box = Math.round(Number(d?.packing?.bo_box || 0));
+      else if (d?.packing?.output_status === 'HOLD_BO') box = Math.round(Number(d?.packing?.hold_box || 0) + Number(d?.packing?.bo_box || 0));
+      else if (d?.packing?.ok_box && Number(d.packing.ok_box) > 0) box = Math.round(Number(d.packing.ok_box));
+      else if (d?.packing?.bo_box && Number(d.packing.bo_box) > 0) box = Math.round(Number(d.packing.bo_box));
+      else if (d?.packing?.hold_box && Number(d.packing.hold_box) > 0) box = Math.round(Number(d.packing.hold_box));
+      return { isFgwShipped: false, kg, box, sisaBox: 0, reworkBox: 0 };
+    }
+
     function triggerCounters() {
       const d = traceResult.value;
-      const targetKg = Number(d?.packing?.total_output_kg) || 0;
-      let targetBox = 0;
-      if (d?.packing?.output_status === 'HOLD') {
-        targetBox = Math.round(Number(d?.packing?.hold_box || 0));
-      } else if (d?.packing?.output_status === 'BO') {
-        targetBox = Math.round(Number(d?.packing?.bo_box || 0));
-      } else if (d?.packing?.output_status === 'HOLD_BO') {
-        targetBox = Math.round(Number(d?.packing?.hold_box || 0) + Number(d?.packing?.bo_box || 0));
-      } else if (d?.packing?.ok_box && Number(d.packing.ok_box) > 0) {
-        targetBox = Math.round(Number(d.packing.ok_box));
-      } else if (d?.packing?.bo_box && Number(d.packing.bo_box) > 0) {
-        targetBox = Math.round(Number(d.packing.bo_box));
-      } else if (d?.packing?.hold_box && Number(d.packing.hold_box) > 0) {
-        targetBox = Math.round(Number(d.packing.hold_box));
-      }
+      const out = resolveHeaderOutput(d);
+      const targetKg = out.kg;
+      const targetBox = out.box;
       const rawYieldVal = d?.roasting?.yield_roasting_num ?? d?.mass_balance?.yield;
       const rawYieldStr = (rawYieldVal !== undefined && rawYieldVal !== null)
         ? String(rawYieldVal).replace(',', '.').replace('%', '').trim()
@@ -2046,6 +2057,14 @@ createApp({
       return s;
     }
 
+    function splitFieldItems(val) {
+      const formatted = formatMetricVal(val);
+      if (!formatted) return [];
+      const s = String(formatted).trim();
+      const parts = s.split(/\s*;\s*|,\s+(?!PT\b|CV\b|TBK\b|LTD\b)/i).map((x) => x.trim()).filter(Boolean);
+      return parts.length > 1 ? parts : [];
+    }
+
     function isMissingVal(val) {
       return formatMetricVal(val) === '';
     }
@@ -2658,10 +2677,15 @@ createApp({
       draftSession.gambarProduk = 'Terlampir pada berkas sistem';
       draftSession.catatan = 'Data penarikan traceability divalidasi dan diambil langsung dari database sistem operasional SCADA PIC Produksi PT. Santos Jaya Abadi.';
       draftSession.jenis = 'Backward';
-      draftSession.tower = '1';
-      draftSession.tahun = (availableYears.value && availableYears.value[0]) || 2026;
+      draftSession.tower = '';
+      draftSession.tahun = '';
       draftSession.batchNumber = '';
       draftSession.noBatch = '';
+      suggestedBatches.value = [];
+      batchVerifyState.status = 'idle';
+      batchVerifyState.key = '';
+      batchVerifyState.data = null;
+      batchVerifyState.message = '';
       draftSession.forward = {
         kategoriProduk: 'Instant Coffee',
         namaBahan: '',
@@ -2738,8 +2762,11 @@ createApp({
       draftSession.noBatch = 'A370/26';
     }
 
-    const draftPrefix = computed(() => (String(draftSession.tower) === '2' ? 'B' : 'A'));
-    const draftYearSuffix = computed(() => String(draftSession.tahun || 2026).slice(-2));
+    const hasDraftYear = computed(() => Boolean(draftSession.tahun));
+    const hasDraftTower = computed(() => draftSession.tower === '1' || draftSession.tower === '2');
+    const canSearchDraftBatch = computed(() => hasDraftYear.value && hasDraftTower.value);
+    const draftPrefix = computed(() => (draftSession.tower === '2' ? 'B' : (draftSession.tower === '1' ? 'A' : '?')));
+    const draftYearSuffix = computed(() => (draftSession.tahun ? String(draftSession.tahun).slice(-2) : '__'));
     const draftBatchDigits = computed(() => {
       const digits = String(draftSession.batchNumber || '').replace(/\D+/g, '');
       if (!digits) return null;
@@ -2747,11 +2774,11 @@ createApp({
       return parsed > 0 ? parsed : null;
     });
     const draftFormattedBatch = computed(() => {
-      if (!draftBatchDigits.value) return '';
+      if (!canSearchDraftBatch.value || !draftBatchDigits.value) return '';
       return `${draftPrefix.value}${String(draftBatchDigits.value).padStart(3, '0')}/${draftYearSuffix.value}`;
     });
     const currentBatchCheckKey = computed(() => {
-      if (!draftBatchDigits.value) return '';
+      if (!canSearchDraftBatch.value || !draftBatchDigits.value) return '';
       return `${draftSession.tower}:${draftSession.tahun}:${draftBatchDigits.value}`;
     });
 
@@ -2798,6 +2825,7 @@ createApp({
     }
 
     function onDraftBatchInput(e) {
+      if (!canSearchDraftBatch.value) return;
       const raw = String(e?.target?.value ?? draftSession.batchNumber ?? '');
       const applyYearIfAvailable = (yrStr) => {
         const yr = yrStr.length === 2 ? 2000 + parseInt(yrStr, 10) : parseInt(yrStr, 10);
@@ -2828,7 +2856,10 @@ createApp({
     }
 
     async function fetchSuggestedBatches() {
-      if (!showNewSessionModal.value || draftSession.jenis !== 'Backward') return;
+      if (!showNewSessionModal.value || draftSession.jenis !== 'Backward' || !canSearchDraftBatch.value) {
+        suggestedBatches.value = [];
+        return;
+      }
       const tower = String(draftSession.tower || '1');
       const tahun = Number(draftSession.tahun || 2026);
       const q = String(draftSession.batchNumber || '').replace(/\D+/g, '');
@@ -2851,7 +2882,7 @@ createApp({
 
     async function verifyDraftBatchNow() {
       const batchInt = draftBatchDigits.value;
-      if (!batchInt) {
+      if (!canSearchDraftBatch.value || !batchInt) {
         batchVerifyState.status = 'idle';
         batchVerifyState.key = '';
         batchVerifyState.data = null;
@@ -2894,18 +2925,27 @@ createApp({
     watch(
       [() => showNewSessionModal.value, () => draftSession.jenis, () => draftSession.tower, () => draftSession.tahun, () => draftSession.batchNumber],
       () => {
+        if (!hasDraftYear.value && draftSession.tower) {
+          draftSession.tower = '';
+        }
+        if (!canSearchDraftBatch.value) {
+          if (draftSession.batchNumber) draftSession.batchNumber = '';
+          suggestedBatches.value = [];
+        }
         draftSession.noBatch = draftFormattedBatch.value;
         if (_batchVerifyTimer) {
           clearTimeout(_batchVerifyTimer);
           _batchVerifyTimer = null;
         }
         if (!showNewSessionModal.value || draftSession.jenis !== 'Backward') return;
-        if (!draftBatchDigits.value) {
+        if (!canSearchDraftBatch.value || !draftBatchDigits.value) {
           batchVerifyState.status = 'idle';
           batchVerifyState.key = '';
           batchVerifyState.data = null;
           batchVerifyState.message = '';
-          fetchSuggestedBatches();
+          if (canSearchDraftBatch.value) {
+            fetchSuggestedBatches();
+          }
           return;
         }
         batchVerifyState.status = 'checking';
@@ -2927,6 +2967,16 @@ createApp({
         return;
       }
       if (draftSession.jenis === 'Backward') {
+        if (!hasDraftYear.value) {
+          alert('Mohon pilih Tahun Produksi terlebih dahulu.');
+          newSessionStep.value = 2;
+          return;
+        }
+        if (!hasDraftTower.value) {
+          alert('Mohon pilih Tower Produksi terlebih dahulu.');
+          newSessionStep.value = 2;
+          return;
+        }
         normalizeDraftBatchNumber();
         if (!draftFormattedBatch.value) {
           alert('Mohon masukkan angka Nomor Batch Finished Good untuk penelusuran Backward.');
@@ -4328,6 +4378,8 @@ createApp({
     const headerBestBefore = computed(() => {
       const d = traceResult.value;
       if (!d) return '-';
+      const fgwBB = d.distribusi?.raw_rows?.find(r => r.tanggal_best_before)?.tanggal_best_before;
+      if (fgwBB) return formatIndoDate(fgwBB, 0);
       const raw = d.packing?.tanggal || d.dryer?.tanggal;
       return raw ? formatIndoDate(raw, 2) : '-';
     });
@@ -4341,6 +4393,12 @@ createApp({
     const headerNomorBox = computed(() => {
       const d = traceResult.value;
       if (!d) return '-';
+      const fgwRows = (d.distribusi?.raw_rows || []).filter(r => String(r.status || '').toUpperCase() !== 'BO' && !r.batch_rework && !r.kode_bo);
+      const starts = fgwRows.map(r => parseInt(String(r.start_no || '').replace(/\D/g, ''), 10)).filter(n => Number.isFinite(n) && n > 0);
+      const ends = fgwRows.map(r => parseInt(String(r.end_no || '').replace(/\D/g, ''), 10)).filter(n => Number.isFinite(n) && n > 0);
+      if (starts.length && ends.length) {
+        return `p.${String(Math.min(...starts)).padStart(3, '0')} - ${String(Math.max(...ends)).padStart(3, '0')}`;
+      }
       if (d.packing?.ok_box && Number(d.packing.ok_box) > 0) {
         const totalBox = Math.round(Number(d.packing.ok_box));
         const holdPart = d.packing?.hold_box > 0 ? ` (+ ${Math.round(Number(d.packing.hold_box))} Hold)` : '';
@@ -4361,53 +4419,42 @@ createApp({
 
     const headerOutputKg = computed(() => {
       if (counterOutputKg.value > 0) return counterOutputKg.value;
-      const d = traceResult.value;
-      return Number(d?.packing?.total_output_kg) || 0;
+      return resolveHeaderOutput(traceResult.value).kg;
     });
 
     const headerOutputBox = computed(() => {
       if (counterBox.value > 0) return counterBox.value;
-      const d = traceResult.value;
-      if (d?.packing?.output_status === 'HOLD') {
-        return d?.packing?.hold_box ? Math.round(Number(d.packing.hold_box)) : 0;
-      }
-      if (d?.packing?.output_status === 'BO') {
-        return d?.packing?.bo_box ? Math.round(Number(d.packing.bo_box)) : 0;
-      }
-      if (d?.packing?.output_status === 'HOLD_BO') {
-        return Math.round(Number(d?.packing?.hold_box || 0) + Number(d?.packing?.bo_box || 0));
-      }
-      if (d?.packing?.ok_box && Number(d.packing.ok_box) > 0) {
-        return Math.round(Number(d.packing.ok_box));
-      }
-      if (d?.packing?.bo_box && Number(d.packing.bo_box) > 0) {
-        return Math.round(Number(d.packing.bo_box));
-      }
-      if (d?.packing?.hold_box && Number(d.packing.hold_box) > 0) {
-        return Math.round(Number(d.packing.hold_box));
-      }
-      return 0;
+      return resolveHeaderOutput(traceResult.value).box;
     });
 
+    const headerIsFgwShipped = computed(() => resolveHeaderOutput(traceResult.value).isFgwShipped);
+    const headerFgwSisaBox = computed(() => resolveHeaderOutput(traceResult.value).sisaBox);
+    const headerFgwReworkBox = computed(() => resolveHeaderOutput(traceResult.value).reworkBox);
+
     const headerIsHoldOutput = computed(() => {
+      if (headerIsFgwShipped.value) return false;
       return traceResult.value?.packing?.output_status === 'HOLD';
     });
 
     const headerIsBoOutput = computed(() => {
+      if (headerIsFgwShipped.value) return false;
       return traceResult.value?.packing?.output_status === 'BO';
     });
 
     const headerIsPartialBo = computed(() => {
+      if (headerIsFgwShipped.value) return false;
       const st = traceResult.value?.packing?.output_status;
       return st === 'OK_PARTIAL_BO' || st === 'OK_PARTIAL_HOLD_BO';
     });
 
     const headerHoldBox = computed(() => {
+      if (headerIsFgwShipped.value) return 0;
       const d = traceResult.value;
       return d?.packing?.hold_box ? Math.round(Number(d.packing.hold_box)) : 0;
     });
 
     const headerBoBox = computed(() => {
+      if (headerIsFgwShipped.value) return 0;
       const d = traceResult.value;
       return d?.packing?.bo_box ? Math.round(Number(d.packing.bo_box)) : 0;
     });
@@ -4763,6 +4810,8 @@ createApp({
       { key: 'roasting_scolari_2', label: 'Roasting Scolari 2', flow: 'ROASTING',    pic: 'Produksi', tower: 'Non-Tower', count: null },
       { key: 'packing_tower_1',    label: 'Packing Tower 1',    flow: 'PACKING',     pic: 'Produksi', tower: 'Tower 1', count: null },
       { key: 'packing_tower_2',    label: 'Packing Tower 2',    flow: 'PACKING',     pic: 'Produksi', tower: 'Tower 2', count: null },
+      { key: 'pemakaian_kemasan_t1', label: 'Pemakaian Kemasan - Tower 1', flow: 'PACKING', pic: 'Produksi', tower: 'Tower 1', count: null },
+      { key: 'pemakaian_kemasan_t2', label: 'Pemakaian Kemasan - Tower 2', flow: 'PACKING', pic: 'Produksi', tower: 'Tower 2', count: null },
       // QC Tower 1 (11 Tabel)
       { key: 'qc_rework_t1',       label: 'QC Rework T1',            flow: 'REWORK',      pic: 'QC', tower: 'Tower 1', count: null },
       { key: 'qc_dryer_t1',        label: 'QC Dryer T1',             flow: 'DRYER',       pic: 'QC', tower: 'Tower 1', count: null },
@@ -4803,6 +4852,7 @@ createApp({
       { key: 'upbm_pengisian_silo',  label: 'Laporan Pengisian Silo UPBM', flow: 'UPBM',          pic: 'RMW', tower: 'Non-Tower', count: null },
       // FGW (Finished Goods Warehouse) (1 Tabel - Upload CSV/Excel)
       { key: 'fgw_distribusi',       label: 'Distribusi Finished Goods (FGW)', flow: 'DISTRIBUSI', pic: 'FGW', tower: 'Non-Tower', count: null },
+      { key: 'fgw_incoming_kemas',   label: 'Incoming & Pengeluaran Bahan Kemas (FGW)', flow: 'INCOMING BAHAN KEMAS', pic: 'FGW', tower: 'Non-Tower', count: null },
     ]);
 
     const filteredTables = computed(() => {
@@ -5911,30 +5961,40 @@ createApp({
 
     async function clearAllTables() {
       if (authRole.value !== 'admin') {
-        alert('Akses Ditolak: Tindakan pengosongan seluruh database hanya diizinkan untuk Super Admin.');
+        alert('Akses Ditolak: Tindakan pengosongan database hanya diizinkan untuk Super Admin.');
         return;
       }
       if (isClearingAll.value) return;
-      if (!confirm('⚠️ PERINGATAN KRITIS: Apakah Anda yakin ingin MENGHAPUS SEMUA DATA di SELURUH TABEL (33 tabel database)?\n\nTindakan ini akan mengosongkan seluruh rekaman data produksi dan QC serta mereset urutan ID ke 1.\n\nApakah Anda benar-benar yakin ingin melanjutkan?')) return;
+      const isAllDiv = !selectedPic.value || selectedPic.value === 'Semua';
+      const targetList = isAllDiv ? tables : picFilteredTables.value;
+      const targetKeys = targetList.map((t) => t.key).filter(Boolean);
+      if (targetKeys.length === 0) {
+        alert('Tidak ada tabel pada divisi yang dipilih.');
+        return;
+      }
+      const scopeLabel = isAllDiv ? `SEMUA DIVISI (${targetKeys.length} tabel)` : `DIVISI ${selectedPic.value} (${targetKeys.length} tabel)`;
+      if (!confirm(`⚠️ PERINGATAN KRITIS: Apakah Anda yakin ingin MENGHAPUS SEMUA DATA pada ${scopeLabel}?\n\nTindakan ini akan mengosongkan seluruh rekaman data pada tabel-tabel tersebut serta mereset urutan ID ke 1.\n\nApakah Anda benar-benar yakin ingin melanjutkan?`)) return;
       isClearingAll.value = true;
       try {
-        const res = await fetch('/api/import/all/clear-all', {
+        const qs = isAllDiv ? '' : `?tables=${encodeURIComponent(targetKeys.join(','))}`;
+        const res = await fetch(`/api/import/all/clear-all${qs}`, {
           method: 'DELETE',
           headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) }
         });
         const data = await res.json();
         if (res.ok) {
-          tables.forEach(t => { t.count = 0; });
+          const keySet = new Set(targetKeys);
+          tables.forEach(t => { if (keySet.has(t.key)) t.count = 0; });
           await refreshAllCounts();
-          if (picSelectedTable.value) {
+          if (picSelectedTable.value && keySet.has(picSelectedTable.value)) {
             await loadPicTable(picSelectedTable.value, 1);
           }
-          alert(data.message || 'Seluruh data pada 33 tabel database berhasil dikosongkan.');
+          alert(data.message || `Seluruh data pada ${targetKeys.length} tabel berhasil dikosongkan.`);
         } else {
-          alert('Gagal menghapus seluruh tabel: ' + (data.error || 'Terjadi kesalahan'));
+          alert('Gagal menghapus tabel: ' + (data.error || 'Terjadi kesalahan'));
         }
       } catch (err) {
-        alert('Gagal menghapus seluruh tabel: ' + err.message);
+        alert('Gagal menghapus tabel: ' + err.message);
       } finally {
         isClearingAll.value = false;
       }
@@ -6084,6 +6144,54 @@ createApp({
         saveSessionsToStorage();
       }
       doTrace();
+    }
+
+    const downloadFormMenuOpen = ref(false);
+    const downloadFormLoading = ref(false);
+
+    function toggleDownloadFormMenu() {
+      if (downloadFormLoading.value) return;
+      downloadFormMenuOpen.value = !downloadFormMenuOpen.value;
+    }
+
+    async function downloadFormAs(format) {
+      downloadFormMenuOpen.value = false;
+      const helper = typeof window !== 'undefined' ? window.sjaFormDownload : null;
+      if (!helper) return;
+      const ctx = {
+        batch: traceResult.value?.input?.noBatchFull || activeSession.value?.noBatch || traceForm.noBatch || '',
+        woCode: activeSession.value?.code || '',
+      };
+      try {
+        if (format === 'word') {
+          helper.downloadFormWord(ctx);
+          showCopiedToast('Form F/QC/01.030 (Word .doc) berhasil diunduh.');
+        } else if (format === 'html') {
+          helper.downloadFormHtml(ctx);
+          showCopiedToast('Form F/QC/01.030 (HTML siap cetak) berhasil diunduh.');
+        } else if (format === 'xlsx') {
+          downloadFormLoading.value = true;
+          const headers = window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {};
+          await helper.downloadFormExcel(ctx, headers);
+          showCopiedToast('Form F/QC/01.030 (Excel .xlsx) berhasil diunduh.');
+        }
+      } catch (err) {
+        alert(err.message || 'Gagal mengunduh Form F/QC/01.030.');
+      } finally {
+        downloadFormLoading.value = false;
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('click', (e) => {
+        const wrap = document.getElementById('formDownloadMenuWrap');
+        if (wrap && !wrap.contains(e.target)) {
+          downloadFormMenuOpen.value = false;
+        }
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') downloadFormMenuOpen.value = false;
+      });
     }
 
     function printForm() {
@@ -6722,6 +6830,7 @@ createApp({
       getProdRole,
       getQcRole,
       formatMetricVal,
+      splitFieldItems,
       isMissingVal,
       openRawTables,
       flowRawDataCache,
@@ -6832,6 +6941,9 @@ createApp({
       headerNomorBox,
       headerOutputKg,
       headerOutputBox,
+      headerIsFgwShipped,
+      headerFgwSisaBox,
+      headerFgwReworkBox,
       headerIsHoldOutput,
       headerIsBoOutput,
       headerIsPartialBo,
@@ -6851,6 +6963,10 @@ createApp({
       doTrace,
       loadPresetAudit,
       printForm,
+      downloadFormMenuOpen,
+      downloadFormLoading,
+      toggleDownloadFormMenu,
+      downloadFormAs,
       refreshAllCounts,
       isSyncingActiveTable,
       autoSyncEnabled,
@@ -6941,6 +7057,9 @@ createApp({
       newSessionStep,
       newSessionMode,
       draftSession,
+      hasDraftYear,
+      hasDraftTower,
+      canSearchDraftBatch,
       draftPrefix,
       draftYearSuffix,
       draftFormattedBatch,

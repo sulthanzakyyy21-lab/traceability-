@@ -161,6 +161,12 @@ router.get('/', async (req, res) => {
     const { getDistribusiFlow } = require('../services/distribusiService');
     result.distribusi = await getDistribusiFlow(normalizedBatchFull, tahun);
 
+    // 6.7. Packaging Usage -> FGW Incoming Bahan Kemas chain (Flow 2 & Flow 12)
+    const { getKemasTraceFlow } = require('../services/kemasTraceService');
+    const { packingPatch, fgw } = await getKemasTraceFlow(effectiveTower, result.packing);
+    if (packingPatch && result.packing) Object.assign(result.packing, packingPatch);
+    result.fgw = fgw;
+
     // 7. Manual Verifications from DB (Human-in-the-Loop)
     const { getVerification } = require('../services/verificationService');
     const verif = await getVerification(normalizedBatchFull, tahun, effectiveTower);

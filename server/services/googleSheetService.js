@@ -68,6 +68,7 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
           updateLiveSyncProgress({ currentTable: tblKey, currentLabel: config.title, currentDivision: 'Produksi', completedCount: allResults.length, totalImported });
         }
       }
+      if (!isSyncCancelled()) { const kr = await require('./pemakaianKemasSyncService').syncKemasanForProduksi(activeTower, allResults); totalImported += kr.imported; totalDuplicates += kr.duplicates; }
       for (const k of Object.keys(workbookCache)) delete workbookCache[k];
     }
 
@@ -114,6 +115,14 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
         totalDuplicates += rmwRes.duplicates;
       }
       updateLiveSyncProgress({ currentTable: 'rmw_tables', currentLabel: 'Divisi RMW', currentDivision: 'RMW', completedCount: allResults.length, totalImported });
+    }
+
+    if (!isSyncCancelled() && (division === 'all' || division === 'fgw') && ['all', 'both', 'non-tower', 'nontower'].includes(activeTower)) {
+      try {
+        const fgwRes = await syncSingleTable('fgw_distribusi', customSheetId, force);
+        allResults.push(fgwRes); totalImported += fgwRes.imported || 0; totalDuplicates += fgwRes.duplicates || 0;
+      } catch (fgwErr) { allResults.push({ table: 'fgw_distribusi', label: 'Distribusi Finished Goods (FGW)', pic: 'FGW', tower: 'Non-Tower', imported: 0, duplicates: 0, message: fgwErr.message, success: false }); }
+      updateLiveSyncProgress({ currentTable: 'fgw_distribusi', currentLabel: 'Distribusi Finished Goods (FGW)', currentDivision: 'FGW', completedCount: allResults.length, totalImported });
     }
 
     const cancelled = isSyncCancelled();
