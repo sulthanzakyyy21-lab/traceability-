@@ -386,4 +386,58 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(rejectedRows.length, 0, 'Baris template kosong 16333/16334 tidak boleh masuk peringatan [IMPORT]');
   });
 
+  test('SCAN-14: Dashboard /api/scanner membatasi katalog & scan per area sesuai role akun', async (t) => {
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-isolated-unit-suite';
+    const express = require('express');
+    const jwt = require('jsonwebtoken');
+    const pool = require('../server/db');
+    const scannerRouter = require('../server/routes/scanner');
+
+    const mockUsers = {
+      1: { id: 1, username: 'admin1', role: 'admin', is_active: 1 },
+      2: { id: 2, username: 'qc_user', role: 'qc', is_active: 1 },
+      3: { id: 3, username: 'fgw_user', role: 'fgw', is_active: 1 },
+    };
+    t.mock.method(pool, 'query', async (sql, params) => {
+      if (String(sql).includes('FROM `users`')) return [[mockUsers[params[0]]]];
+      return [[]];
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use('/api/scanner', scannerRouter);
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    t.after(() => server.close());
+
+    const base = `http://127.0.0.1:${server.address().port}/api/scanner`;
+    const req = (uid, p, body) => fetch(base + p, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        ...(uid ? { Authorization: 'Bearer ' + jwt.sign({ id: uid }, process.env.JWT_SECRET) } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+
+    assert.strictEqual((await req(null, '/catalog')).status, 401);
+    const adminCat = await (await req(1, '/catalog')).json();
+    assert.strictEqual(adminCat.totalTables, 45);
+    assert.deepStrictEqual(adminCat.divisions, ['Produksi', 'QC', 'PA', 'RMW']);
+
+    const qcCat = await (await req(2, '/catalog')).json();
+    assert.strictEqual(qcCat.totalTables, 22);
+    assert.deepStrictEqual(qcCat.divisions, ['QC']);
+
+    const fgwCat = await (await req(3, '/catalog')).json();
+    assert.strictEqual(fgwCat.totalTables, 0);
+    assert.deepStrictEqual(fgwCat.divisions, []);
+
+    const crossScan = await req(2, '/run', { division: 'Produksi' });
+    assert.strictEqual(crossScan.status, 403);
+
+    const fgwScan = await req(3, '/run', { scope: 'all' });
+    assert.strictEqual(fgwScan.status, 403);
+  });
+
 });

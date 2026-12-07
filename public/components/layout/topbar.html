@@ -106,7 +106,7 @@
       </div>
 
       <!-- ISLAND 2 (TENGAH / SCROLLABLE ON MOBILE): Nav-Pills Filter Divisi Khusus Dashboard -->
-      <div v-if="activeTab === 'dashboard'" class="inline-flex items-center bento-nav-pills relative" id="topbarBentoNav">
+      <div v-if="activeTab === 'dashboard' && isAdmin" class="inline-flex items-center bento-nav-pills relative" id="topbarBentoNav">
         <div class="bento-sliding-pill" id="topbarPillIndicator"></div>
         <button
           type="button"
@@ -148,6 +148,9 @@
         >
           RMW
         </button>
+      </div>
+      <div v-else-if="activeTab === 'dashboard' && userDashboardArea" class="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white/85 border border-slate-200 text-xs font-extrabold text-[#0f5c55] shadow-2xs">
+        Area: {{ userDashboardArea }}
       </div>
 
       <!-- ISLAND 3 (KANAN): Rolling Odometer Clock + User Profile Pill -->

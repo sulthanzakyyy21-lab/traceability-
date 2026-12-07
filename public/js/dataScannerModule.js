@@ -1,5 +1,19 @@
-window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
+window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision } = {}) {
   const { ref, reactive, computed } = Vue;
+  const ALL_DIVISIONS = ['Produksi', 'QC', 'PA', 'RMW'];
+
+  function getAllowedDivisions() {
+    const v = allowedDivision && allowedDivision.value !== undefined ? allowedDivision.value : allowedDivision;
+    if (!v || v === 'all') return v === '' ? [] : ALL_DIVISIONS;
+    return ALL_DIVISIONS.includes(v) ? [v] : [];
+  }
+
+  function getFixedDivision() {
+    const list = getAllowedDivisions();
+    if (list.length === 1) return list[0];
+    if (list.length === 0) return '__NONE__';
+    return null;
+  }
 
   const scanCatalogGrouped = ref([]);
   const scanScope = ref('all');
@@ -155,7 +169,8 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   }
 
   async function runDataScan(customTableName = null) {
-    if (scanLoading.value) return;
+    const fixedDiv = getFixedDivision();
+    if (scanLoading.value || fixedDiv === '__NONE__') return;
     scanError.value = '';
     scanLoading.value = true;
     scanCancelling.value = false;
@@ -165,6 +180,8 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
     let payload = { scope: 'all' };
     if (customTableName) {
       payload = { tableName: customTableName };
+    } else if (fixedDiv) {
+      payload = { division: fixedDiv };
     } else if (scanScope.value.startsWith('div:')) {
       payload = { division: scanScope.value.slice(4) };
     } else if (scanScope.value.startsWith('tbl:')) {
@@ -173,7 +190,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
 
     scanProgress.isScanning = true;
     scanProgress.completedCount = 0;
-    scanProgress.totalCount = customTableName || payload.tableName ? 1 : 45;
+    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 45);
     scanProgress.currentLabel = customTableName ? customTableName : 'Menghubungkan ke Google Sheets...';
     if (!customTableName && (!payload.division || payload.division === 'all')) {
       const resetData = {
@@ -304,7 +321,12 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   }
 
   function setScanDivision(div) {
-    if (!div) div = 'all';
+    const fixed = getFixedDivision();
+    if (fixed && fixed !== '__NONE__') {
+      div = fixed;
+    } else if (!div) {
+      div = 'all';
+    }
     scanActiveDivision.value = div;
     
     // Sync scope parameter untuk tombol scan
@@ -328,6 +350,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   }
 
   function toggleScanDivisionFilter(div) {
+    if (getFixedDivision()) return;
     const next = scanActiveDivision.value === div ? 'all' : div;
     setScanDivision(next);
   }
@@ -425,10 +448,13 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   const yearFilteredScanData = computed(() => {
     const raw = scanData.value;
     if (!raw || !Array.isArray(raw.tables)) return raw;
-    if (scanActiveYear.value === 'all') return raw;
+    const allowedDivs = getAllowedDivisions();
+    const baseTables = raw.tables.filter((t) => allowedDivs.includes(t.division));
+    if (scanActiveYear.value === 'all' && allowedDivs.length === ALL_DIVISIONS.length) return raw;
 
     const targetYr = scanActiveYear.value;
-    const tables = raw.tables.map((t) => {
+    const tables = baseTables.map((t) => {
+      if (targetYr === 'all') return t;
       const filteredIssues = (t.issues || []).filter((iss) => resolveIssueYear(iss) === targetYr);
       const errCount = filteredIssues.filter((x) => x.severity === 'error').length;
       const warnCount = filteredIssues.filter((x) => x.severity === 'warning').length;
@@ -438,7 +464,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
       return { ...t, issues: filteredIssues, error_count: errCount, warning_count: warnCount, status };
     });
 
-    const divisionSummary = ['Produksi', 'QC', 'PA', 'RMW'].map((div) => {
+    const divisionSummary = allowedDivs.map((div) => {
       const list = tables.filter((t) => t.division === div);
       return {
         division: div,
@@ -453,6 +479,7 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
 
     return {
       ...raw,
+      totalTables: tables.length,
       scannedTables: tables.filter((t) => t.status !== 'unscanned').length,
       problemTables: tables.filter((t) => t.error_count > 0 || t.warning_count > 0 || t.status === 'failed').length,
       totalErrors: tables.reduce((s, t) => s + t.error_count, 0),
@@ -463,11 +490,12 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   });
 
   const scanDivisionCards = computed(() => {
+    const allowedDivs = getAllowedDivisions();
     const data = yearFilteredScanData.value;
     if (data && Array.isArray(data.divisionSummary)) {
-      return data.divisionSummary;
+      return data.divisionSummary.filter((d) => allowedDivs.includes(d.division));
     }
-    return ['Produksi', 'QC', 'PA', 'RMW'].map((division) => ({
+    return allowedDivs.map((division) => ({
       division,
       totalTables: 0,
       scannedTables: 0,
@@ -483,9 +511,10 @@ window.useDataScanner = function useDataScanner({ copiedToast } = {}) {
   const scanFilteredGroups = computed(() => {
     const data = yearFilteredScanData.value;
     if (!data || !Array.isArray(data.tables)) return [];
+    const allowedDivs = getAllowedDivisions();
     const divs = scanActiveDivision.value === 'all'
-      ? ['Produksi', 'QC', 'PA', 'RMW']
-      : [scanActiveDivision.value];
+      ? allowedDivs
+      : allowedDivs.filter((d) => d === scanActiveDivision.value);
     const q = (scanSearchQuery.value || '').trim().toLowerCase();
 
     return divs.map((div) => {

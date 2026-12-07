@@ -12,10 +12,12 @@ createApp({
     const isPa = computed(() => authRole.value === 'pa');
     const isQc = computed(() => authRole.value === 'qc');
     const isViewer = computed(() => authRole.value === 'viewer');
+    const ROLE_DASHBOARD_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW' };
+    const userDashboardArea = computed(() => (isAdmin.value ? 'all' : (ROLE_DASHBOARD_AREA[authRole.value] || '')));
 
     // ── High-Performance Interactive Tactile Tools ──
     const copiedToast = ref('');
-    const scannerModule = window.useDataScanner ? window.useDataScanner({ copiedToast }) : {};
+    const scannerModule = window.useDataScanner ? window.useDataScanner({ copiedToast, allowedDivision: userDashboardArea }) : {};
     function copyToClipboard(text, label) {
       if (!text) return;
       navigator.clipboard.writeText(String(text)).then(() => {
@@ -6614,11 +6616,14 @@ createApp({
         fetchWorkOrdersFromDB().catch(() => {});
         if (isAdmin.value) {
           refreshAllCounts();
+          if (scannerModule.setScanDivision) scannerModule.setScanDivision('all');
           if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
           if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
           checkActiveSyncStatus();
-        } else if (activeTab.value === 'dashboard') {
-          activeTab.value = 'pipeline';
+        } else if (userDashboardArea.value) {
+          if (scannerModule.setScanDivision) scannerModule.setScanDivision(userDashboardArea.value);
+          if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
         }
         nextTick(() => {
           syncPostLoginLayout({ triggerEntrance: false });
@@ -7209,6 +7214,7 @@ createApp({
       authUser,
       authIsLoggedIn,
       isAdmin,
+      userDashboardArea,
       isProduksi,
       isPa,
       isQc,

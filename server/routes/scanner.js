@@ -13,10 +13,37 @@ const RunScanSchema = z.object({
   tableName: z.string().max(80).optional().nullable(),
 });
 
-router.get('/catalog', optionalToken, (req, res) => {
-  const grouped = DIVISIONS.map((div) => ({
+const ROLE_TO_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW' };
+
+function resolveAllowedArea(user) {
+  if (!user) return '__NONE__';
+  if (user.role === 'admin') return null;
+  return ROLE_TO_AREA[user.role] || '__NONE__';
+}
+
+function filterPayloadByArea(data, area) {
+  if (!area || !data) return data;
+  const tables = Array.isArray(data.tables) ? data.tables.filter((t) => t.division === area) : [];
+  const divisionSummary = Array.isArray(data.divisionSummary) ? data.divisionSummary.filter((d) => d.division === area) : [];
+  return {
+    ...data,
+    totalTables: tables.length,
+    scannedTables: tables.filter((t) => t.status !== 'unscanned').length,
+    problemTables: tables.filter((t) => t.error_count > 0 || t.warning_count > 0 || t.status === 'failed').length,
+    totalErrors: tables.reduce((s, t) => s + (t.error_count || 0), 0),
+    totalWarnings: tables.reduce((s, t) => s + (t.warning_count || 0), 0),
+    divisionSummary,
+    tables,
+  };
+}
+
+router.get('/catalog', verifyToken, (req, res) => {
+  const area = resolveAllowedArea(req.user);
+  const visibleDivs = area ? DIVISIONS.filter((d) => d === area) : DIVISIONS;
+  const visibleTables = area ? SCANNER_CATALOG.filter((t) => t.division === area) : SCANNER_CATALOG;
+  const grouped = visibleDivs.map((div) => ({
     division: div,
-    tables: SCANNER_CATALOG.filter((t) => t.division === div).map((t) => ({
+    tables: visibleTables.filter((t) => t.division === div).map((t) => ({
       key: t.key,
       label: t.label,
       pic: t.pic,
@@ -25,22 +52,24 @@ router.get('/catalog', optionalToken, (req, res) => {
       sheetUrl: t.sheetUrl,
     })),
   }));
-  res.json({ success: true, totalTables: SCANNER_CATALOG.length, divisions: DIVISIONS, grouped });
+  res.json({ success: true, totalTables: visibleTables.length, divisions: visibleDivs, grouped });
 });
 
-router.get('/progress', optionalToken, async (req, res) => {
+router.get('/progress', verifyToken, async (req, res) => {
+  const area = resolveAllowedArea(req.user);
   try {
     const progress = getScanProgress();
-    const data = await loadPersistedScanResults();
+    const data = filterPayloadByArea(await loadPersistedScanResults(), area);
     res.json({ success: true, progress, data });
   } catch {
     res.json({ success: true, progress: getScanProgress() });
   }
 });
 
-router.get('/results', optionalToken, async (req, res) => {
+router.get('/results', verifyToken, async (req, res) => {
+  const area = resolveAllowedArea(req.user);
   try {
-    const data = await loadPersistedScanResults();
+    const data = filterPayloadByArea(await loadPersistedScanResults(), area);
     res.json({ success: true, progress: getScanProgress(), data });
   } catch (err) {
     console.error('[Scanner] Load results error:', err.message);
@@ -48,23 +77,35 @@ router.get('/results', optionalToken, async (req, res) => {
   }
 });
 
-router.post('/run', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa'), async (req, res) => {
+router.post('/run', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw'), async (req, res) => {
   try {
     const parsed = RunScanSchema.safeParse(req.body || {});
     if (!parsed.success) {
       return res.status(400).json({ success: false, error: 'Parameter pemindaian tidak valid.' });
     }
-    const { scope, division, tableName } = parsed.data;
+    let { scope, division, tableName } = parsed.data;
     if (tableName && !SCANNER_CATALOG_MAP[tableName]) {
       return res.status(400).json({ success: false, error: `Tabel "${tableName}" tidak terdaftar.` });
     }
+    const area = resolveAllowedArea(req.user);
+    if (area) {
+      if (tableName && SCANNER_CATALOG_MAP[tableName].division !== area) {
+        return res.status(403).json({ success: false, error: `Akses ditolak: Anda hanya berwenang memindai area ${area}.` });
+      }
+      if (division && division !== 'all' && division !== area) {
+        return res.status(403).json({ success: false, error: `Akses ditolak: Anda hanya berwenang memindai area ${area}.` });
+      }
+      scope = tableName ? 'table' : 'division';
+      division = area;
+    }
     const result = await runDataErrorScan({ scope, division, tableName });
+    if (area && result?.data) result.data = filterPayloadByArea(result.data, area);
     await recordAuditLog({
       userId: req.user?.id,
       username: req.user?.username,
       role: req.user?.role,
       action: 'RUN_DATA_SCAN',
-      tableName: tableName || 'ALL',
+      tableName: tableName || (area || 'ALL'),
       reason: `Pemindaian anomali data (Scope: ${scope}, Divisi: ${division || 'all'})`,
       ipAddress: req.ip,
     }).catch((e) => console.warn('[AuditLog] Scanner log error:', e.message));
@@ -76,7 +117,7 @@ router.post('/run', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa'), a
   }
 });
 
-router.post('/cancel', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa'), async (req, res) => {
+router.post('/cancel', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw'), async (req, res) => {
   try {
     const result = cancelDataErrorScan();
     await recordAuditLog({
