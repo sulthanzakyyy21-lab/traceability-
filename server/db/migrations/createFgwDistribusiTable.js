@@ -36,6 +36,24 @@ const CREATE_FGW_DISTRIBUSI_SQL = `
     \`penyebaran\` VARCHAR(50) DEFAULT NULL,
     \`keterangan\` TEXT DEFAULT NULL,
     \`sisa_box\` INT DEFAULT 0,
+    \`plan_kirim\` VARCHAR(150) DEFAULT NULL,
+    \`plan_1\` VARCHAR(150) DEFAULT NULL,
+    \`plan_2\` VARCHAR(150) DEFAULT NULL,
+    \`plan_3\` VARCHAR(150) DEFAULT NULL,
+    \`dialokasi_untuk\` VARCHAR(150) DEFAULT NULL,
+    \`info_perubahan\` VARCHAR(150) DEFAULT NULL,
+    \`month_to_best_before\` VARCHAR(150) DEFAULT NULL,
+    \`wo\` VARCHAR(150) DEFAULT NULL,
+    \`palet_awal\` VARCHAR(150) DEFAULT NULL,
+    \`rak\` VARCHAR(150) DEFAULT NULL,
+    \`rak2\` VARCHAR(150) DEFAULT NULL,
+    \`rework_flag\` VARCHAR(150) DEFAULT NULL,
+    \`opname\` VARCHAR(150) DEFAULT NULL,
+    \`bo\` VARCHAR(150) DEFAULT NULL,
+    \`rework_status\` VARCHAR(150) DEFAULT NULL,
+    \`wo_2021\` VARCHAR(150) DEFAULT NULL,
+    \`ddd\` VARCHAR(150) DEFAULT NULL,
+    \`open_no\` VARCHAR(150) DEFAULT NULL,
     \`sheet_row\` INT DEFAULT NULL,
     \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -48,13 +66,26 @@ const CREATE_FGW_DISTRIBUSI_SQL = `
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 `;
 
+const EXTRA_FGW_COLS = [
+  'plan_kirim', 'plan_1', 'plan_2', 'plan_3', 'dialokasi_untuk', 'info_perubahan',
+  'month_to_best_before', 'wo', 'palet_awal', 'rak', 'rak2', 'rework_flag',
+  'opname', 'bo', 'rework_status', 'wo_2021', 'ddd', 'open_no',
+];
+
 async function migrateFgwDistribusiTable() {
   await pool.query(CREATE_FGW_DISTRIBUSI_SQL);
-  const [cols] = await pool.query(
+  const [existingRows] = await pool.query(
     `SELECT COLUMN_NAME, CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fgw_distribusi' AND COLUMN_NAME = 'no_karton_baru'`
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fgw_distribusi'`
   );
-  if (cols.length > 0 && Number(cols[0].CHARACTER_MAXIMUM_LENGTH || 0) < 255) {
+  const existingSet = new Set(existingRows.map((r) => r.COLUMN_NAME));
+  const missingCols = EXTRA_FGW_COLS.filter((c) => !existingSet.has(c));
+  if (missingCols.length > 0) {
+    const addClauses = missingCols.map((c) => `ADD COLUMN \`${c}\` VARCHAR(150) DEFAULT NULL`).join(', ');
+    await pool.query(`ALTER TABLE \`fgw_distribusi\` ${addClauses}`);
+  }
+  const kartonCol = existingRows.find((r) => r.COLUMN_NAME === 'no_karton_baru');
+  if (kartonCol && Number(kartonCol.CHARACTER_MAXIMUM_LENGTH || 0) < 255) {
     await pool.query(`
       ALTER TABLE \`fgw_distribusi\`
         MODIFY COLUMN \`pallet\` VARCHAR(100) DEFAULT NULL,
