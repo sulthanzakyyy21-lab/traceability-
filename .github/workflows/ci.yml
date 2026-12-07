@@ -89,7 +89,7 @@ jobs:
           JWT_SECRET: ci-ephemeral-jwt-secret-sja-pras-v1-test-only
         run: |
           npm test
-          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/verification-security.test.js test/restore-drill.test.js test/distribusi.test.js
+          node --test test/scanner.test.js test/qcAutoDetect.test.js test/safety-fixes.test.js test/verification-security.test.js test/restore-drill.test.js test/distribusi.test.js test/division-review.test.js test/division-review-http.test.js
           node -e "const fs=require('fs'); fs.mkdirSync('docs/audit',{recursive:true}); fs.writeFileSync('docs/audit/LATEST_TEST_EVIDENCE_${{ matrix.db_type }}.json', JSON.stringify({ dbType:'${{ matrix.db_type }}', commitSha: process.env.GITHUB_SHA, passed: true, recordedAt: new Date().toISOString() }, null, 2));"
 
       - name: 7. Upload Backend Test Evidence
@@ -131,6 +131,8 @@ jobs:
           node -c public/js/clusterTraceStore.js
           node -c public/js/authStore.js
           node -c public/js/dataScannerModule.js
+          node -c public/js/divisionWorkspace.js
+          node -c public/js/accessMatrixData.js
           node -c public/js/app-main.js
           test -f public/index.html
           echo "✅ Script frontend public dan aset HTML tervalidasi."

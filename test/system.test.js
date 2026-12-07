@@ -2,6 +2,7 @@ const { test, describe, after, before } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const bcrypt = require('bcryptjs');
 
 const { TABLE_COLUMNS_MAP, ALLOWED_TABLES, TABLE_METADATA } = require('../server/tableConfig');
 const pool = require('../server/db');
@@ -16,6 +17,22 @@ describe('Traceability System - Automated Monitoring & Validation', () => {
   before(async () => {
     assertIsolatedTestDb();
     await seedPaBaseline();
+
+    const fixtures = [
+      { username: 'admin', pass: 'admin123', full_name: 'Super Admin SJA', role: 'admin', department: 'IT / Industrial Engineering' },
+      { username: 'operator.prod', pass: 'prod123', full_name: 'Operator Produksi SJA', role: 'produksi', department: 'Produksi' },
+      { username: 'analis.qc', pass: 'qc123', full_name: 'Analis Quality Control SJA', role: 'qc', department: 'Quality Control' },
+      { username: 'viewer', pass: 'view123', full_name: 'Auditor & Management SJA', role: 'viewer', department: 'Management' },
+    ];
+    for (const u of fixtures) {
+      const hash = bcrypt.hashSync(u.pass, 8);
+      await pool.query(
+        `INSERT INTO \`users\` (username, password_hash, full_name, role, department, is_active)
+         VALUES (?, ?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), full_name = VALUES(full_name), role = VALUES(role), is_active = 1`,
+        [u.username, hash, u.full_name, u.role, u.department]
+      );
+    }
   });
 
   after(async () => {
