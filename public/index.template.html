@@ -73,13 +73,13 @@
   </script>
   <link rel="stylesheet" href="css/industrial-theme.css?v=9.19" />
   <script src="js/vue.global.js"></script>
-  <script src="js/authStore.js?v=9.19"></script>
+  <script src="js/authStore.js?v=10.0"></script>
   <script src="flowSections.js?v=9.19"></script>
   <script src="js/clusterTraceStore.js?v=9.19"></script>
   <script src="js/dataScannerModule.js?v=9.20"></script>
   <script src="js/formDownloadHelper.js?v=1.0"></script>
 
-  <link rel="stylesheet" href="/css/custom-styles.css?v=9.21">
+  <link rel="stylesheet" href="/css/custom-styles.css?v=9.22">
   <link rel="stylesheet" href="/css/dashboard-bento.css?v=1.4">
   <link rel="stylesheet" href="/css/data-explorer.css?v=1.0">
 </head>
@@ -96,6 +96,7 @@
   <!-- ══════════════════════════════════════════════════════════════ -->
   <!-- DASHBOARD UTAMA (SETELAH PENGGUNA TERAUTENTIKASI)             -->
   <!-- ══════════════════════════════════════════════════════════════ -->
+  <division-workspace v-else-if="!isAdmin" :key="authUser.id + ':' + authUser.role + ':' + authUser.job_level" :actor="authUser" @logout="logoutAuth"></division-workspace>
   <div v-else key="main-app" class="min-h-screen flex flex-row">
 
 <!-- include: components/layout/sidebar.html -->
@@ -113,12 +114,12 @@
 <!-- include: components/views/audit-report.html -->
 <!-- include: components/views/data-ingestion.html -->
 <!-- include: components/views/data-explorer.html -->
+<!-- include: components/views/settings-users.html -->
+<!-- include: components/views/settings-backup.html -->
 <!-- include: components/modals/inspector-modal.html -->
 <!-- include: components/modals/verification-modal.html -->
 <!-- include: components/modals/audit-details-modal.html -->
 <!-- include: components/modals/audit-log-modal.html -->
-<!-- include: components/modals/backup-modal.html -->
-<!-- include: components/modals/users-modal.html -->
 <!-- include: components/modals/wo-modal.html -->
 <!-- include: components/modals/preview-drawer.html -->
 <!-- include: components/auth/auth-modal.html -->
@@ -129,7 +130,10 @@
 </Transition>
 </div>
 
-<script src="/js/app-main.js?v=9.21"></script>
+<!-- include: components/views/division-workspace.html -->
+<script src="/js/divisionWorkspace.js?v=1"></script>
+<script src="/js/accessMatrixData.js?v=1.0"></script>
+<script src="/js/app-main.js?v=10.2"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

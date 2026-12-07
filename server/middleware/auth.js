@@ -46,7 +46,7 @@ async function verifyToken(req, res, next) {
 
   try {
     const [rows] = await pool.query(
-      'SELECT id, username, full_name, role, department, is_active FROM `users` WHERE `id` = ? LIMIT 1',
+      'SELECT id, username, full_name, role, job_level, department, is_active FROM `users` WHERE `id` = ? LIMIT 1',
       [decoded.id]
     );
     if (rows.length === 0 || !rows[0].is_active) {
@@ -60,6 +60,7 @@ async function verifyToken(req, res, next) {
       username: rows[0].username,
       full_name: rows[0].full_name,
       role: rows[0].role,
+      job_level: rows[0].job_level,
       department: rows[0].department,
       is_active: rows[0].is_active,
     };

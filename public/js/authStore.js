@@ -18,12 +18,12 @@
     }
   }
 
-  let _initTok = null, _initUsr = null;
+  let _initTok = null;
   try {
     const t = typeof localStorage !== 'undefined' && localStorage.getItem('sja_auth_token');
     const u = typeof localStorage !== 'undefined' && localStorage.getItem('sja_auth_user');
     if (t && u && !isTokenExpired(t)) {
-      _initTok = t; _initUsr = JSON.parse(u);
+      _initTok = t;
     } else if (t) {
       localStorage.removeItem('sja_auth_token');
       localStorage.removeItem('sja_auth_user');
@@ -31,7 +31,7 @@
   } catch (_) { }
 
   const authState = reactive({
-    user: _initUsr,
+    user: null, // Do not render an administrative workspace from cached claims.
     token: _initTok,
     loginModalOpen: false,
     loading: false,
@@ -74,6 +74,7 @@
           }
         }
       }
+      const requestToken = authState.token;
       return _originalFetch.call(this, url, options).then((res) => {
         if (
           res &&
@@ -81,7 +82,7 @@
           typeof url === 'string' &&
           url.startsWith('/api/') &&
           !url.includes('/api/auth/login') &&
-          authState.token
+          requestToken && requestToken === authState.token
         ) {
           logout();
         }
@@ -97,10 +98,8 @@
 
       if (savedToken && savedUser && !isTokenExpired(savedToken)) {
         authState.token = savedToken;
-        authState.user = JSON.parse(savedUser);
-
-        // Validasi ke backend
-        fetch('/api/auth/me', { headers: getAuthHeaders() })
+        // Resolve the current assignment from MySQL before rendering private views.
+        await fetch('/api/auth/me', { headers: getAuthHeaders() })
           .then((res) => {
             if (!res.ok) throw new Error('Expired');
             return res.json();
@@ -160,7 +159,7 @@
   }
 
   async function loginAsGuest() {
-    return await login('viewer', 'view123');
+    return {success:false, error:'Gunakan akun pribadi yang diberikan oleh Admin.'};
   }
 
   function logout() {

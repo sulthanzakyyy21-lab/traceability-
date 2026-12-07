@@ -73,13 +73,13 @@
   </script>
   <link rel="stylesheet" href="css/industrial-theme.css?v=9.19" />
   <script src="js/vue.global.js"></script>
-  <script src="js/authStore.js?v=9.19"></script>
+  <script src="js/authStore.js?v=10.0"></script>
   <script src="flowSections.js?v=9.19"></script>
   <script src="js/clusterTraceStore.js?v=9.19"></script>
   <script src="js/dataScannerModule.js?v=9.20"></script>
   <script src="js/formDownloadHelper.js?v=1.0"></script>
 
-  <link rel="stylesheet" href="/css/custom-styles.css?v=9.21">
+  <link rel="stylesheet" href="/css/custom-styles.css?v=9.22">
   <link rel="stylesheet" href="/css/dashboard-bento.css?v=1.4">
   <link rel="stylesheet" href="/css/data-explorer.css?v=1.0">
 </head>
@@ -366,6 +366,7 @@
   <!-- ══════════════════════════════════════════════════════════════ -->
   <!-- DASHBOARD UTAMA (SETELAH PENGGUNA TERAUTENTIKASI)             -->
   <!-- ══════════════════════════════════════════════════════════════ -->
+  <division-workspace v-else-if="!isAdmin" :key="authUser.id + ':' + authUser.role + ':' + authUser.job_level" :actor="authUser" @logout="logoutAuth"></division-workspace>
   <div v-else key="main-app" class="min-h-screen flex flex-row">
 
   <!-- ── SIDEBAR NAVIGATION (LIGHT LIQUID GLASS RAIL — UI PREVIEW + FULL SYSTEM INTERACTIVITY) ── -->
@@ -747,6 +748,135 @@
           </div>
         </div>
       </div>
+
+      <!-- Item 5: Setting (Khusus Super Admin: Kelola Akun & Backup Database) -->
+      <div v-if="isAdmin" class="my-1 border-t border-slate-200/70"></div>
+      <div v-if="isAdmin" class="relative group" data-tab="settings">
+        <button
+          type="button"
+          @click="toggleSettingsMenu()"
+          :aria-expanded="settingsMenuOpen"
+          aria-controls="settings-submenu-container"
+          :class="[
+            (activeTab === 'users' || activeTab === 'backup') ? 'active' : '',
+            !sidebarOpen ? 'sidebar-item-collapsed' : ''
+          ]"
+          class="sidebar-item"
+          title="Setting Sistem (Khusus Super Admin)"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <div class="sidebar-label-text sidebar-item-text">
+            <span class="truncate font-bold text-[13px]">Setting</span>
+            <span
+              @click.stop="toggleSettingsMenu(true)"
+              class="sidebar-accordion-toggle"
+              :class="{ 'is-open': settingsMenuOpen }"
+              :title="settingsMenuOpen ? 'Tutup sub-menu Setting' : 'Buka sub-menu Setting'"
+              aria-hidden="true"
+            >
+              <svg class="sidebar-menu-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 6 15 12 9 18"></polyline>
+              </svg>
+            </span>
+          </div>
+        </button>
+
+        <!-- Sub-menu Setting Accordion (Saat Sidebar Terbuka) -->
+        <div
+          class="sidebar-submenu-wrap"
+          :class="{ 'is-open': sidebarOpen && settingsMenuOpen }"
+        >
+          <div class="sidebar-submenu-rail">
+            <div id="settings-submenu-container" class="relative flex flex-col gap-1 py-0.5">
+              <div id="settings-submenu-active-pill" aria-hidden="true"></div>
+
+              <!-- Sub-item 1: Kelola Akun -->
+              <button
+                type="button"
+                data-settings-item="users"
+                @click.stop="selectSettingItem('users')"
+                :class="activeTab === 'users'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+                class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Buat & Kelola Akun Login Pengguna (Khusus Super Admin)"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'users'
+                      ? 'bg-[#0f625c] ring-2 ring-[#0f625c]/25 scale-110'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Kelola Akun</span>
+                </div>
+              </button>
+
+              <!-- Sub-item 2: Backup Database -->
+              <button
+                type="button"
+                data-settings-item="backup"
+                @click.stop="selectSettingItem('backup')"
+                :class="activeTab === 'backup'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+                class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Cadangkan, Unduh & Pulihkan Snapshot Database MySQL (Khusus Super Admin)"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'backup'
+                      ? 'bg-[#0f625c] ring-2 ring-[#0f625c]/25 scale-110'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Backup Database</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mini-Rail Setting Chips (Saat Sidebar Tertutup / Collapsed) -->
+        <div
+          class="sidebar-mini-rail-wrap flex flex-col items-center"
+          :class="{ 'is-open': !sidebarOpen && settingsMenuOpen }"
+        >
+          <div class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs">
+            <button
+              type="button"
+              @click.stop="selectSettingItem('users')"
+              :class="activeTab === 'users'
+                ? 'bg-[#0f625c] text-white font-black shadow-xs'
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
+              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
+              title="Kelola Akun (Super Admin)"
+            >
+              AKUN
+            </button>
+            <button
+              type="button"
+              @click.stop="selectSettingItem('backup')"
+              :class="activeTab === 'backup'
+                ? 'bg-[#0f625c] text-white font-black shadow-xs'
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
+              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
+              title="Backup Database (Super Admin)"
+            >
+              BKUP
+            </button>
+          </div>
+        </div>
+
+        <!-- Tooltip untuk Setting saat Collapsed -->
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Setting</div>
+          <div class="text-[10px] text-stone-300 font-normal">Kelola Akun &amp; Backup DB</div>
+        </div>
+      </div>
     </nav>
 
     <!-- Sidebar Bottom Toggle & DB Status -->
@@ -881,7 +1011,9 @@
           <span v-else class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-900 truncate">
             {{
               activeTab === 'pipeline' ? (activeSessionId ? 'BATCH TRACEABILITY' : 'DIREKTORI WORK ORDER') :
-              activeTab === 'report' ? 'Audit Report' : 'Data Ingestion'
+              activeTab === 'report' ? 'Audit Report' :
+              activeTab === 'users' ? 'Setting · Kelola Akun' :
+              activeTab === 'backup' ? 'Setting · Backup Database' : 'Data Ingestion'
             }}
           </span>
         </div>
@@ -1101,56 +1233,6 @@
                 </svg>
               </button>
 
-              <!-- Backup Database Button (Khusus Super Admin) -->
-              <button
-                v-if="isAdmin"
-                type="button"
-                @click="userMenuOpen = false; openBackupModal()"
-                class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 transition-colors text-left cursor-pointer group"
-                title="Cadangkan & Unduh Snapshot Database MySQL (Khusus Super Admin)"
-              >
-                <div class="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200 text-[#0f625c] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path>
-                  </svg>
-                </div>
-                <div class="flex-1">
-                  <div class="font-bold text-slate-800 flex items-center gap-1.5">
-                    <span>Backup Database</span>
-                    <span class="px-1.5 py-0.2 bg-emerald-100 text-[#0f625c] text-[9px] font-extrabold rounded">Admin</span>
-                  </div>
-                  <div class="text-[10px] text-slate-400 font-normal">Snapshot &amp; unduh data MySQL</div>
-                </div>
-                <svg class="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                  <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-              </button>
-
-              <!-- Kelola Akun Login Button (Khusus Super Admin) -->
-              <button
-                v-if="isAdmin"
-                type="button"
-                @click="userMenuOpen = false; openUsersModal()"
-                class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 transition-colors text-left cursor-pointer group"
-                title="Buat & Kelola Akun Login Pengguna (Khusus Super Admin)"
-              >
-                <div class="w-7 h-7 rounded-lg bg-teal-50 border border-teal-200 text-[#0f625c] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path>
-                  </svg>
-                </div>
-                <div class="flex-1">
-                  <div class="font-bold text-slate-800 flex items-center gap-1.5">
-                    <span>Kelola Akun</span>
-                    <span class="px-1.5 py-0.2 bg-teal-100 text-[#0f625c] text-[9px] font-extrabold rounded">Admin</span>
-                  </div>
-                  <div class="text-[10px] text-slate-400 font-normal">Buat &amp; atur akun login</div>
-                </div>
-                <svg class="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                  <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-              </button>
-
               <div class="border-t border-slate-100 my-1"></div>
 
               <!-- Logout Button -->
@@ -1185,6 +1267,7 @@
     ══════════════════════════════════════════════════════════════ -->
     <div id="dashboard-view-container" v-show="activeTab === 'dashboard'" class="space-y-4 no-print">
 
+      <details><summary class="cursor-pointer font-semibold">Progres pemeriksaan divisi (hanya status)</summary><division-workspace :actor="authUser" @logout="logoutAuth"></division-workspace></details>
       <!-- ── 1. HERO TITLE & ACTION CONTROLS (STAGGER 1) ── -->
       <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 cascade-entry delay-hero mb-2 relative z-30">
         <div class="min-w-0">
@@ -2838,10 +2921,7 @@
               v-if="(cfg.key === 'packing' || cfg.key === 'extraction') && (!auditVerification || !auditVerification.konsentrasi_lye || (!auditVerification.helper_packing && cfg.key === 'packing'))"
               class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]"
               title="Menunggu verifikasi lapangan"></span>
-            <span v-else class="absolute top-2 right-2.5 text-emerald-500 font-black text-xs"
-              title="Terverifikasi lengkap">
-              ✓
-            </span>
+            <span v-else class="sr-only">Navigasi tahapan, bukan persetujuan SPV</span>
 
             <!-- Kotak Ikon: Rotating Border Beam & Inner Box -->
             <div class="flow-icon-beam-wrapper">
@@ -2904,7 +2984,7 @@
                       : 'bg-slate-100 text-slate-700 border-slate-200'">
                   <span class="w-1.5 h-1.5 rounded-full"
                     :class="flow.isAvailable !== false ? 'bg-emerald-500' : 'bg-white'"></span>
-                  <span>{{ flow.isAvailable !== false ? 'Data MySQL Terverifikasi' : 'Data Belum Tersedia' }}</span>
+                  <span>{{ flow.isAvailable !== false ? 'Sumber MySQL · bukan persetujuan' : 'Data tidak ditemukan' }}</span>
                 </span>
               </div>
             </div>
@@ -3893,12 +3973,7 @@
 
               <span v-if="flow.isAvailable !== false"
                 class="text-emerald-700 font-bold flex items-center gap-1.5 text-xs bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd"
-                    d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                    clip-rule="evenodd" />
-                </svg>
-                Terverifikasi Form F/QC/01.030
+                Referensi formulir · bukan persetujuan SPV
               </span>
               <span v-else
                 class="text-slate-600 font-medium flex items-center gap-1.5 text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
@@ -5878,6 +5953,417 @@
 
     </div>
 
+    <!-- ══════════════════════════════════════════════════════════════
+         TAB 6: SETTING - KELOLA AKUN & MATRIKS HAK AKSES (SUPER ADMIN)
+    ══════════════════════════════════════════════════════════════ -->
+    <div v-if="isAdmin" v-show="activeTab === 'users'" class="space-y-6 no-print slow-smooth-entrance">
+      <!-- Page Header & Actions -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">Kelola Akun Login</h1>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-[#0f625c]">Khusus Super Admin</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Atur akun pengguna, penugasan divisi dan jabatan, serta tinjau matriks halaman dan aksi yang dapat diakses.</p>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap shrink-0">
+          <div class="inline-flex p-1 rounded-xl bg-slate-200/75">
+            <button type="button" @click="usersTab = 'list'" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer" :class="usersTab === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'">Daftar Akun ({{ usersList.length }})</button>
+            <button type="button" @click="usersTab = 'matrix'" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer" :class="usersTab === 'matrix' ? 'bg-white text-[#0f625c] shadow-2xs' : 'text-slate-600 hover:text-slate-900'">Matriks Hak Akses</button>
+          </div>
+          <div class="relative group">
+            <button type="button" @click="fetchUsers" :disabled="usersLoading" class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95 disabled:opacity-50" title="Segarkan Daftar Akun">
+              <svg class="w-4 h-4" :class="{ 'animate-spin': usersLoading }" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+            <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">Segarkan</span>
+          </div>
+          <button v-if="usersTab !== 'create'" type="button" @click="usersTab = 'create'; userMsg = ''; userErr = ''" class="px-4 py-2 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm cursor-pointer transition active:scale-95">+ Buat Akun Baru</button>
+          <button v-else type="button" @click="usersTab = 'list'" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs cursor-pointer transition active:scale-95">Kembali ke Daftar</button>
+        </div>
+      </div>
+
+      <!-- Feedback Banner -->
+      <div v-if="userMsg || userErr" class="px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs" :class="userErr ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-900 border border-emerald-200'">
+        <span>{{ userErr || userMsg }}</span>
+        <button type="button" @click="userErr = ''; userMsg = ''" class="text-slate-500 hover:text-slate-800 cursor-pointer font-bold">✕</button>
+      </div>
+
+      <!-- Card: Daftar Akun Pengguna -->
+      <section v-if="usersTab === 'list'" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-extrabold text-slate-900">Daftar Akun Terdaftar</h2>
+            <p class="text-xs text-slate-500">Klik baris akun untuk menyorot hak aksesnya pada matriks di bawah.</p>
+          </div>
+          <span class="text-xs font-mono font-bold text-slate-500">{{ usersList.length }} akun</span>
+        </div>
+
+        <div v-if="usersLoading" class="py-10 text-center text-xs text-slate-500">Memuat daftar pengguna dari database...</div>
+        <div v-else-if="usersList.length === 0" class="py-10 text-center text-xs font-semibold text-slate-500">Data tidak ditemukan</div>
+        <div v-else class="overflow-x-auto -mx-6 px-6">
+          <table class="w-full text-left border-collapse min-w-[780px]">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-2.5 pr-4">Pengguna</th>
+                <th class="py-2.5 px-3">Peran &amp; Jabatan</th>
+                <th class="py-2.5 px-3">Hak Akses Aktif</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 pl-3 text-right">Tindakan</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-xs">
+              <tr v-for="u in usersList" :key="u.id" @click="focusAccountMatrix(u)" class="hover:bg-slate-50/80 transition-colors cursor-pointer" :class="matrixHighlightRole === u.role && matrixHighlightLevel === (u.job_level || '') ? 'bg-teal-50/40' : ''">
+                <td class="py-3.5 pr-4 align-top">
+                  <div class="font-bold text-slate-900">{{ u.full_name }}</div>
+                  <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                    <span class="font-mono text-[11px] text-slate-600">@{{ u.username }}</span>
+                    <span class="text-[11px] text-slate-400">&bull; {{ u.department || 'Data tidak ditemukan' }}</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 align-top">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-extrabold uppercase bg-teal-50 text-[#0f625c]">{{ u.role }} &middot; {{ u.job_level || 'Tanpa jabatan' }}</span>
+                  <details v-if="u.role !== 'admin'" @click.stop class="mt-2 text-[11px] text-slate-600">
+                    <summary class="cursor-pointer font-semibold text-[#0f625c] hover:underline">Ubah penugasan</summary>
+                    <div class="mt-2 flex items-center gap-2 flex-wrap">
+                      <select v-model="u.nextRole" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800">
+                        <option disabled value="">Divisi</option>
+                        <option v-for="r in ['produksi','qc','fgw','rmw','pa']" :key="r" :value="r">{{ r.toUpperCase() }}</option>
+                      </select>
+                      <select v-model="u.nextLevel" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800">
+                        <option disabled value="">Jabatan</option>
+                        <option v-for="j in ['staff','spv','manager']" :key="j" :value="j">{{ j.toUpperCase() }}</option>
+                      </select>
+                      <button type="button" :disabled="!u.nextRole || !u.nextLevel" @click.stop="assignUser(u)" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-slate-800 disabled:opacity-45 cursor-pointer">Simpan</button>
+                    </div>
+                  </details>
+                </td>
+                <td class="py-3.5 px-3 align-top text-[11.5px] text-slate-700 leading-relaxed max-w-xs">{{ getUserAccessSummary(u.role, u.job_level) }}</td>
+                <td class="py-3.5 px-3 align-top">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold" :class="u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                </td>
+                <td class="py-3.5 pl-3 align-top text-right">
+                  <button v-if="authUser?.id !== u.id" type="button" @click.stop="toggleUserActive(u)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition active:scale-95">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                  <span v-else class="text-[11px] font-semibold text-slate-400">Akun aktif Anda</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Card: Form Buat Akun Baru -->
+      <section v-if="usersTab === 'create'" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-5">
+        <div>
+          <h2 class="text-sm font-extrabold text-slate-900">Buat Akun Pengguna Baru</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Hak akses akan otomatis mengikuti peran dan jabatan yang dipilih sesuai matriks sistem.</p>
+        </div>
+        <form @submit.prevent="submitCreateUser" class="space-y-5 max-w-3xl">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Nama Lengkap</label>
+              <input v-model="userForm.full_name" type="text" required placeholder="Contoh: Budi Santoso" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-[#0f625c]" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Username Login</label>
+              <input v-model="userForm.username" type="text" required minlength="3" placeholder="Contoh: budi.qc" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]" />
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Peran / Divisi</label>
+              <div class="flex flex-wrap gap-2">
+                <button v-for="rOpt in accessMatrixRoles" :key="rOpt.key" type="button" @click="userForm.role = rOpt.key" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.role === rOpt.key ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ rOpt.label }}</button>
+              </div>
+            </div>
+            <div v-if="!['admin','viewer'].includes(userForm.role)">
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Jabatan Verifikasi</label>
+              <div class="inline-flex flex-wrap gap-2">
+                <button v-for="lvl in [{v:'staff',l:'Staff'},{v:'spv',l:'SPV'},{v:'manager',l:'Manager'}]" :key="lvl.v" type="button" @click="userForm.job_level = lvl.v" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.job_level === lvl.v ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ lvl.l }}</button>
+              </div>
+            </div>
+            <p class="text-xs font-semibold text-[#0f625c]">Cakupan akses: {{ getUserAccessSummary(userForm.role, userForm.job_level) }}</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Departemen</label>
+              <input v-model="userForm.department" type="text" placeholder="Contoh: Quality Control / Produksi" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-[#0f625c]" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label class="text-xs font-bold text-slate-700">Kata Sandi <span class="font-mono text-[10.5px] text-slate-500">({{ (userForm.password || '').length }}/15 min.)</span></label>
+                <button type="button" @click="generateReadablePassphrase" class="text-[11px] font-bold text-[#0f625c] hover:underline cursor-pointer">Sandi Acak 1-Klik</button>
+              </div>
+              <div class="flex items-center gap-2">
+                <input v-model="userForm.password" :type="userFormShowPass ? 'text' : 'password'" required minlength="15" placeholder="Minimal 15 karakter (NIST SP 800-63B-4)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-[#0f625c]" />
+                <div class="relative group">
+                  <button type="button" @click="userFormShowPass = !userFormShowPass" class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 flex items-center justify-center cursor-pointer transition hover:scale-105 hover:shadow-md active:scale-95" title="Tampilkan / Sembunyikan Sandi">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                  </button>
+                  <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">Lihat Sandi</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-1 flex items-center justify-end gap-3">
+            <button type="submit" :disabled="userCreateLoading" class="px-5 py-2.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm cursor-pointer transition active:scale-95 disabled:opacity-60">{{ userCreateLoading ? 'Menyimpan Akun...' : 'Buat Akun Login' }}</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Card: Matriks Hak Akses Sistem (Selalu tampil di Daftar Akun & Matriks Akses) -->
+      <section v-if="usersTab !== 'create'" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-6">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-sm font-extrabold text-slate-900">Matriks Hak Akses yang Bisa Diakses</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Pemetaan peran &amp; jabatan terhadap modul sistem dan domain bukti MySQL (Single Source of Truth RBAC).</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" @click="matrixHighlightRole = ''; matrixHighlightLevel = ''" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="!matrixHighlightRole ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'">Semua</button>
+            <button v-for="rOpt in accessMatrixRoles" :key="rOpt.key" type="button" @click="matrixHighlightRole = rOpt.key; matrixHighlightLevel = ''" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="matrixHighlightRole === rOpt.key ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ rOpt.short }} ({{ countUsersByRole(rOpt.key) }})</button>
+          </div>
+        </div>
+
+        <!-- Tabel 1: Matriks Modul & Endpoint -->
+        <div class="overflow-x-auto -mx-6 px-6">
+          <table class="w-full text-left border-collapse min-w-[760px]">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-2.5 pr-4">Modul / Fitur Sistem</th>
+                <th v-for="col in [{k:'admin',l:'Super Admin'},{k:'staff',l:'Staff Divisi'},{k:'spv',l:'SPV Divisi'},{k:'manager',l:'Manager Divisi'},{k:'viewer',l:'Viewer'}]" :key="col.k" class="py-2.5 px-3 text-center transition-colors" :class="isMatrixColHighlighted(col.k) ? 'text-[#0f625c] bg-teal-50/60 rounded-t-lg' : ''">{{ col.l }}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-xs">
+              <tr v-for="row in accessModuleMatrix" :key="row.module" class="hover:bg-slate-50/70">
+                <td class="py-3 pr-4">
+                  <div class="font-bold text-slate-900">{{ row.module }}</div>
+                  <div class="font-mono text-[10.5px] text-slate-400 mt-0.5">{{ row.endpoint }}</div>
+                </td>
+                <td v-for="colKey in ['admin','staff','spv','manager','viewer']" :key="colKey" class="py-3 px-3 text-center" :class="isMatrixColHighlighted(colKey) ? 'bg-teal-50/40' : ''">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold" :class="getMatrixBadgeClass(row.access[colKey].level)">{{ row.access[colKey].text }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Tabel 2: Matriks Divisi x Unit Bukti MySQL -->
+        <div class="space-y-3 pt-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Matriks Cakupan Unit Kerja Divisi &amp; Akun Aktif</h3>
+          <div class="overflow-x-auto -mx-6 px-6">
+            <table class="w-full text-left border-collapse min-w-[780px]">
+              <thead>
+                <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-2.5 pr-4">Divisi &amp; Bagian Bukti MySQL</th>
+                  <th class="py-2.5 px-3">Staff</th>
+                  <th class="py-2.5 px-3">SPV</th>
+                  <th class="py-2.5 px-3">Manager</th>
+                  <th class="py-2.5 pl-3">Akun Terdaftar</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-xs">
+                <tr v-for="divRow in accessDivisionMatrix" :key="divRow.role" :class="matrixHighlightRole === divRow.role ? 'bg-teal-50/50' : 'hover:bg-slate-50/70'">
+                  <td class="py-3 pr-4 align-top">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-slate-900">{{ divRow.label }}</span>
+                      <span v-if="!divRow.hasSource" class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800">Terkunci</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 max-w-xs">{{ divRow.units }}</div>
+                  </td>
+                  <td class="py-3 px-3 align-top text-slate-700">{{ divRow.staff }}</td>
+                  <td class="py-3 px-3 align-top text-slate-700">{{ divRow.spv }}</td>
+                  <td class="py-3 px-3 align-top text-slate-700">{{ divRow.manager }}</td>
+                  <td class="py-3 pl-3 align-top font-mono text-[11px] text-slate-700">{{ formatUsersByRole(divRow.role) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         TAB 7: SETTING - BACKUP & RESTORE DATABASE (KHUSUS SUPER ADMIN)
+    ══════════════════════════════════════════════════════════════ -->
+    <div v-if="isAdmin" v-show="activeTab === 'backup'" class="space-y-6 no-print slow-smooth-entrance">
+      <!-- Page Header & Main Actions -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">Backup &amp; Restore Database</h1>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" :class="backupHasRecent ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'">
+              {{ backupHasRecent ? 'Backup Terkini (< 24 Jam)' : 'Belum Ada Backup 24 Jam' }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Simpan maks. 5 snapshot terbaru (.json + SHA-256) dari database MySQL, unduh arsip, atau pulihkan data 1-klik.</p>
+        </div>
+
+        <div class="flex items-center gap-2.5 flex-wrap shrink-0">
+          <div class="relative group">
+            <button
+              type="button"
+              @click="fetchBackups"
+              :disabled="backupLoading || backupCreating || restoreInProgress"
+              class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95 disabled:opacity-50"
+              title="Segarkan Daftar Backup"
+            >
+              <svg class="w-4 h-4" :class="{ 'animate-spin': backupLoading }" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+            <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+              Segarkan Daftar
+            </span>
+          </div>
+
+          <input id="restore-json-file-input" type="file" accept=".json" class="hidden" @change="onRestoreFileSelected" />
+          <button
+            type="button"
+            @click="triggerRestoreUpload"
+            :disabled="backupCreating || restoreInProgress"
+            class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs shadow-2xs transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60"
+            title="Pulihkan database dari file backup .json yang ada di komputer Anda"
+          >
+            <svg class="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span>Restore dari File PC</span>
+          </button>
+
+          <button
+            type="button"
+            @click="createManualBackup"
+            :disabled="backupCreating || restoreInProgress"
+            class="px-4 py-2 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-60"
+          >
+            <svg v-if="!backupCreating" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 18h16" />
+            </svg>
+            <svg v-else class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <span>{{ backupCreating ? 'Membuat Snapshot...' : 'Buat Backup Sekarang' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Feedback Alert -->
+      <div v-if="backupMessage || backupError" class="px-4 py-3 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2 shadow-2xs" :class="backupError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900'">
+        <span>{{ backupError || backupMessage }}</span>
+        <button type="button" @click="backupError = ''; backupMessage = ''" class="text-slate-500 hover:text-slate-800 cursor-pointer font-bold">✕</button>
+      </div>
+
+      <!-- Konfirmasi Restore Aman -->
+      <section v-if="restoreTarget" class="p-6 rounded-2xl bg-amber-50 border border-amber-200 space-y-3 shadow-xs">
+        <div class="text-xs font-extrabold text-amber-950">Konfirmasi Restore Database</div>
+        <p class="text-xs text-amber-900 leading-relaxed">
+          Sistem akan membuat <strong>snapshot pengaman otomatis</strong> dari kondisi DB saat ini, memverifikasi SHA-256, lalu memulihkan data dari
+          <strong class="font-mono">{{ restoreTarget.label }}</strong>.
+        </p>
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-2xl">
+          <input
+            v-model="restoreConfirmText"
+            type="text"
+            placeholder="Ketik RESTORE untuk konfirmasi..."
+            class="flex-1 bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]"
+          />
+          <button
+            type="button"
+            @click="executeRestore"
+            :disabled="restoreInProgress || restoreConfirmText.trim().toUpperCase() !== 'RESTORE'"
+            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition"
+          >
+            {{ restoreInProgress ? 'Memulihkan DB...' : 'Jalankan Restore' }}
+          </button>
+          <button
+            type="button"
+            @click="cancelRestore"
+            :disabled="restoreInProgress"
+            class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer"
+          >
+            Batal
+          </button>
+        </div>
+      </section>
+
+      <!-- Card: Riwayat Snapshot Backup -->
+      <section class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-extrabold text-slate-900">Riwayat Snapshot Server</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Snapshot terverifikasi checksum SHA-256 dan disimpan di server container.</p>
+          </div>
+          <span class="text-xs text-slate-600 font-semibold">
+            Tersimpan: <strong class="font-mono text-slate-900">{{ backupList.length }}</strong> / 5 slot
+          </span>
+        </div>
+
+        <div v-if="backupLoading && backupList.length === 0" class="py-10 text-center text-xs text-slate-500">Memuat daftar backup dari server...</div>
+        <div v-else-if="backupList.length === 0" class="py-10 text-center text-xs font-semibold text-slate-500">Data tidak ditemukan. Klik <b>Buat Backup Sekarang</b> untuk membuat snapshot pertama.</div>
+        <div v-else class="divide-y divide-slate-100">
+          <div
+            v-for="item in backupList"
+            :key="item.filename"
+            class="py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 px-2 rounded-xl transition-colors"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="font-mono text-xs font-bold text-slate-900 truncate">{{ item.filename }}</div>
+              <div class="flex items-center gap-3 text-[11px] text-slate-500 mt-1 flex-wrap">
+                <span>{{ formatLogTime(item.createdAt) }}</span>
+                <span class="font-mono font-semibold text-slate-700">{{ item.sizeMb }} MB</span>
+                <span v-if="item.sha256" class="font-mono text-[10.5px] text-slate-400" :title="'SHA-256: ' + item.sha256">
+                  SHA256: {{ item.sha256.slice(0, 16) }}…
+                </span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="relative group">
+                <button
+                  type="button"
+                  @click="downloadBackupFile(item.filename)"
+                  class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
+                  :title="'Unduh ' + item.filename"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                  </svg>
+                </button>
+                <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                  Unduh JSON
+                </span>
+              </div>
+
+              <div class="relative group">
+                <button
+                  type="button"
+                  @click="requestRestoreFromList(item.filename)"
+                  :disabled="restoreInProgress"
+                  class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-amber-50 hover:border-amber-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95 disabled:opacity-50"
+                  :title="'Restore database dari ' + item.filename"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                  </svg>
+                </button>
+                <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                  Restore DB
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
     <!-- ── UNIFIED INSPECTOR POP-UP MODAL (TERANG BERWARNA BIRU CLEAN, UKURAN PAS & DITENGAH LAYAR) ── -->
     <teleport to="body">
     <div
@@ -7437,436 +7923,6 @@
       </div>
     </teleport>
 
-    <!-- ── MODAL: BACKUP, DOWNLOAD & RESTORE DATABASE (KHUSUS SUPER ADMIN) ── -->
-    <teleport to="body">
-      <div
-        v-if="isBackupModalOpen && isAdmin"
-        class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-xs no-print overflow-y-auto"
-      >
-        <div
-          class="my-auto bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-scale-in"
-        >
-          <!-- Modal Header -->
-          <div class="px-6 py-4 border-b border-slate-200/90 flex items-center justify-between gap-3 bg-slate-50/70">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/90 text-[#0f625c] flex items-center justify-center shrink-0 shadow-2xs">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
-                </svg>
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-base font-extrabold text-slate-900 tracking-tight">Backup &amp; Restore Database</h3>
-                  <span
-                    class="px-2 py-0.5 rounded-md text-[10.5px] font-bold border"
-                    :class="backupHasRecent ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'"
-                  >
-                    {{ backupHasRecent ? 'Backup Terkini (< 24 Jam)' : 'Belum Ada Backup 24 Jam' }}
-                  </span>
-                </div>
-                <p class="text-xs text-slate-500 mt-0.5 truncate">
-                  Simpan maks. 5 snapshot terbaru (.json + SHA-256). Mendukung unduh &amp; pulihkan 1-klik.
-                </p>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-2 shrink-0">
-              <div class="relative group">
-                <button
-                  type="button"
-                  @click="fetchBackups"
-                  :disabled="backupLoading || backupCreating || restoreInProgress"
-                  class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95 disabled:opacity-50"
-                  title="Segarkan Daftar Backup"
-                >
-                  <svg class="w-4 h-4" :class="{ 'animate-spin': backupLoading }" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                </button>
-                <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                  Segarkan Daftar
-                </span>
-              </div>
-
-              <div class="relative group">
-                <button
-                  type="button"
-                  @click="closeBackupModal"
-                  class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
-                  title="Tutup Jendela Backup"
-                >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-                <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                  Tutup
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Action Toolbar (1 Primary Solid + 1 Outline Upload Restore) -->
-          <div class="p-6 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100">
-            <div class="text-xs text-slate-600">
-              Snapshot tersimpan: <strong class="font-mono text-slate-900">{{ backupList.length }}</strong> / 5 slot
-            </div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <input id="restore-json-file-input" type="file" accept=".json" class="hidden" @change="onRestoreFileSelected" />
-              <button
-                type="button"
-                @click="triggerRestoreUpload"
-                :disabled="backupCreating || restoreInProgress"
-                class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs shadow-2xs transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60"
-                title="Pulihkan database dari file backup .json yang ada di komputer Anda"
-              >
-                <svg class="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                <span>Restore dari File PC</span>
-              </button>
-
-              <button
-                type="button"
-                @click="createManualBackup"
-                :disabled="backupCreating || restoreInProgress"
-                class="px-4 py-2.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-60"
-              >
-                <svg v-if="!backupCreating" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 18h16" />
-                </svg>
-                <svg v-else class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                </svg>
-                <span>{{ backupCreating ? 'Membuat Snapshot...' : 'Buat Backup Sekarang' }}</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Feedback Alert -->
-          <div v-if="backupMessage || backupError" class="px-6 pt-4">
-            <div
-              class="px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2"
-              :class="backupError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900'"
-            >
-              <span>{{ backupError || backupMessage }}</span>
-              <button type="button" @click="backupError = ''; backupMessage = ''" class="text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
-            </div>
-          </div>
-
-          <!-- Konfirmasi Restore Aman (Progressive Disclosure) -->
-          <div v-if="restoreTarget" class="px-6 pt-4">
-            <div class="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 space-y-3">
-              <div class="text-xs font-extrabold text-amber-950 flex items-center gap-2">
-                <span>Konfirmasi Restore Database</span>
-              </div>
-              <p class="text-[11.5px] text-amber-900 leading-relaxed">
-                Sistem akan membuat <strong>snapshot pengaman otomatis</strong> dari kondisi DB saat ini, memverifikasi SHA-256, lalu memulihkan data dari
-                <strong class="font-mono">{{ restoreTarget.label }}</strong>.
-              </p>
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <input
-                  v-model="restoreConfirmText"
-                  type="text"
-                  placeholder="Ketik RESTORE untuk konfirmasi..."
-                  class="flex-1 bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]"
-                />
-                <button
-                  type="button"
-                  @click="executeRestore"
-                  :disabled="restoreInProgress || restoreConfirmText.trim().toUpperCase() !== 'RESTORE'"
-                  class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition"
-                >
-                  {{ restoreInProgress ? 'Memulihkan DB...' : 'Jalankan Restore' }}
-                </button>
-                <button
-                  type="button"
-                  @click="cancelRestore"
-                  :disabled="restoreInProgress"
-                  class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer"
-                >
-                  Batal
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Backup History List -->
-          <div class="p-6 overflow-y-auto flex-1 space-y-3">
-            <div v-if="backupLoading && backupList.length === 0" class="py-10 text-center text-xs text-slate-500">
-              Memuat daftar backup dari server...
-            </div>
-            <div v-else-if="backupList.length === 0" class="py-10 text-center text-xs text-slate-500">
-              Belum ada file backup tersimpan. Klik <b>Buat Backup Sekarang</b> untuk membuat snapshot pertama.
-            </div>
-            <div v-else class="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
-              <div
-                v-for="item in backupList"
-                :key="item.filename"
-                class="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
-              >
-                <div class="min-w-0 flex-1">
-                  <div class="font-mono text-xs font-bold text-slate-900 truncate">{{ item.filename }}</div>
-                  <div class="flex items-center gap-3 text-[11px] text-slate-500 mt-0.5 flex-wrap">
-                    <span>{{ formatLogTime(item.createdAt) }}</span>
-                    <span class="font-mono font-semibold text-slate-700">{{ item.sizeMb }} MB</span>
-                    <span v-if="item.sha256" class="font-mono text-[10px] text-slate-400" :title="'SHA-256: ' + item.sha256">
-                      SHA256: {{ item.sha256.slice(0, 12) }}…
-                    </span>
-                  </div>
-                </div>
-
-                <div class="flex items-center gap-2 shrink-0">
-                  <div class="relative group">
-                    <button
-                      type="button"
-                      @click="downloadBackupFile(item.filename)"
-                      class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
-                      :title="'Unduh ' + item.filename"
-                    >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
-                      </svg>
-                    </button>
-                    <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                      Unduh JSON
-                    </span>
-                  </div>
-
-                  <div class="relative group">
-                    <button
-                      type="button"
-                      @click="requestRestoreFromList(item.filename)"
-                      :disabled="restoreInProgress"
-                      class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-amber-50 hover:border-amber-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95 disabled:opacity-50"
-                      :title="'Restore database dari ' + item.filename"
-                    >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                      </svg>
-                    </button>
-                    <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                      Restore DB
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </teleport>
-
-    <!-- ── MODAL: KELOLA AKUN LOGIN PENGGUNA (KHUSUS SUPER ADMIN) ── -->
-    <teleport to="body">
-      <div
-        v-if="isUsersModalOpen && isAdmin"
-        class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-xs no-print overflow-y-auto"
-      >
-        <div
-          class="my-auto bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-scale-in"
-        >
-          <!-- Modal Header -->
-          <div class="px-6 py-4 border-b border-slate-200/90 flex items-center justify-between gap-3 bg-slate-50/70">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-[#0f625c] flex items-center justify-center shrink-0 shadow-2xs">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-base font-extrabold text-slate-900 tracking-tight">Kelola Akun Login</h3>
-                  <span class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-teal-100 text-[#0f625c] border border-teal-200">
-                    Khusus Super Admin
-                  </span>
-                </div>
-                <p class="text-xs text-slate-500 mt-0.5 truncate">
-                  Tambahkan akun baru atau atur status akses pengguna sistem traceability.
-                </p>
-              </div>
-            </div>
-
-            <div class="relative group shrink-0">
-              <button
-                type="button"
-                @click="closeUsersModal"
-                class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
-                title="Tutup Jendela Kelola Akun"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-              <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                Tutup
-              </span>
-            </div>
-          </div>
-
-          <!-- Segmented Control (Daftar Akun | Buat Akun Baru) -->
-          <div class="px-6 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-            <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80">
-              <button
-                type="button"
-                @click="usersTab = 'list'"
-                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
-                :class="usersTab === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
-              >
-                Daftar Akun ({{ usersList.length }})
-              </button>
-              <button
-                type="button"
-                @click="usersTab = 'create'; userMsg = ''; userErr = ''"
-                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
-                :class="usersTab === 'create' ? 'bg-white text-[#0f625c] shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
-              >
-                + Buat Akun Baru
-              </button>
-            </div>
-          </div>
-
-          <!-- Feedback Alert -->
-          <div v-if="userMsg || userErr" class="px-6 pt-4">
-            <div
-              class="px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2"
-              :class="userErr ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900'"
-            >
-              <span>{{ userErr || userMsg }}</span>
-              <button type="button" @click="userErr = ''; userMsg = ''" class="text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
-            </div>
-          </div>
-
-          <!-- Body -->
-          <div class="p-6 overflow-y-auto flex-1">
-            <!-- TAB 1: DAFTAR AKUN -->
-            <div v-if="usersTab === 'list'">
-              <div v-if="usersLoading" class="py-10 text-center text-xs text-slate-500">Memuat daftar pengguna...</div>
-              <div v-else class="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
-                <div
-                  v-for="u in usersList"
-                  :key="u.id"
-                  class="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
-                >
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span class="text-xs font-bold text-slate-900">{{ u.full_name }}</span>
-                      <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">@{{ u.username }}</span>
-                      <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-teal-50 text-[#0f625c] border border-teal-200">{{ u.role }}</span>
-                      <span
-                        class="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                        :class="u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'"
-                      >
-                        {{ u.is_active ? 'Aktif' : 'Nonaktif' }}
-                      </span>
-                    </div>
-                    <div class="text-[11px] text-slate-500 mt-0.5">{{ u.department || 'General' }}</div>
-                  </div>
-                  <button
-                    v-if="authUser?.id !== u.id"
-                    type="button"
-                    @click="toggleUserActive(u)"
-                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition active:scale-95 shrink-0"
-                  >
-                    {{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- TAB 2: FORM BUAT AKUN BARU -->
-            <form v-else @submit.prevent="submitCreateUser" class="space-y-4">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1.5">Nama Lengkap</label>
-                  <input v-model="userForm.full_name" type="text" required placeholder="Contoh: Budi Santoso" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-[#0f625c]" />
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1.5">Username Login</label>
-                  <input v-model="userForm.username" type="text" required minlength="3" placeholder="Contoh: budi.qc" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]" />
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Peran / Hak Akses</label>
-                <div class="flex flex-wrap gap-2">
-                  <button
-                    v-for="rOpt in [{v:'produksi',l:'Produksi'},{v:'qc',l:'Analis QC'},{v:'pa',l:'Analis PA'},{v:'viewer',l:'Viewer / Auditor'},{v:'admin',l:'Super Admin'}]"
-                    :key="rOpt.v"
-                    type="button"
-                    @click="userForm.role = rOpt.v"
-                    class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition"
-                    :class="userForm.role === rOpt.v ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
-                  >
-                    {{ rOpt.l }}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Departemen</label>
-                <input v-model="userForm.department" type="text" placeholder="Contoh: Quality Control / Produksi" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-[#0f625c]" />
-              </div>
-
-              <div>
-                <div class="flex items-center justify-between gap-2 mb-1.5">
-                  <label class="text-xs font-bold text-slate-700">
-                    Kata Sandi <span class="font-mono text-[10.5px] text-slate-500">({{ (userForm.password || '').length }}/15 karakter min. NIST SP 800-63B-4)</span>
-                  </label>
-                  <button
-                    type="button"
-                    @click="generateReadablePassphrase"
-                    class="text-[11px] font-bold text-[#0f625c] hover:underline cursor-pointer"
-                  >
-                    Buat Sandi Acak 1-Klik
-                  </button>
-                </div>
-                <div class="flex items-center gap-2">
-                  <input
-                    v-model="userForm.password"
-                    :type="userFormShowPass ? 'text' : 'password'"
-                    required
-                    minlength="15"
-                    placeholder="Minimal 15 karakter (atau klik Buat Sandi Acak)"
-                    class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-[#0f625c]"
-                  />
-                  <div class="relative group">
-                    <button
-                      type="button"
-                      @click="userFormShowPass = !userFormShowPass"
-                      class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 flex items-center justify-center cursor-pointer transition hover:scale-105 active:scale-95"
-                      title="Tampilkan / Sembunyikan Sandi"
-                    >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                      </svg>
-                    </button>
-                    <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                      Lihat Sandi
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="pt-2 flex justify-end">
-                <button
-                  type="submit"
-                  :disabled="userCreateLoading"
-                  class="px-5 py-2.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm cursor-pointer transition active:scale-95 disabled:opacity-60"
-                >
-                  {{ userCreateLoading ? 'Menyimpan Akun...' : 'Buat Akun Login' }}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
-    </teleport>
-
     <!-- ── MODAL WORK ORDER: FORM 2-STEP INFORMASI AWAL & KONFIGURASI PENELUSURAN ── -->
     <teleport to="body">
       <div
@@ -8529,7 +8585,50 @@
 </Transition>
 </div>
 
-<script src="/js/app-main.js?v=9.21"></script>
+<template id="division-workspace-template">
+  <main class="min-h-screen w-full bg-slate-100 p-4 sm:p-8 text-slate-900">
+    <div class="mx-auto max-w-5xl space-y-6">
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 class="text-2xl font-bold">Form pemeriksaan {{ actor.role.toUpperCase() }}</h1>
+          <p>{{ actor.full_name }} · {{ actor.job_level?.toUpperCase() || 'Hanya status' }}</p></div>
+        <button type="button" class="rounded border border-slate-500 bg-white px-4 py-2" @click="$emit('logout')">Keluar</button>
+      </header>
+      <form @submit.prevent="search" class="rounded-xl bg-white p-6">
+        <p class="mb-4">Tarik data untuk diperiksa. Hanya verifikasi SPV yang memberi centang pada bagian tersebut.</p>
+        <fieldset :disabled="busy" class="flex flex-wrap gap-4 items-end" @input="sections=[];loaded=null;message=''">
+          <label>Nomor batch<input class="block border border-slate-500 rounded p-2" v-model.trim="form.batch" required maxlength="12" /></label>
+          <label>Tahun<input class="block border border-slate-500 rounded p-2" v-model="form.tahun" type="number" required min="2000" max="2099" /></label>
+          <label>Tower<select class="block border border-slate-500 rounded p-2" v-model="form.tower"><option>1</option><option>2</option></select></label>
+          <button class="rounded bg-teal-800 text-white px-4 py-2">Tarik data</button>
+        </fieldset>
+      </form>
+      <p role="status" aria-live="polite">{{ busy ? 'Memproses…' : message }}</p>
+      <template v-if="loaded">
+        <h2 class="text-xl font-bold">Batch {{ loaded.batch }} · {{ loaded.tahun }} · Tower {{ loaded.tower }}</h2>
+        <article v-for="s in own" :key="s.id" class="bg-white p-6 rounded-xl">
+          <h3 class="text-lg font-bold">{{ s.label }} — {{ labels[s.status] }}</h3>
+          <p v-if="s.reviewer">Diverifikasi oleh {{ s.reviewer }} · {{ s.reviewed_at }}</p><p v-if="s.reason">Alasan: {{ s.reason }}</p>
+          <details v-if="s.rows?.length" class="my-3"><summary class="cursor-pointer font-semibold">Periksa {{ s.rows.length }} baris sumber</summary>
+            <div class="overflow-auto max-h-96"><table class="text-sm"><caption class="sr-only">Bukti {{ s.label }}</caption><thead><tr><th v-for="col in Object.keys(s.rows[0])" :key="col" class="p-2 text-left">{{ col }}</th></tr></thead>
+              <tbody><tr v-for="(row,i) in s.rows" :key="i" class="border-t"><td v-for="col in Object.keys(s.rows[0])" :key="col" class="whitespace-nowrap p-2">{{ row[col] === null || row[col] === '' ? 'Data tidak ditemukan' : row[col] }}</td></tr></tbody></table></div>
+          </details>
+          <fieldset v-if="s.actions?.length" :disabled="busy" class="mt-4 space-y-3">
+            <label v-if="s.actions.includes('submit') || s.actions.includes('verify')" class="block"><input type="checkbox" v-model="confirm[s.id]" /> Saya sudah memeriksa bukti bagian ini.</label>
+            <label v-if="s.actions.includes('return') || s.actions.includes('reopen')" class="block">Alasan pengembalian / pembukaan kembali<input class="block border border-slate-500 rounded p-2 w-full" maxlength="255" v-model.trim="reasons[s.id]" /></label>
+            <button v-for="a in s.actions" :key="a" type="button" class="mr-2 rounded border border-teal-800 px-3 py-2 text-teal-900 disabled:opacity-50" :disabled="['submit','verify'].includes(a) ? !confirm[s.id] : !reasons[s.id]" @click="act(s,a)">{{ verbs[a] }}</button>
+          </fieldset>
+        </article>
+        <section class="bg-white p-6 rounded-xl"><h2 class="font-bold mb-3">Progres bagian lain · hanya status</h2>
+          <dl v-for="s in others" :key="s.id" class="flex flex-wrap justify-between gap-2 border-t py-2"><dt>{{ s.role.toUpperCase() }} · {{ s.label }}</dt><dd>{{ labels[s.status] }}</dd></dl>
+        </section>
+      </template>
+    </div>
+  </main>
+</template>
+
+<script src="/js/divisionWorkspace.js?v=1"></script>
+<script src="/js/accessMatrixData.js?v=1.0"></script>
+<script src="/js/app-main.js?v=10.2"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

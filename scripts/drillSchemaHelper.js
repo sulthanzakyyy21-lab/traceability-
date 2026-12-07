@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS \`users\` (
   \`username\` VARCHAR(50) NOT NULL UNIQUE,
   \`password_hash\` VARCHAR(255) NOT NULL,
   \`full_name\` VARCHAR(100) NOT NULL,
-  \`role\` ENUM('admin', 'produksi', 'qc', 'pa', 'viewer') NOT NULL DEFAULT 'viewer',
+  \`role\` ENUM('admin', 'produksi', 'qc', 'pa', 'viewer', 'fgw', 'rmw') NOT NULL DEFAULT 'viewer',
+  \`job_level\` ENUM('staff', 'spv', 'manager') NULL DEFAULT NULL,
   \`department\` VARCHAR(50) DEFAULT 'General',
   \`is_active\` TINYINT(1) NOT NULL DEFAULT 1,
   \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -128,6 +129,21 @@ CREATE TABLE IF NOT EXISTS \`gbb_transaksi_keluar\` (
   \`Satuan\` VARCHAR(30) NULL,
   \`PIC\` VARCHAR(100) NULL,
   \`sheet_row\` INT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS \`division_reviews\` (
+  \`batch\` VARCHAR(5) NOT NULL,
+  \`tahun\` SMALLINT UNSIGNED NOT NULL,
+  \`tower\` CHAR(1) NOT NULL,
+  \`unit_id\` VARCHAR(48) NOT NULL,
+  \`status\` ENUM('draft', 'submitted', 'verified') NOT NULL DEFAULT 'draft',
+  \`version\` INT UNSIGNED NOT NULL DEFAULT 0,
+  \`digest\` CHAR(64) NULL,
+  \`submitted_by\` INT NULL,
+  \`reviewer\` VARCHAR(50) NULL,
+  \`reviewed_at\` DATETIME NULL,
+  \`reason\` VARCHAR(255) NULL,
+  PRIMARY KEY (\`batch\`, \`tahun\`, \`tower\`, \`unit_id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `;
 

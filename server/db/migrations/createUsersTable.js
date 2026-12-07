@@ -1,14 +1,16 @@
 const pool = require('../../db');
-const bcrypt = require('bcryptjs');
+
+const FULL_ROLE_ENUM = "ENUM('admin', 'produksi', 'qc', 'pa', 'viewer', 'fgw', 'rmw')";
 
 async function migrateUsersTable() {
-  const createTableQuery = `
+  const createUsersQuery = `
     CREATE TABLE IF NOT EXISTS \`users\` (
       \`id\` INT AUTO_INCREMENT PRIMARY KEY,
       \`username\` VARCHAR(50) NOT NULL UNIQUE,
       \`password_hash\` VARCHAR(255) NOT NULL,
       \`full_name\` VARCHAR(100) NOT NULL,
-      \`role\` ENUM('admin', 'produksi', 'qc', 'pa', 'viewer') NOT NULL DEFAULT 'viewer',
+      \`role\` ${FULL_ROLE_ENUM} NOT NULL DEFAULT 'viewer',
+      \`job_level\` ENUM('staff', 'spv', 'manager') NULL DEFAULT NULL,
       \`department\` VARCHAR(50) DEFAULT 'General',
       \`is_active\` TINYINT(1) NOT NULL DEFAULT 1,
       \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -18,51 +20,41 @@ async function migrateUsersTable() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `;
 
-  await pool.query(createTableQuery);
+  await pool.query(createUsersQuery);
 
-  const defaultUsers = [
-    {
-      username: 'admin',
-      password: 'admin123',
-      full_name: 'Super Admin SJA',
-      role: 'admin',
-      department: 'IT / Industrial Engineering',
-    },
-    {
-      username: 'operator.prod',
-      password: 'prod123',
-      full_name: 'Operator Produksi SJA',
-      role: 'produksi',
-      department: 'Produksi',
-    },
-    {
-      username: 'analis.qc',
-      password: 'qc123',
-      full_name: 'Analis Quality Control SJA',
-      role: 'qc',
-      department: 'Quality Control',
-    },
-    {
-      username: 'viewer',
-      password: 'view123',
-      full_name: 'Auditor & Management SJA',
-      role: 'viewer',
-      department: 'Management',
-    },
-  ];
+  // Idempotent upgrade path for existing databases missing fgw/rmw enum or job_level
+  const [cols] = await pool.query(
+    `SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME IN ('role', 'job_level')`
+  );
+  const roleCol = cols.find((c) => c.COLUMN_NAME === 'role');
+  const jobLevelCol = cols.find((c) => c.COLUMN_NAME === 'job_level');
 
-  for (const u of defaultUsers) {
-    const [existing] = await pool.query('SELECT id FROM `users` WHERE `username` = ? LIMIT 1', [u.username]);
-    if (existing.length === 0) {
-      const hash = bcrypt.hashSync(u.password, 10);
-      await pool.query(
-        'INSERT INTO `users` (username, password_hash, full_name, role, department) VALUES (?, ?, ?, ?, ?)',
-        [u.username, hash, u.full_name, u.role, u.department]
-      );
-    }
+  if (roleCol && (!String(roleCol.COLUMN_TYPE).includes("'fgw'") || !String(roleCol.COLUMN_TYPE).includes("'rmw'"))) {
+    await pool.query(`ALTER TABLE \`users\` MODIFY COLUMN \`role\` ${FULL_ROLE_ENUM} NOT NULL DEFAULT 'viewer'`);
+  }
+  if (!jobLevelCol) {
+    await pool.query("ALTER TABLE `users` ADD COLUMN `job_level` ENUM('staff', 'spv', 'manager') NULL DEFAULT NULL AFTER `role`");
   }
 
-  return { success: true, message: 'Users table verified and seeded.' };
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS \`division_reviews\` (
+      \`batch\` VARCHAR(5) NOT NULL,
+      \`tahun\` SMALLINT UNSIGNED NOT NULL,
+      \`tower\` CHAR(1) NOT NULL,
+      \`unit_id\` VARCHAR(48) NOT NULL,
+      \`status\` ENUM('draft', 'submitted', 'verified') NOT NULL DEFAULT 'draft',
+      \`version\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`digest\` CHAR(64) NULL,
+      \`submitted_by\` INT NULL,
+      \`reviewer\` VARCHAR(50) NULL,
+      \`reviewed_at\` DATETIME NULL,
+      \`reason\` VARCHAR(255) NULL,
+      PRIMARY KEY (\`batch\`, \`tahun\`, \`tower\`, \`unit_id\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  return { success: true, message: 'Users table verified; no accounts provisioned.' };
 }
 
 if (require.main === module) {

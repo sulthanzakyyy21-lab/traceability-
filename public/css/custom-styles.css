@@ -1144,11 +1144,13 @@
       border-left: 2px solid rgba(15, 98, 92, 0.16);
     }
     #sidebar-submenu-container,
-    #batch-submenu-container {
+    #batch-submenu-container,
+    #settings-submenu-container {
       position: relative;
     }
     #submenu-active-pill,
-    #batch-submenu-active-pill {
+    #batch-submenu-active-pill,
+    #settings-submenu-active-pill {
       position: absolute;
       top: 0;
       left: 0;
@@ -1545,7 +1547,8 @@
       .sidebar-menu-chevron,
       #sidebar-active-pill,
       #submenu-active-pill,
-      #batch-submenu-active-pill {
+      #batch-submenu-active-pill,
+      #settings-submenu-active-pill {
         animation: none !important;
         transition: none !important;
       }

@@ -1,0 +1,40 @@
+<template id="division-workspace-template">
+  <main class="min-h-screen w-full bg-slate-100 p-4 sm:p-8 text-slate-900">
+    <div class="mx-auto max-w-5xl space-y-6">
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 class="text-2xl font-bold">Form pemeriksaan {{ actor.role.toUpperCase() }}</h1>
+          <p>{{ actor.full_name }} · {{ actor.job_level?.toUpperCase() || 'Hanya status' }}</p></div>
+        <button type="button" class="rounded border border-slate-500 bg-white px-4 py-2" @click="$emit('logout')">Keluar</button>
+      </header>
+      <form @submit.prevent="search" class="rounded-xl bg-white p-6">
+        <p class="mb-4">Tarik data untuk diperiksa. Hanya verifikasi SPV yang memberi centang pada bagian tersebut.</p>
+        <fieldset :disabled="busy" class="flex flex-wrap gap-4 items-end" @input="sections=[];loaded=null;message=''">
+          <label>Nomor batch<input class="block border border-slate-500 rounded p-2" v-model.trim="form.batch" required maxlength="12" /></label>
+          <label>Tahun<input class="block border border-slate-500 rounded p-2" v-model="form.tahun" type="number" required min="2000" max="2099" /></label>
+          <label>Tower<select class="block border border-slate-500 rounded p-2" v-model="form.tower"><option>1</option><option>2</option></select></label>
+          <button class="rounded bg-teal-800 text-white px-4 py-2">Tarik data</button>
+        </fieldset>
+      </form>
+      <p role="status" aria-live="polite">{{ busy ? 'Memproses…' : message }}</p>
+      <template v-if="loaded">
+        <h2 class="text-xl font-bold">Batch {{ loaded.batch }} · {{ loaded.tahun }} · Tower {{ loaded.tower }}</h2>
+        <article v-for="s in own" :key="s.id" class="bg-white p-6 rounded-xl">
+          <h3 class="text-lg font-bold">{{ s.label }} — {{ labels[s.status] }}</h3>
+          <p v-if="s.reviewer">Diverifikasi oleh {{ s.reviewer }} · {{ s.reviewed_at }}</p><p v-if="s.reason">Alasan: {{ s.reason }}</p>
+          <details v-if="s.rows?.length" class="my-3"><summary class="cursor-pointer font-semibold">Periksa {{ s.rows.length }} baris sumber</summary>
+            <div class="overflow-auto max-h-96"><table class="text-sm"><caption class="sr-only">Bukti {{ s.label }}</caption><thead><tr><th v-for="col in Object.keys(s.rows[0])" :key="col" class="p-2 text-left">{{ col }}</th></tr></thead>
+              <tbody><tr v-for="(row,i) in s.rows" :key="i" class="border-t"><td v-for="col in Object.keys(s.rows[0])" :key="col" class="whitespace-nowrap p-2">{{ row[col] === null || row[col] === '' ? 'Data tidak ditemukan' : row[col] }}</td></tr></tbody></table></div>
+          </details>
+          <fieldset v-if="s.actions?.length" :disabled="busy" class="mt-4 space-y-3">
+            <label v-if="s.actions.includes('submit') || s.actions.includes('verify')" class="block"><input type="checkbox" v-model="confirm[s.id]" /> Saya sudah memeriksa bukti bagian ini.</label>
+            <label v-if="s.actions.includes('return') || s.actions.includes('reopen')" class="block">Alasan pengembalian / pembukaan kembali<input class="block border border-slate-500 rounded p-2 w-full" maxlength="255" v-model.trim="reasons[s.id]" /></label>
+            <button v-for="a in s.actions" :key="a" type="button" class="mr-2 rounded border border-teal-800 px-3 py-2 text-teal-900 disabled:opacity-50" :disabled="['submit','verify'].includes(a) ? !confirm[s.id] : !reasons[s.id]" @click="act(s,a)">{{ verbs[a] }}</button>
+          </fieldset>
+        </article>
+        <section class="bg-white p-6 rounded-xl"><h2 class="font-bold mb-3">Progres bagian lain · hanya status</h2>
+          <dl v-for="s in others" :key="s.id" class="flex flex-wrap justify-between gap-2 border-t py-2"><dt>{{ s.role.toUpperCase() }} · {{ s.label }}</dt><dd>{{ labels[s.status] }}</dd></dl>
+        </section>
+      </template>
+    </div>
+  </main>
+</template>

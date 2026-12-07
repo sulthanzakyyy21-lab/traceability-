@@ -24,7 +24,8 @@ const createUserSchema = z.object({
     message: 'Password minimal 15 karakter dan tidak boleh menggunakan kata sandi umum (NIST SP 800-63B-4).',
   }),
   full_name: z.string().min(1, 'Nama lengkap wajib diisi').max(100),
-  role: z.enum(['admin', 'produksi', 'qc', 'pa', 'viewer']),
+  role: z.enum(['admin', 'produksi', 'qc', 'pa', 'fgw', 'rmw', 'viewer']),
+  job_level: z.enum(['staff','spv','manager']).nullable().optional(),
   department: z.string().max(50).optional(),
 });
 
@@ -117,6 +118,8 @@ router.post('/users', verifyToken, requireRole('admin'), async (req, res) => {
     return res.status(400).json({ success: false, message: err.message });
   }
 });
+
+router.patch('/users/:id/assignment', verifyToken, requireRole('admin'), require('../review/assign'));
 
 router.patch('/users/:id/toggle', verifyToken, requireRole('admin'), async (req, res) => {
   try {

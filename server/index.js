@@ -72,17 +72,8 @@ app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // Serve static frontend files (Dual-Running: /app for React, / for stable fallback)
-const clientDist = path.join(__dirname, '../client/dist');
-if (fs.existsSync(clientDist)) {
-  app.use('/app', express.static(clientDist, {
-    maxAge: '1d',
-    setHeaders: (res, p) => {
-      if (p.includes('assets')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    }
-  }));
-  app.get('/app', (req, res) => res.sendFile(path.join(clientDist, 'index.html')));
-  app.get('/app/*', (req, res) => res.sendFile(path.join(clientDist, 'index.html')));
-}
+// The React preview has no scoped session handling: route users to the authenticated workspace.
+app.use('/app', (req, res) => res.redirect(302, '/'));
 app.use(express.static(path.join(__dirname, '../public'), {
   maxAge: '1h',
   setHeaders: (res, p) => {
@@ -90,8 +81,14 @@ app.use(express.static(path.join(__dirname, '../public'), {
   }
 }));
 
+// Never let shared workstations or intermediaries cache scoped API responses.
+app.use('/api', (_req,res,next)=>{ res.set('Cache-Control','no-store'); next(); });
 // API Routes
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/review', require('./review/router'));
+// Legacy endpoints expose multi-division snapshots, including work orders and exports.
+// Keep them in the administrative workspace until a scoped projection exists.
+app.use(['/api/import','/api/trace','/api/gsheet','/api/scanner','/api/backup'], verifyToken, requireRole('admin'));
 app.use('/api/import', require('./routes/import'));
 app.use('/api/trace', require('./routes/trace'));
 app.use('/api/trace/export-form', require('./routes/formExportRoute'));
