@@ -789,15 +789,47 @@
     }
     .sidebar-label-text {
       display: inline-flex;
-      flex-direction: column;
-      justify-content: center;
-      flex: 0 0 172px;
-      width: 172px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex: 1 1 auto;
+      min-width: 0;
       text-align: left;
       white-space: nowrap;
       opacity: 0;
       transform: translate3d(-8px, 0, 0);
       transition: opacity 140ms ease, transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .sidebar-accordion-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, transform 150ms ease;
+    }
+    .sidebar-accordion-toggle:hover {
+      background: rgba(15, 98, 92, 0.12);
+    }
+    .sidebar-item.active .sidebar-accordion-toggle:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .sidebar-accordion-toggle:active {
+      transform: scale(0.92);
+    }
+    .sidebar-item svg.sidebar-menu-chevron {
+      width: 14px;
+      height: 14px;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease, stroke 0.18s ease;
+    }
+    .sidebar-accordion-toggle.is-open svg.sidebar-menu-chevron {
+      transform: rotate(90deg);
+    }
+    .app-sidebar:not(.is-collapsed) .sidebar-item {
+      padding: 0 11px 0 14.5px;
     }
     .app-sidebar:not(.is-collapsed) .sidebar-label-text {
       opacity: 1;
@@ -1103,6 +1135,10 @@
     }
 
     /* ── SUB-MENU SLIDING PILL (SAAT SIDEBAR TERBUKA) ── */
+    .sidebar-submenu-rail {
+      padding-left: 11px;
+      border-left: 2px solid rgba(15, 98, 92, 0.16);
+    }
     #sidebar-submenu-container,
     #batch-submenu-container {
       position: relative;
@@ -1113,44 +1149,35 @@
       top: 0;
       left: 0;
       right: 0;
-      height: 28px;
-      border-radius: 9px;
-      background: rgba(15, 98, 92, 0.12);
+      height: 32px;
+      border-radius: 10px;
+      background: rgba(15, 98, 92, 0.11);
       border: 1px solid rgba(15, 98, 92, 0.22);
-      box-shadow: none;
+      box-shadow: 0 1px 3px rgba(15, 98, 92, 0.08);
+      opacity: 0;
       transition:
-        transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-        height 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-        opacity 0.18s ease;
+        transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 180ms ease;
       pointer-events: none;
       z-index: 1;
       will-change: transform;
-    }
-    #submenu-active-pill::before,
-    #batch-submenu-active-pill::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 22%;
-      bottom: 22%;
-      width: 3px;
-      background: #0f625c;
-      border-radius: 0 3px 3px 0;
+      box-sizing: border-box;
     }
 
-    /* ── SUB-MENU ACCORDION (SAAT SIDEBAR TERBUKA, LURUS DIBAWAH TEKS MENU) ── */
+    /* ── SUB-MENU ACCORDION (SAAT SIDEBAR TERBUKA, LURUS DI BAWAH IKON MENU) ── */
     .sidebar-submenu-wrap {
       max-height: 0;
       opacity: 0;
       overflow: hidden;
-      padding: 0 4px 0 38px;
+      padding: 0 2px 0 23px;
       pointer-events: none;
-      transition: max-height 240ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease, padding 240ms cubic-bezier(0.2, 0, 0, 1);
+      transition: max-height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, padding 240ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .app-sidebar:not(.is-collapsed) .sidebar-submenu-wrap.is-open {
-      max-height: 260px;
+      max-height: 280px;
       opacity: 1;
-      padding: 4px 4px 2px 38px;
+      padding: 8px 2px 4px 23px;
       pointer-events: auto;
     }
     .app-sidebar.is-collapsed .sidebar-submenu-wrap {
@@ -1507,11 +1534,22 @@
       .panel-content-refresh,
       .sidebar-enter-reveal,
       .portal-crossfade-enter-active,
-      .portal-crossfade-leave-active {
+      .portal-crossfade-leave-active,
+      .sidebar-submenu-wrap,
+      .sidebar-mini-rail-wrap,
+      .sidebar-menu-chevron,
+      #sidebar-active-pill,
+      #submenu-active-pill,
+      #batch-submenu-active-pill {
         animation: none !important;
+        transition: none !important;
+      }
+      .luxury-reveal,
+      .cascade-item,
+      .panel-content-refresh,
+      .sidebar-enter-reveal {
         opacity: 1 !important;
         transform: none !important;
-        transition: none !important;
       }
     }
 
