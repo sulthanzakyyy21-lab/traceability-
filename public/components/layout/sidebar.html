@@ -228,8 +228,33 @@
         </div>
       </div>
 
-      <!-- Item 3: Data Ingestion -->
-      <div class="relative group" data-tab="sync">
+      <!-- Item 2.5: Pemeriksaan Departemen (Semua Role Terautentikasi) -->
+      <div class="relative group" data-tab="review">
+        <button
+          type="button"
+          @click="openReviewForBlock(null)"
+          :class="[
+            activeTab === 'review' ? 'active' : '',
+            !sidebarOpen ? 'sidebar-item-collapsed' : ''
+          ]"
+          class="sidebar-item"
+          title="Daftar Kerja Pemeriksaan Per Departemen"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          <div class="sidebar-label-text sidebar-item-text">
+            <span class="truncate font-bold text-[13px]">Pemeriksaan Dept.</span>
+          </div>
+        </button>
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Pemeriksaan Departemen</div>
+          <div class="text-[10px] text-stone-300 font-normal">Daftar Kerja Tahap 1 &amp; Manager</div>
+        </div>
+      </div>
+
+      <!-- Item 3: Data Ingestion (Khusus Super Admin) -->
+      <div v-if="isAdmin" class="relative group" data-tab="sync">
         <button
           type="button"
           @click="activeTab = 'sync'"
@@ -253,8 +278,8 @@
         </div>
       </div>
 
-      <!-- Item 4: Data Explorer (With PIC Sub-Menu & Collapsed Mini-Rail) -->
-      <div class="relative group" data-tab="pic">
+      <!-- Item 4: Data Explorer (Khusus Super Admin) -->
+      <div v-if="isAdmin" class="relative group" data-tab="pic">
         <button
           type="button"
           @click="toggleDataExplorerMenu()"

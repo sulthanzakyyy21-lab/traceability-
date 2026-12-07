@@ -1,39 +1,61 @@
 window.SJA_ACCESS_MATRIX = {
   roles: [
-    { key: 'admin', label: 'Super Admin', short: 'Admin', scope: 'Semua Modul & Administrasi' },
-    { key: 'produksi', label: 'Produksi', short: 'Produksi', scope: 'Review Divisi Produksi' },
-    { key: 'qc', label: 'Analis QC', short: 'QC', scope: 'Review Divisi QC' },
-    { key: 'pa', label: 'Analis PA', short: 'PA', scope: 'Review Divisi PA' },
-    { key: 'fgw', label: 'FGW', short: 'FGW', scope: 'Status Distribusi (Terkunci)' },
-    { key: 'rmw', label: 'RMW', short: 'RMW', scope: 'Status Bahan Baku (Terkunci)' },
-    { key: 'viewer', label: 'Viewer / Auditor', short: 'Viewer', scope: 'Pantau Status Batch' }
+    { key: 'admin', label: 'Super Admin', short: 'Admin', scope: 'Administrasi, Sync, Explorer & Setting' },
+    { key: 'produksi', label: 'Produksi', short: 'Produksi', scope: 'Traceability + Pemeriksaan Blok Produksi' },
+    { key: 'qc', label: 'Analis QC', short: 'QC', scope: 'Traceability + Pemeriksaan Blok QC' },
+    { key: 'pa', label: 'Analis PA', short: 'PA', scope: 'Traceability + Pemeriksaan Blok PA' },
+    { key: 'fgw', label: 'FGW', short: 'FGW', scope: 'Traceability + Pemeriksaan Blok FGW' },
+    { key: 'rmw', label: 'RMW', short: 'RMW', scope: 'Traceability + Pemeriksaan Blok RMW' },
+    { key: 'viewer', label: 'Viewer / Auditor', short: 'Viewer', scope: 'Pantau Traceability & Status Blok' }
   ],
 
   moduleMatrix: [
     {
-      module: 'Dashboard Overview & Direktori WO',
-      endpoint: '/ & /api/trace/work-orders',
+      module: 'Traceability Lengkap & Alur 12 Flow Batch',
+      endpoint: 'GET /api/trace & /api/trace/work-orders',
       access: {
         admin: { level: 'full', text: 'Penuh' },
-        staff: { level: 'none', text: 'Ditolak' },
-        spv: { level: 'none', text: 'Ditolak' },
-        manager: { level: 'none', text: 'Ditolak' },
-        viewer: { level: 'none', text: 'Ditolak' }
+        staff: { level: 'full', text: 'Lihat alur' },
+        spv: { level: 'full', text: 'Lihat alur' },
+        manager: { level: 'full', text: 'Lihat alur' },
+        viewer: { level: 'full', text: 'Lihat alur' }
       }
     },
     {
-      module: 'Batch Traceability & Form F/QC/01.030',
-      endpoint: '/api/trace & /api/trace/session',
+      module: 'Pemeriksaan Departemen: Bukti Mentah MySQL Blok PIC',
+      endpoint: 'GET /api/review',
       access: {
-        admin: { level: 'full', text: 'Penuh' },
-        staff: { level: 'none', text: 'Ditolak' },
-        spv: { level: 'none', text: 'Ditolak' },
-        manager: { level: 'none', text: 'Ditolak' },
-        viewer: { level: 'none', text: 'Ditolak' }
+        admin: { level: 'limited', text: 'Pantau status' },
+        staff: { level: 'scoped', text: 'Dept. sendiri' },
+        spv: { level: 'scoped', text: 'Dept. sendiri' },
+        manager: { level: 'scoped', text: 'Dept. sendiri (Tinjau)' },
+        viewer: { level: 'limited', text: 'Status semua' }
       }
     },
     {
-      module: 'Data Ingestion, Google Sheets Sync & Scanner',
+      module: 'Pemeriksaan Tahap 1 & Pengajuan ke Manager',
+      endpoint: 'POST /api/review/:unit (submit)',
+      access: {
+        admin: { level: 'none', text: 'Tidak' },
+        staff: { level: 'scoped', text: 'Dept. sendiri' },
+        spv: { level: 'scoped', text: 'Dept. sendiri (Sama)' },
+        manager: { level: 'none', text: 'Tidak' },
+        viewer: { level: 'none', text: 'Tidak' }
+      }
+    },
+    {
+      module: 'Pemeriksaan Tahap 2: Setujui / Kembalikan Blok PIC',
+      endpoint: 'POST /api/review/:unit (approve / return)',
+      access: {
+        admin: { level: 'none', text: 'Tidak' },
+        staff: { level: 'none', text: 'Tidak' },
+        spv: { level: 'none', text: 'Tidak' },
+        manager: { level: 'scoped', text: 'Akun berbeda pengaju' },
+        viewer: { level: 'none', text: 'Tidak' }
+      }
+    },
+    {
+      module: 'Dashboard Integritas, Data Ingestion & Google Sync',
       endpoint: '/api/import, /api/gsheet, /api/scanner',
       access: {
         admin: { level: 'full', text: 'Penuh' },
@@ -44,18 +66,7 @@ window.SJA_ACCESS_MATRIX = {
       }
     },
     {
-      module: 'Data Explorer Lintas Divisi & Ekspor',
-      endpoint: '/api/trace/table*',
-      access: {
-        admin: { level: 'full', text: 'Penuh' },
-        staff: { level: 'none', text: 'Ditolak' },
-        spv: { level: 'none', text: 'Ditolak' },
-        manager: { level: 'none', text: 'Ditolak' },
-        viewer: { level: 'none', text: 'Ditolak' }
-      }
-    },
-    {
-      module: 'Setting: Kelola Akun, Backup & Jejak Audit Global',
+      module: 'Setting: Kelola Akun, Backup/Restore & Audit Log Global',
       endpoint: '/api/auth/users*, /api/backup*, /api/audit-logs',
       access: {
         admin: { level: 'full', text: 'Penuh' },
@@ -63,61 +74,6 @@ window.SJA_ACCESS_MATRIX = {
         spv: { level: 'none', text: 'Ditolak' },
         manager: { level: 'none', text: 'Ditolak' },
         viewer: { level: 'none', text: 'Ditolak' }
-      }
-    },
-    {
-      module: 'Pemeriksaan Bukti Mentah MySQL Divisi',
-      endpoint: 'GET /api/review',
-      access: {
-        admin: { level: 'limited', text: 'Bukan form review' },
-        staff: { level: 'scoped', text: 'Divisi sendiri' },
-        spv: { level: 'scoped', text: 'Divisi sendiri' },
-        manager: { level: 'scoped', text: 'Divisi sendiri' },
-        viewer: { level: 'none', text: 'Tidak ada baris' }
-      }
-    },
-    {
-      module: 'Ajukan Verifikasi Bagian ke SPV',
-      endpoint: 'POST /api/review/:unit (submit)',
-      access: {
-        admin: { level: 'none', text: 'Tidak' },
-        staff: { level: 'scoped', text: 'Divisi sendiri' },
-        spv: { level: 'none', text: 'Tidak' },
-        manager: { level: 'none', text: 'Tidak' },
-        viewer: { level: 'none', text: 'Tidak' }
-      }
-    },
-    {
-      module: 'Verifikasi / Kembalikan Pengajuan',
-      endpoint: 'POST /api/review/:unit (verify / return)',
-      access: {
-        admin: { level: 'none', text: 'Tidak' },
-        staff: { level: 'none', text: 'Tidak' },
-        spv: { level: 'scoped', text: 'Akun berbeda' },
-        manager: { level: 'none', text: 'Tidak' },
-        viewer: { level: 'none', text: 'Tidak' }
-      }
-    },
-    {
-      module: 'Buka Kembali Bagian Terverifikasi',
-      endpoint: 'POST /api/review/:unit (reopen)',
-      access: {
-        admin: { level: 'none', text: 'Tidak' },
-        staff: { level: 'none', text: 'Tidak' },
-        spv: { level: 'none', text: 'Tidak' },
-        manager: { level: 'scoped', text: 'Dengan alasan' },
-        viewer: { level: 'none', text: 'Tidak' }
-      }
-    },
-    {
-      module: 'Pantau Progres Status Bagian Lintas Divisi',
-      endpoint: 'GET /api/review (proyeksi status)',
-      access: {
-        admin: { level: 'limited', text: 'Status semua' },
-        staff: { level: 'limited', text: 'Status div. lain' },
-        spv: { level: 'limited', text: 'Status div. lain' },
-        manager: { level: 'limited', text: 'Status div. lain' },
-        viewer: { level: 'limited', text: 'Status semua' }
       }
     },
     {
@@ -137,57 +93,57 @@ window.SJA_ACCESS_MATRIX = {
     {
       role: 'produksi',
       label: 'Produksi',
-      units: 'Packing, Dryer, Evaporasi, Ekstraksi (Tower 1 & 2)',
+      units: 'Packing, Rework, Dryer, Evaporation, Extraction (disahkan) · Roasting, UPBM, Mass Balance (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa & ajukan per bagian',
-      spv: 'Verifikasi / kembalikan (akun berbeda)',
-      manager: 'Pantau & buka kembali'
+      staff: 'Periksa bukti & ajukan ke Manager',
+      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
     },
     {
       role: 'qc',
       label: 'Analis QC',
-      units: 'Dryer, Feed Tank, Final Tank, Evaporasi, Tank System, Pure Aroma, Hydro, Aroma, Grinding, Mesh',
+      units: 'Packing, Rework, Dryer, Evaporation, Extraction (disahkan) · Distribusi, Roasting, Incoming Bahan/Kemas (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa & ajukan per kelompok uji',
-      spv: 'Verifikasi / kembalikan (akun berbeda)',
-      manager: 'Pantau & buka kembali'
+      staff: 'Periksa bukti & ajukan ke Manager',
+      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
     },
     {
       role: 'pa',
       label: 'Analis PA',
-      units: 'Air Proses (FWT), CIP, EMP, ABE pada tanggal packing',
+      units: 'Packing, Rework, Dryer, Evaporation, Extraction (tanggal packing) · Water Process (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa & ajukan per kelompok',
-      spv: 'Verifikasi / kembalikan (akun berbeda)',
-      manager: 'Pantau & buka kembali'
+      staff: 'Periksa bukti & ajukan ke Manager',
+      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
     },
     {
       role: 'fgw',
       label: 'FGW',
-      units: 'Distribusi barang jadi (belum ada tabel sumber terpetakan)',
-      hasSource: false,
-      staff: 'Lihat status · terkunci',
-      spv: 'Terkunci tanpa bukti',
-      manager: 'Pantau status'
+      units: 'Distribusi fgw_distribusi (disahkan) · Incoming Kemas (SOP belum sah)',
+      hasSource: true,
+      staff: 'Periksa Distribusi & ajukan ke Manager',
+      spv: 'Periksa Distribusi & ajukan ke Manager',
+      manager: 'Setujui / kembalikan Distribusi (akun berbeda)'
     },
     {
       role: 'rmw',
       label: 'RMW',
-      units: 'Penerimaan bahan baku (belum ada tabel sumber terpetakan)',
+      units: 'Incoming Bahan (keterkaitan lot ke batch belum disahkan SOP)',
       hasSource: false,
-      staff: 'Lihat status · terkunci',
-      spv: 'Terkunci tanpa bukti',
-      manager: 'Pantau status'
+      staff: 'Lihat status · pengajuan ditahan SOP',
+      spv: 'Lihat status · pengajuan ditahan SOP',
+      manager: 'Pantau status · belum dapat disetujui'
     }
   ],
 
   summarizeRole(role, jobLevel) {
-    if (role === 'admin') return 'Akses Penuh Administrasi, Explorer, Sync & Setting';
-    if (role === 'viewer') return 'Pantau Status Lintas Divisi (Tanpa Baris Mentah)';
+    if (role === 'admin') return 'Akses Penuh Administrasi, Sync, Explorer & Setting';
+    if (role === 'viewer') return 'Lihat Traceability Lengkap & Pantau Status Semua Blok (Tanpa Mutasi)';
     const div = this.divisionMatrix.find((d) => d.role === role);
     if (!div) return 'Peran tidak dikenali';
-    if (!jobLevel) return `${div.label} · Belum ada jabatan (Terkunci)`;
+    if (!jobLevel) return `${div.label} · Jabatan belum ditetapkan (Aksi pemeriksaan terkunci)`;
     const lvlAction = jobLevel === 'staff' ? div.staff : jobLevel === 'spv' ? div.spv : div.manager;
-    return `${div.label}: ${lvlAction}`;
+    return `Traceability Lengkap + ${div.label}: ${lvlAction}`;
   }
 };

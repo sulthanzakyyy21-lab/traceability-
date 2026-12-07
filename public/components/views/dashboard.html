@@ -4,9 +4,19 @@
     ══════════════════════════════════════════════════════════════ -->
     <div id="dashboard-view-container" v-show="activeTab === 'dashboard'" class="space-y-4 no-print">
 
-      <details><summary class="cursor-pointer font-semibold">Progres pemeriksaan divisi (hanya status)</summary><division-workspace :actor="authUser" @logout="logoutAuth"></division-workspace></details>
+      <!-- ── BARIS PINTASAN DEPARTEMEN (TAMBAHAN RINGKAS UNTUK SEMUA ROLE) ── -->
+      <div v-if="!isAdmin" class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-700">
+          <strong class="text-slate-900">Portal Departemen {{ (authRole || '').toUpperCase() }}</strong> &mdash;
+          Gunakan <strong>Batch Traceability</strong> untuk melihat alur lengkap atau buka <strong>Pemeriksaan Departemen</strong> untuk daftar kerja Anda.
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" @click="activeTab = 'pipeline'" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer">Traceability Lengkap</button>
+          <button type="button" @click="openReviewForBlock(null)" class="px-3.5 py-1.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer">Pemeriksaan Departemen</button>
+        </div>
+      </div>
       <!-- ── 1. HERO TITLE & ACTION CONTROLS (STAGGER 1) ── -->
-      <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 cascade-entry delay-hero mb-2 relative z-30">
+      <section v-if="isAdmin" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 cascade-entry delay-hero mb-2 relative z-30">
         <div class="min-w-0">
           <!-- Main Title -->
           <h1 class="text-2xl sm:text-3xl font-extrabold text-[#13201e] tracking-tight leading-tight">

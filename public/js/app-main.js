@@ -647,21 +647,22 @@ createApp({
         }
       }
     }
-    const validTabs = ['dashboard', 'pipeline', 'report', 'sync', 'pic', 'users', 'backup'];
+    const validTabs = ['dashboard', 'pipeline', 'report', 'review', 'sync', 'pic', 'users', 'backup'];
+    const ADMIN_ONLY_TABS = ['sync', 'pic', 'users', 'backup'];
     function isTabAllowed(tab) {
       if (!validTabs.includes(tab)) return false;
-      if ((tab === 'users' || tab === 'backup') && !isAdmin.value) return false;
+      if (ADMIN_ONLY_TABS.includes(tab) && !isAdmin.value) return false;
       return true;
     }
     function getInitialTab() {
       try {
         const hash = window.location.hash.replace('#', '').toLowerCase();
-        if (hash === 'data-explorer' || hash === 'explorer') return 'pic';
+        if (hash === 'data-explorer' || hash === 'explorer') return isAdmin.value ? 'pic' : 'pipeline';
         if (isTabAllowed(hash)) return hash;
         const saved = localStorage.getItem('traceability_active_tab');
         if (saved && isTabAllowed(saved)) return saved;
       } catch {}
-      return 'dashboard';
+      return isAdmin.value ? 'dashboard' : 'pipeline';
     }
     const activeTab = ref(getInitialTab());
 
@@ -2497,6 +2498,7 @@ createApp({
       auditVerification.value = s.verification || null;
       if (s.noBatch) {
         fetchVerificationForBatch(s.noBatch, s.tahun || 2026, s.tower || '1');
+        fetchReviewStatusForBatch(s.noBatch, s.tahun || 2026, s.tower || '1');
       }
 
       nextTick(() => {
@@ -6040,6 +6042,7 @@ createApp({
             activeSession.value.traceResult = data;
 
           }
+          fetchReviewStatusForBatch(data.input?.batch || traceForm.noBatch, data.input?.tahun || traceForm.tahun, data.input?.tower || traceForm.tower);
           triggerCounters();
 
           // Human-in-the-Loop Verifikasi Audit (Konsentrasi Lye & Helper Packing)
@@ -6443,21 +6446,25 @@ createApp({
       } catch {
         dbConnected.value = false;
       }
-      refreshAllCounts();
-      if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
-      if (scannerModule.loadScannerResults) {
-        scannerModule.loadScannerResults().then(() => {
-          if (activeTab.value === 'dashboard' && scannerModule.triggerDashboardEntranceAnimations) {
-            scannerModule.triggerDashboardEntranceAnimations();
-          }
-        });
+      if (isAdmin.value) {
+        refreshAllCounts();
+        if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+        if (scannerModule.loadScannerResults) {
+          scannerModule.loadScannerResults().then(() => {
+            if (activeTab.value === 'dashboard' && scannerModule.triggerDashboardEntranceAnimations) {
+              scannerModule.triggerDashboardEntranceAnimations();
+            }
+          });
+        }
+        if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
+        checkActiveSyncStatus();
+        loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
+        loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
       }
-      if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
-      checkActiveSyncStatus();
 
-      fetchWorkOrdersFromDB().catch(e => console.warn('[WorkOrder] Mount fetch error:', e));
-      loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
-      loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
+      if (authIsLoggedIn.value) {
+        fetchWorkOrdersFromDB().catch(e => console.warn('[WorkOrder] Mount fetch error:', e));
+      }
 
       // Real-Time Global Audit Session Synchronization (Lintas Tab & Multi-Device)
       await syncActiveAuditSession();
@@ -6624,7 +6631,16 @@ createApp({
         if (document.body) document.body.classList.add('logged-in');
         if (activeTab.value === 'users' && isAdmin.value) fetchUsers();
         else if (activeTab.value === 'backup' && isAdmin.value) fetchBackups();
-        else if ((activeTab.value === 'users' || activeTab.value === 'backup') && !isAdmin.value) activeTab.value = 'dashboard';
+        else if (!isTabAllowed(activeTab.value)) activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
+        fetchWorkOrdersFromDB().catch(() => {});
+        if (isAdmin.value) {
+          refreshAllCounts();
+          if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
+          checkActiveSyncStatus();
+        } else if (activeTab.value === 'dashboard') {
+          activeTab.value = 'pipeline';
+        }
         nextTick(() => {
           syncPostLoginLayout({ triggerEntrance: false });
           setTimeout(() => syncPostLoginLayout({ triggerEntrance: false }), 120);
@@ -6645,8 +6661,8 @@ createApp({
     let isNavigatingFromHistory = false;
 
     watch(activeTab, (newTab) => {
-      if ((newTab === 'users' || newTab === 'backup') && !isAdmin.value) {
-        activeTab.value = 'dashboard';
+      if (!isTabAllowed(newTab)) {
+        activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
         return;
       }
       if (newTab === 'users') {
@@ -6654,7 +6670,7 @@ createApp({
       } else if (newTab === 'backup') {
         fetchBackups();
       }
-      if (newTab === 'pic') {
+      if (newTab === 'pic' && isAdmin.value) {
         refreshAllCounts();
         if (!picTableRows.value.length) {
           loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
@@ -6708,6 +6724,122 @@ createApp({
         activeTab.value = tab;
       }
     });
+
+    const reviewSections = ref([]);
+    const reviewSummary = ref(null);
+    const reviewFocusRole = ref('');
+    const reviewFocusUnit = ref('');
+
+    async function fetchReviewStatusForBatch(batch, tahun, tower) {
+      if (!authIsLoggedIn.value || !batch) return;
+      try {
+        const qs = new URLSearchParams({
+          batch: String(batch),
+          tahun: String(tahun || 2026),
+          tower: String(tower || '1'),
+        });
+        const res = await fetch(`/api/review?${qs.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        reviewSummary.value = data.summary || null;
+        reviewSections.value = Array.isArray(data.sections) ? data.sections : [];
+      } catch {}
+    }
+
+    function onDivisionWorkspaceUpdated(payload) {
+      if (!payload) return;
+      reviewSummary.value = payload.summary || null;
+      reviewSections.value = Array.isArray(payload.sections) ? payload.sections : [];
+    }
+
+    function getReviewBlocksForFlow(flowNumber) {
+      return (reviewSections.value || []).filter((s) => s.flowNumber === flowNumber);
+    }
+
+    function isClusterManagerApproved(clusterKey) {
+      const blocks = (reviewSections.value || []).filter((s) => s.clusterKey === clusterKey);
+      if (!blocks.length) return false;
+      return blocks.every((s) => s.approvalEligible && s.status === 'verified');
+    }
+
+    function hasClusterPendingOrReturned(clusterKey) {
+      const blocks = (reviewSections.value || []).filter((s) => s.clusterKey === clusterKey);
+      return blocks.some((s) => ['submitted', 'returned', 'draft'].includes(s.status));
+    }
+
+    function getReviewDataLabel(st) {
+      return ({
+        available: 'Data tersedia',
+        missing: 'Data tidak ditemukan',
+        unmapped: 'Belum disahkan SOP',
+        unmapped_with_data: 'Data ada (SOP belum sah)',
+      })[st] || st;
+    }
+
+    function getReviewStatusLabel(st) {
+      return ({
+        draft: 'Belum diperiksa',
+        missing: 'Menunggu data sumber',
+        submitted: 'Menunggu persetujuan Manager',
+        returned: 'Dikembalikan Manager',
+        verified: '✓ Disetujui Manager',
+        unmapped: 'Belum bisa disetujui',
+      })[st] || st;
+    }
+
+    function getReviewPillClass(blk) {
+      if (blk.status === 'verified') return 'bg-emerald-50 border-emerald-300 text-emerald-900';
+      if (blk.status === 'submitted') return 'bg-amber-50 border-amber-300 text-amber-900';
+      if (blk.status === 'returned') return 'bg-rose-50 border-rose-300 text-rose-900';
+      return 'bg-white border-slate-300 text-slate-700';
+    }
+
+    function getFlowConsensusBadge(flowNumber) {
+      const blocks = getReviewBlocksForFlow(flowNumber);
+      if (!blocks.length) {
+        return { text: 'Menunggu status pemeriksaan blok PIC', badgeClass: 'bg-slate-50 text-slate-600 border-slate-200' };
+      }
+      const eligible = blocks.filter((b) => b.approvalEligible);
+      const verified = eligible.filter((b) => b.status === 'verified');
+      const unmapped = blocks.filter((b) => !b.approvalEligible);
+      if (eligible.length > 0 && verified.length === eligible.length && unmapped.length === 0) {
+        return { text: `✓ ${verified.length}/${eligible.length} Blok PIC Disetujui Manager`, badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      }
+      if (eligible.length === 0) {
+        return { text: 'Belum dapat disetujui Manager (keterkaitan SOP belum disahkan)', badgeClass: 'bg-amber-50 text-amber-900 border-amber-200' };
+      }
+      return {
+        text: `${verified.length}/${eligible.length} Blok Eligible Disetujui Manager${unmapped.length ? ` · ${unmapped.length} belum disahkan SOP` : ''}`,
+        badgeClass: 'bg-slate-50 text-slate-700 border-slate-200',
+      };
+    }
+
+    function openReviewForBlock(blk) {
+      const divisions = ['produksi', 'qc', 'pa', 'fgw', 'rmw'];
+      if (blk) {
+        reviewFocusRole.value = blk.role || '';
+        reviewFocusUnit.value = blk.id || '';
+      } else {
+        reviewFocusRole.value = divisions.includes(authRole.value) ? authRole.value : 'produksi';
+        reviewFocusUnit.value = '';
+      }
+      activeTab.value = 'review';
+      closeMobileSidebarIfNarrow();
+    }
+
+    async function jumpFromReviewToFlow({ batch, tahun, tower, clusterKey }) {
+      if (batch) {
+        traceForm.noBatch = batch;
+        if (tahun) traceForm.tahun = Number(tahun);
+        if (tower) traceForm.tower = String(tower);
+        await doTrace(false);
+      }
+      if (clusterKey) {
+        selectCluster(clusterKey);
+      }
+      activeTab.value = 'pipeline';
+      closeMobileSidebarIfNarrow();
+    }
 
     return {
       ingestionTab,
@@ -7172,6 +7304,21 @@ createApp({
       focusAccountMatrix,
       isMatrixColHighlighted,
       getMatrixBadgeClass,
+      reviewSections,
+      reviewSummary,
+      reviewFocusRole,
+      reviewFocusUnit,
+      fetchReviewStatusForBatch,
+      onDivisionWorkspaceUpdated,
+      getReviewBlocksForFlow,
+      isClusterManagerApproved,
+      hasClusterPendingOrReturned,
+      getReviewDataLabel,
+      getReviewStatusLabel,
+      getReviewPillClass,
+      getFlowConsensusBadge,
+      openReviewForBlock,
+      jumpFromReviewToFlow,
       copiedToast,
       copyToClipboard,
       currentTimeStr,

@@ -1,40 +1,151 @@
 const { createHash } = require('node:crypto');
-const divisions = ['produksi','qc','fgw','rmw','pa'];
-const levels = ['staff','spv','manager'];
-function fail(code, message) { throw Object.assign(new Error(message), { statusCode: code }); }
-function context({batch, tahun, tower}) {
+
+const divisions = ['produksi', 'qc', 'fgw', 'rmw', 'pa'];
+const levels = ['staff', 'spv', 'manager'];
+
+function fail(code, message) {
+  throw Object.assign(new Error(message), { statusCode: code });
+}
+
+function context({ batch, tahun, tower }) {
   const m = /^([AB]?)(\d{1,5})(?:\/(\d{2}))?$/.exec(String(batch ?? '').trim().toUpperCase());
-  const year = Number(tahun), tw = String(tower);
-  if (!m || !Number.isInteger(year) || year < 2000 || year > 2099 || !['1','2'].includes(tw) ||
-      (m[3] && m[3] !== String(year).slice(-2)) || (m[1] && m[1] !== (tw === '1' ? 'A':'B'))) fail(400,'Batch, tahun, atau tower tidak sesuai.');
+  const year = Number(tahun);
+  const tw = String(tower);
+  if (
+    !m || !Number.isInteger(year) || year < 2000 || year > 2099 || !['1', '2'].includes(tw) ||
+    (m[3] && m[3] !== String(year).slice(-2)) || (m[1] && m[1] !== (tw === '1' ? 'A' : 'B'))
+  ) {
+    fail(400, 'Batch, tahun, atau tower tidak sesuai.');
+  }
   return { batch: String(Number(m[2])), tahun: year, tower: tw };
 }
+
 function digest(rows) {
-  if (!rows.length) return null;
+  if (!Array.isArray(rows) || !rows.length) return null;
   return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 }
-function effective(record, hash) {
+
+function resolveDataStatus(unit, hash) {
+  if (!unit.approvalEligible) return hash ? 'unmapped_with_data' : 'unmapped';
+  return hash ? 'available' : 'missing';
+}
+
+function effective(unit, record, hash) {
+  if (!unit.approvalEligible) return 'unmapped';
   if (!hash) return 'missing';
-  return record?.digest === hash ? record.status : 'draft';
+  if (!record || record.digest !== hash) return 'draft';
+  return record.status || 'draft';
 }
-function allowed(actor) { return divisions.includes(actor?.role) && levels.includes(actor.job_level); }
+
+function allowed(actor) {
+  return divisions.includes(actor?.role) && levels.includes(actor?.job_level);
+}
+
 function transition(actor, unit, status, action, submitter, reason) {
-  const rule = {submit:['staff','draft','submitted'], verify:['spv','submitted','verified'], return:['spv','submitted','draft'], reopen:['manager','verified','draft']}[action];
-  if (!allowed(actor) || actor.role !== unit.role || !Array.isArray(rule) || rule[0] !== actor.job_level) fail(403,'Tindakan ini bukan kewenangan akun Anda.');
-  if (rule[1] !== status) fail(409,'Status berubah atau data tidak tersedia. Muat ulang.');
-  if (actor.job_level === 'spv' && (!submitter || Number(submitter) === Number(actor.id))) fail(403,'Pemeriksa harus berbeda dari pengaju.');
-  if (['return','reopen'].includes(action) && (!reason || typeof reason !== 'string' || !reason.trim() || reason.length>255)) fail(400,'Isi alasan, maksimal 255 karakter.');
-  return rule[2];
+  if (!unit.approvalEligible) {
+    fail(403, unit.unmappedReason || 'Blok ini belum bisa disetujui karena keterkaitan sumber/aturan SOP belum disahkan.');
+  }
+  if (!allowed(actor) || actor.role !== unit.role) {
+    fail(403, 'Tindakan ini bukan kewenangan departemen Anda.');
+  }
+
+  // Tahap 1: Staff dan SPV memiliki hak kerja yang sama
+  if (action === 'submit') {
+    if (!['staff', 'spv'].includes(actor.job_level)) {
+      fail(403, 'Pengajuan tahap pertama hanya dapat dilakukan oleh Staff atau SPV departemen pemilik.');
+    }
+    if (!['draft', 'returned'].includes(status)) {
+      fail(409, 'Status berubah atau data tidak tersedia. Muat ulang.');
+    }
+    return 'submitted';
+  }
+
+  // Tahap 2: Hanya Manager departemen yang sama (akun berbeda dari pengaju)
+  if (['approve', 'return', 'reopen'].includes(action)) {
+    if (actor.job_level !== 'manager') {
+      fail(403, 'Keputusan pemeriksaan kedua dan persetujuan akhir hanya dimiliki oleh Manager departemen terkait.');
+    }
+    if (!submitter || Number(submitter) === Number(actor.id)) {
+      fail(403, 'Akun Manager harus berbeda dari akun pengaju pemeriksaan tahap pertama.');
+    }
+    if (action === 'approve') {
+      if (status !== 'submitted') fail(409, 'Blok belum diajukan atau bukti telah berubah. Muat ulang.');
+      return 'verified';
+    }
+    if (action === 'return') {
+      if (status !== 'submitted') fail(409, 'Hanya blok yang sedang menunggu persetujuan yang dapat dikembalikan.');
+      if (!reason || typeof reason !== 'string' || !reason.trim() || reason.length > 255) {
+        fail(400, 'Isi alasan pengembalian, maksimal 255 karakter.');
+      }
+      return 'returned';
+    }
+    if (status !== 'verified') fail(409, 'Hanya blok yang sudah disetujui yang dapat dibuka kembali.');
+    if (!reason || typeof reason !== 'string' || !reason.trim() || reason.length > 255) {
+      fail(400, 'Isi alasan pembukaan kembali, maksimal 255 karakter.');
+    }
+    return 'returned';
+  }
+
+  fail(400, 'Aksi pemeriksaan tidak valid.');
 }
+
 function present(actor, unit, row, rows) {
-  const hash = digest(rows), status = effective(row,hash);
-  const base = {id:unit.id,label:unit.label,role:unit.role,status};
+  const hash = digest(rows);
+  const status = effective(unit, row, hash);
+  const dataStatus = resolveDataStatus(unit, hash);
+  const base = {
+    id: unit.id,
+    flowNumber: unit.flowNumber,
+    flowTitle: unit.flowTitle,
+    clusterKey: unit.clusterKey,
+    label: unit.label,
+    role: unit.role,
+    approvalEligible: Boolean(unit.approvalEligible),
+    unmappedReason: unit.unmappedReason || null,
+    dataStatus,
+    status,
+    reviewer: status === 'verified' ? row?.reviewer || null : null,
+    reviewed_at: status === 'verified' ? row?.reviewed_at || null : null,
+  };
   if (actor.role !== unit.role || !allowed(actor)) return base;
-  const actions = ['submit','verify','return','reopen'].filter(action => {
-    try { transition(actor,unit,status,action,row?.submitted_by,'alasan'); return true; } catch { return false; }
+
+  const actions = ['submit', 'approve', 'return', 'reopen'].filter((act) => {
+    try {
+      transition(actor, unit, status, act, row?.submitted_by, 'alasan');
+      return true;
+    } catch {
+      return false;
+    }
   });
-  return {...base, rows, revision:`${row?.version || 0}:${hash || '-'}`, actions,
-    reason:row?.digest === hash ? row.reason : null, reviewer:status==='verified' ? row.reviewer : null,
-    reviewed_at:status==='verified' ? row.reviewed_at : null};
+
+  return {
+    ...base,
+    rows,
+    rowCount: rows.length,
+    revision: `${row?.version || 0}:${hash || '-'}`,
+    actions,
+    submitted_by: row?.digest === hash ? row?.submitted_by || null : null,
+    reason: row?.digest === hash ? row?.reason || null : null,
+  };
 }
-module.exports = {divisions, levels, allowed, context, effective, digest, transition, present, fail};
+
+function summarize(sections) {
+  const totalBlocks = sections.length;
+  const eligible = sections.filter((s) => s.approvalEligible);
+  const approvedCount = eligible.filter((s) => s.status === 'verified').length;
+  const pendingManagerCount = eligible.filter((s) => s.status === 'submitted').length;
+  const returnedCount = eligible.filter((s) => s.status === 'returned').length;
+  const unmappedCount = sections.filter((s) => !s.approvalEligible).length;
+  const allEligibleApproved = eligible.length > 0 && approvedCount === eligible.length && unmappedCount === 0;
+  return {
+    totalBlocks,
+    eligibleBlocks: eligible.length,
+    approvedCount,
+    pendingManagerCount,
+    returnedCount,
+    unmappedCount,
+    allEligibleApproved,
+  };
+}
+
+module.exports = { divisions, levels, allowed, context, effective, digest, transition, present, summarize, fail };

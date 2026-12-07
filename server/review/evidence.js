@@ -1,30 +1,75 @@
-const { fail } = require('./policy');
-const units = [
-  ...[['packing','Packing'],['dryer','Dryer'],['evaporation','Evaporasi'],['extraction','Ekstraksi']].map(([id,label])=>({id,label,role:'produksi',src:id})),
-  ...['dryer','feed_tank','final_tank','evaporasi','tank_system','pure_aroma','hydro','aroma','grinding','mesh'].map(key=>({id:`qc_${key}`,label:`QC · ${key.replaceAll('_',' ')}`,role:'qc',src:`qc_${key}`})),
-  ...[['pa_fwt','Air proses'],['pa_cip','CIP'],['pa_emp','Environmental swab'],['pa_abe','Air Bacteria Exposed']].map(([src,label])=>({id:src,label:`${label} · pada tanggal packing`,role:'pa',src})),
-  {id:'fgw',label:'Distribusi barang jadi',role:'fgw'}, {id:'rmw',label:'Penerimaan bahan baku',role:'rmw'}
-];
-async function evidence(conn, unit, {batch,tahun,tower}) {
-  if (!unit.src) return [];
-  const full = `${tower === '1'?'A':'B'}${batch.padStart(3,'0')}/${String(tahun).slice(-2)}`;
-  let sql, params;
-  if (unit.role === 'pa') {
-    const dateCol=unit.src==='pa_fwt' || (unit.src==='pa_cip' && tower==='1') ? 'Tanggal & Waktu' : 'Tanggal';
-    sql = `SELECT p.* FROM ${unit.src}_t${tower} p WHERE DATE(p.\`${dateCol}\`) IN (SELECT DATE(tanggal) FROM packing_tower_${tower} WHERE batch=? AND YEAR(tanggal)=?) ORDER BY p.id`;
-    params = [batch,tahun];
-  } else {
-    const tbl = unit.role === 'qc' ? `${unit.src}_t${tower}` : `${unit.src}_tower_${tower}`;
-    sql = `SELECT * FROM \`${tbl}\` WHERE TRIM(Batch) IN (?,?,?,?,?) AND (YEAR(Tanggal)=? OR RIGHT(TRIM(Tanggal),5)=CONCAT('/',?)) ORDER BY id`;
-    params = [batch,batch.padStart(3,'0'),`${batch}.0`,full,`${batch}/${String(tahun).slice(-2)}`,tahun,tahun];
-  }
-  try {
-    const [rows] = await conn.query(`${sql} LIMIT 2001`,params);
-    if(rows.length>2000) fail(422,'Bukti melebihi batas formulir. Jangan verifikasi potongan data.');
-    return rows;
-  } catch (err) {
-    if (['ER_NO_SUCH_TABLE','ER_BAD_FIELD_ERROR'].includes(err.code)) return [];
-    throw err;
+const { FLOW_PIC_BLOCKS } = require('./blockCatalog');
+const {
+  batchInfo,
+  queryPacking,
+  queryStdProd,
+  queryReworkProd,
+  queryDistribusi,
+  queryQcTable,
+  isVf2Row,
+  resolveStageDates,
+  safeQuery,
+} = require('./evidenceHelpers');
+const { queryPaEvidence } = require('./paEvidenceHelper');
+const { queryUnmappedEvidence } = require('./upstreamEvidenceHelper');
+
+async function evidence(conn, unit, { batch, tahun, tower }, memo = {}) {
+  const b = batchInfo(batch, tahun, tower);
+  const dates = await resolveStageDates(conn, b, tahun, memo);
+
+  switch (unit.kind) {
+    case 'fgw_distribusi':
+      return queryDistribusi(conn, b, tahun);
+    case 'prod_packing':
+      return dates.packRows || queryPacking(conn, b, tahun);
+    case 'prod_dryer':
+      return queryStdProd(conn, `dryer_tower_${b.tw}`, b, tahun, 'Tanggal ASC, Waktu ASC');
+    case 'prod_evap':
+      return queryStdProd(conn, `evaporation_tower_${b.tw}`, b, tahun, 'Tanggal ASC, `Start Tank` ASC');
+    case 'prod_extract':
+      return dates.extRows || queryStdProd(conn, `extraction_tower_${b.tw}`, b, tahun, 'Tanggal ASC, `Start Extraction` ASC');
+    case 'prod_rework':
+      return queryReworkProd(conn, b, tahun);
+    case 'qc_rework':
+      return safeQuery(conn, `SELECT * FROM \`qc_rework_t${b.tw}\` WHERE UPPER(TRIM(\`Batch Finished Good\`)) = ? ORDER BY id ASC`, [b.full.toUpperCase()], `qc_rework_t${b.tw}`);
+    case 'qc_packing': {
+      const [dryer, mesh] = await Promise.all([
+        queryQcTable(conn, `qc_dryer_t${b.tw}`, b, tahun),
+        queryQcTable(conn, `qc_mesh_t${b.tw}`, b, tahun),
+      ]);
+      return [...dryer.filter((r) => !isVf2Row(r)), ...mesh];
+    }
+    case 'qc_dryer': {
+      const [dryer, feed] = await Promise.all([
+        queryQcTable(conn, `qc_dryer_t${b.tw}`, b, tahun),
+        queryQcTable(conn, `qc_feed_tank_t${b.tw}`, b, tahun),
+      ]);
+      return [...dryer.filter(isVf2Row), ...feed];
+    }
+    case 'qc_evap': {
+      const [evap, ft] = await Promise.all([
+        queryQcTable(conn, `qc_evaporasi_t${b.tw}`, b, tahun),
+        queryQcTable(conn, `qc_final_tank_t${b.tw}`, b, tahun),
+      ]);
+      return [...evap, ...ft];
+    }
+    case 'qc_extract': {
+      const bases = ['qc_grinding', 'qc_tank_system', 'qc_pure_aroma', 'qc_hydro', 'qc_aroma'];
+      const groups = await Promise.all(bases.map((base) => queryQcTable(conn, `${base}_t${b.tw}`, b, tahun)));
+      return groups.flat();
+    }
+    case 'pa_packing':
+    case 'pa_cip_rework':
+    case 'pa_cip_dryer':
+    case 'pa_cip_evap':
+    case 'pa_cip_extract':
+    case 'pa_water':
+      return queryPaEvidence(conn, unit.kind, b.tw, dates, memo);
+    case 'unmapped':
+      return queryUnmappedEvidence(conn, unit.id, b, dates, memo);
+    default:
+      return [];
   }
 }
-module.exports={units,evidence};
+
+module.exports = { units: FLOW_PIC_BLOCKS, evidence };

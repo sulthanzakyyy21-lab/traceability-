@@ -18,7 +18,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', verifyToken, requireRole('admin', 'produksi'), async (req, res) => {
+router.post('/', verifyToken, requireRole('admin'), async (req, res) => {
   try {
     const saved = await upsertWorkOrder(req.body);
     await recordAuditLog({

@@ -96,7 +96,6 @@
   <!-- ══════════════════════════════════════════════════════════════ -->
   <!-- DASHBOARD UTAMA (SETELAH PENGGUNA TERAUTENTIKASI)             -->
   <!-- ══════════════════════════════════════════════════════════════ -->
-  <division-workspace v-else-if="!isAdmin" :key="authUser.id + ':' + authUser.role + ':' + authUser.job_level" :actor="authUser" @logout="logoutAuth"></division-workspace>
   <div v-else key="main-app" class="min-h-screen flex flex-row">
 
 <!-- include: components/layout/sidebar.html -->
@@ -112,6 +111,21 @@
 <!-- include: components/views/dashboard.html -->
 <!-- include: components/views/batch-traceability.html -->
 <!-- include: components/views/audit-report.html -->
+    <div v-show="activeTab === 'review'" class="no-print">
+      <division-workspace
+        v-if="authIsLoggedIn"
+        :key="authUser.id + ':' + authUser.role + ':' + authUser.job_level"
+        :actor="authUser"
+        :active-batch="traceForm.noBatch"
+        :active-tahun="traceForm.tahun"
+        :active-tower="traceForm.tower"
+        :focus-role="reviewFocusRole"
+        :focus-unit="reviewFocusUnit"
+        @open-trace="jumpFromReviewToFlow"
+        @updated="onDivisionWorkspaceUpdated"
+        @logout="logoutAuth"
+      ></division-workspace>
+    </div>
 <!-- include: components/views/data-ingestion.html -->
 <!-- include: components/views/data-explorer.html -->
 <!-- include: components/views/settings-users.html -->
@@ -131,9 +145,9 @@
 </div>
 
 <!-- include: components/views/division-workspace.html -->
-<script src="/js/divisionWorkspace.js?v=1"></script>
-<script src="/js/accessMatrixData.js?v=1.0"></script>
-<script src="/js/app-main.js?v=10.2"></script>
+<script src="/js/divisionWorkspace.js?v=2"></script>
+<script src="/js/accessMatrixData.js?v=2.0"></script>
+<script src="/js/app-main.js?v=10.3"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

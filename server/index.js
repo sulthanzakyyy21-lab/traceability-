@@ -86,9 +86,10 @@ app.use('/api', (_req,res,next)=>{ res.set('Cache-Control','no-store'); next(); 
 // API Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/review', require('./review/router'));
-// Legacy endpoints expose multi-division snapshots, including work orders and exports.
-// Keep them in the administrative workspace until a scoped projection exists.
-app.use(['/api/import','/api/trace','/api/gsheet','/api/scanner','/api/backup'], verifyToken, requireRole('admin'));
+// Admin-only endpoints for mutations, imports, sync, scanner, backup, and audit logs.
+app.use(['/api/import','/api/gsheet','/api/scanner','/api/backup'], verifyToken, requireRole('admin'));
+// Traceability Complete is readable by all authenticated departments; writes/decisions stay role-scoped.
+app.use('/api/trace', verifyToken);
 app.use('/api/import', require('./routes/import'));
 app.use('/api/trace', require('./routes/trace'));
 app.use('/api/trace/export-form', require('./routes/formExportRoute'));
@@ -115,6 +116,9 @@ require('./services/auditSessionService').initSessionTable().catch(e => console.
 require('./services/workOrderService').initWorkOrderTable().catch(e => console.error('[WorkOrderMigration] Error:', e.message));
 require('./services/scannerStorageService').initScannerTables().catch(e => console.error('[ScannerMigration] Error:', e.message));
 require('./db/migrations/createFgwDistribusiTable').migrateFgwDistribusiTable().catch(e => console.error('[FgwMigration] Error:', e.message));
+require('./db/migrations/createFgwIncomingKemas').createFgwIncomingKemasTable().catch(e => console.error('[FgwKemasMigration] Error:', e.message));
+require('./db/migrations/createPemakaianKemasTables').createPemakaianKemasTables().catch(e => console.error('[KemasMigration] Error:', e.message));
+require('./db/migrations/createProsesReworkTables').createProsesReworkTables().catch(e => console.error('[ReworkMigration] Error:', e.message));
 
 // Health check (liveness at /api/health, MySQL readiness at /api/health/db)
 app.use('/api/health', require('./routes/health'));
