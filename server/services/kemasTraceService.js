@@ -32,7 +32,7 @@ const uniq = (arr) => [...new Set(arr.map((x) => (x == null ? '' : String(x).tri
 
 function splitLots(val) {
   if (!val) return [];
-  return uniq(String(val).split(/[:;&+,/]+/));
+  return uniq(String(val).replace(/\([^)]*\)/g, ' ').split(/[:;&+,/]+/));
 }
 
 function aggregateFgwRows(rows, fallbackSup = '', fallbackLots = []) {
@@ -56,24 +56,36 @@ function aggregateFgwRows(rows, fallbackSup = '', fallbackLots = []) {
     noLot: uniq(rows.map((r) => r.no_batch)).join(' ; ') || fallbackLots.join(' ; '),
     jumlah: qtyParts.join(' ; '),
     verifTruk: uniq(rows.map((r) => r.status)).join(' ; '),
-    tglSerah: uniq(rows.map((r) => fmtDmy(r.tanggal_keluar))).join(' & '),
+    tglSerah: uniq(rows.map((r) => normD(r.tanggal_keluar)).sort().map(fmtDmy)).join(' & '),
   };
 }
 
 function pickRowsByLotsOrWindow(incRows, keywordRe, lots, hMinus1, maxDate) {
   const byType = incRows.filter((r) => keywordRe.test(String(r.nama_barang || '')));
   if (byType.length === 0) return [];
-  if (lots.length > 0) {
-    const lotSet = new Set(lots.map((l) => l.toUpperCase()));
-    const byLot = byType.filter((r) => lotSet.has(String(r.no_batch || '').trim().toUpperCase()));
-    if (byLot.length > 0) {
-      const inTight = byLot.filter((r) => { const d = normD(r.tanggal_keluar); return d && d >= hMinus1 && d <= maxDate; });
-      if (inTight.length > 0) return inTight;
-      const latestDate = normD(byLot[byLot.length - 1].tanggal_keluar);
-      return latestDate ? byLot.filter((r) => normD(r.tanggal_keluar) === latestDate) : byLot;
-    }
+  const inWindow = (r) => { const d = normD(r.tanggal_keluar); return d && d >= hMinus1 && d <= maxDate; };
+  const picked = [];
+  for (const lot of lots) {
+    const key = lot.toUpperCase();
+    const lotRows = byType.filter((r) => String(r.no_batch || '').trim().toUpperCase() === key && normD(r.tanggal_keluar) && normD(r.tanggal_keluar) <= maxDate);
+    if (lotRows.length === 0) continue;
+    const tight = lotRows.filter(inWindow);
+    if (tight.length > 0) { picked.push(...tight); continue; }
+    const latest = lotRows.map((r) => normD(r.tanggal_keluar)).sort().pop();
+    picked.push(...lotRows.filter((r) => normD(r.tanggal_keluar) === latest));
   }
-  return byType.filter((r) => { const d = normD(r.tanggal_keluar); return d && d >= hMinus1 && d <= maxDate; });
+  const rows = lots.length > 0 && picked.length > 0 ? picked : byType.filter(inWindow);
+  return rows.sort((a, b) => (normD(a.tgl_kedatangan) || '').localeCompare(normD(b.tgl_kedatangan) || '') || (normD(a.tanggal_keluar) || '').localeCompare(normD(b.tanggal_keluar) || '') || a.id - b.id);
+}
+
+function reportKey(dateIso, waktu) {
+  const m = String(waktu || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!dateIso || !m) return null;
+  const mins = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  if (mins <= 300) return `${dateIso}|3`;
+  if (mins <= 780) return `${dateIso}|1`;
+  if (mins <= 1260) return `${dateIso}|2`;
+  return `${addDays(dateIso, 1)}|3`;
 }
 
 async function getKemasTraceFlow(tower, packingResult) {
@@ -83,17 +95,14 @@ async function getKemasTraceFlow(tower, packingResult) {
   const packDates = uniq(packRows.map((r) => normD(r.tanggal) || normD(r.stamp))).sort();
   if (packDates.length === 0) return { packingPatch: null, fgw: null };
   const minDate = packDates[0], maxDate = packDates[packDates.length - 1];
-  const pairSet = new Set(packRows.map((r) => `${normD(r.tanggal) || normD(r.stamp)}|${normShift(r.shift)}`));
+  const pairSet = new Set(packRows.map((r) => reportKey(normD(r.tanggal) || normD(r.stamp), r.waktu)).filter(Boolean));
 
   const kemasTbl = String(tower) === '1' ? 'pemakaian_kemasan_t1' : 'pemakaian_kemasan_t2';
   const [kemasAll] = await pool.query(
     `SELECT * FROM \`${kemasTbl}\` WHERE tanggal BETWEEN ? AND ? ORDER BY tanggal ASC, waktu ASC`,
-    [minDate, maxDate]
+    [minDate, addDays(maxDate, 1)]
   );
-  const matchedKemas = kemasAll.filter((r) => {
-    const d = normD(r.tanggal), s = normShift(r.shift);
-    return pairSet.has(`${d}|${s}`) || pairSet.has(`${d}|`);
-  });
+  const matchedKemas = kemasAll.filter((r) => pairSet.has(`${normD(r.tanggal)}|${normShift(r.shift)}`));
 
   const lotKarton = uniq(matchedKemas.flatMap((r) => splitLots(r.batch_karton)));
   const lotPlastik = uniq(matchedKemas.flatMap((r) => splitLots(r.batch_plastik)));
@@ -101,7 +110,7 @@ async function getKemasTraceFlow(tower, packingResult) {
   const supPlastikShort = uniq(matchedKemas.map((r) => r.supplier_plastik)).join(' ; ');
 
   const hMinus1 = addDays(minDate, -1);
-  const hMinus7 = addDays(minDate, -7);
+  const hMinus14 = addDays(minDate, -14);
   const tujuan = String(tower) === '1' ? 'PACKING 1' : 'PACKING 2';
   const allLots = uniq([...lotKarton, ...lotPlastik]);
 
@@ -109,7 +118,7 @@ async function getKemasTraceFlow(tower, packingResult) {
   const incParams = [tujuan, hMinus1, maxDate];
   if (allLots.length > 0) {
     incSql = `SELECT * FROM fgw_incoming_kemas WHERE UPPER(TRIM(tujuan)) = ? AND ((tanggal_keluar BETWEEN ? AND ?) OR (no_batch IN (${allLots.map(() => '?').join(',')}) AND tanggal_keluar BETWEEN ? AND ?)) ORDER BY tanggal_keluar ASC, id ASC`;
-    incParams.push(...allLots, hMinus7, maxDate);
+    incParams.push(...allLots, hMinus14, maxDate);
   } else {
     incSql += ' ORDER BY tanggal_keluar ASC, id ASC';
   }
