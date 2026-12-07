@@ -1,5 +1,4 @@
 const pool = require('../../db');
-const bcrypt = require('bcryptjs');
 
 async function migrateUsersTable() {
   const createTableQuery = `
@@ -20,49 +19,7 @@ async function migrateUsersTable() {
 
   await pool.query(createTableQuery);
 
-  const defaultUsers = [
-    {
-      username: 'admin',
-      password: 'admin123',
-      full_name: 'Super Admin SJA',
-      role: 'admin',
-      department: 'IT / Industrial Engineering',
-    },
-    {
-      username: 'operator.prod',
-      password: 'prod123',
-      full_name: 'Operator Produksi SJA',
-      role: 'produksi',
-      department: 'Produksi',
-    },
-    {
-      username: 'analis.qc',
-      password: 'qc123',
-      full_name: 'Analis Quality Control SJA',
-      role: 'qc',
-      department: 'Quality Control',
-    },
-    {
-      username: 'viewer',
-      password: 'view123',
-      full_name: 'Auditor & Management SJA',
-      role: 'viewer',
-      department: 'Management',
-    },
-  ];
-
-  for (const u of defaultUsers) {
-    const [existing] = await pool.query('SELECT id FROM `users` WHERE `username` = ? LIMIT 1', [u.username]);
-    if (existing.length === 0) {
-      const hash = bcrypt.hashSync(u.password, 10);
-      await pool.query(
-        'INSERT INTO `users` (username, password_hash, full_name, role, department) VALUES (?, ?, ?, ?, ?)',
-        [u.username, hash, u.full_name, u.role, u.department]
-      );
-    }
-  }
-
-  return { success: true, message: 'Users table verified and seeded.' };
+  return { success: true, message: 'Users table verified; no accounts provisioned.' };
 }
 
 if (require.main === module) {

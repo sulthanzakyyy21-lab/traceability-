@@ -4,6 +4,7 @@
     ══════════════════════════════════════════════════════════════ -->
     <div id="dashboard-view-container" v-show="activeTab === 'dashboard'" class="space-y-4 no-print">
 
+      <details><summary class="cursor-pointer font-semibold">Progres pemeriksaan divisi (hanya status)</summary><division-workspace :actor="authUser" @logout="logoutAuth"></division-workspace></details>
       <!-- ── 1. HERO TITLE & ACTION CONTROLS (STAGGER 1) ── -->
       <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 cascade-entry delay-hero mb-2 relative z-30">
         <div class="min-w-0">

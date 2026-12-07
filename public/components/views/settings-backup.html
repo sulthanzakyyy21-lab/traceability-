@@ -1,0 +1,174 @@
+    <!-- ══════════════════════════════════════════════════════════════
+         TAB 7: SETTING - BACKUP & RESTORE DATABASE (KHUSUS SUPER ADMIN)
+    ══════════════════════════════════════════════════════════════ -->
+    <div v-if="isAdmin" v-show="activeTab === 'backup'" class="space-y-6 no-print slow-smooth-entrance">
+      <!-- Page Header & Main Actions -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">Backup &amp; Restore Database</h1>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" :class="backupHasRecent ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'">
+              {{ backupHasRecent ? 'Backup Terkini (< 24 Jam)' : 'Belum Ada Backup 24 Jam' }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Simpan maks. 5 snapshot terbaru (.json + SHA-256) dari database MySQL, unduh arsip, atau pulihkan data 1-klik.</p>
+        </div>
+
+        <div class="flex items-center gap-2.5 flex-wrap shrink-0">
+          <div class="relative group">
+            <button
+              type="button"
+              @click="fetchBackups"
+              :disabled="backupLoading || backupCreating || restoreInProgress"
+              class="h-9 w-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95 disabled:opacity-50"
+              title="Segarkan Daftar Backup"
+            >
+              <svg class="w-4 h-4" :class="{ 'animate-spin': backupLoading }" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+            <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+              Segarkan Daftar
+            </span>
+          </div>
+
+          <input id="restore-json-file-input" type="file" accept=".json" class="hidden" @change="onRestoreFileSelected" />
+          <button
+            type="button"
+            @click="triggerRestoreUpload"
+            :disabled="backupCreating || restoreInProgress"
+            class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs shadow-2xs transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60"
+            title="Pulihkan database dari file backup .json yang ada di komputer Anda"
+          >
+            <svg class="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.3">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span>Restore dari File PC</span>
+          </button>
+
+          <button
+            type="button"
+            @click="createManualBackup"
+            :disabled="backupCreating || restoreInProgress"
+            class="px-4 py-2 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm hover:shadow transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-60"
+          >
+            <svg v-if="!backupCreating" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 18h16" />
+            </svg>
+            <svg v-else class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <span>{{ backupCreating ? 'Membuat Snapshot...' : 'Buat Backup Sekarang' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Feedback Alert -->
+      <div v-if="backupMessage || backupError" class="px-4 py-3 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2 shadow-2xs" :class="backupError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900'">
+        <span>{{ backupError || backupMessage }}</span>
+        <button type="button" @click="backupError = ''; backupMessage = ''" class="text-slate-500 hover:text-slate-800 cursor-pointer font-bold">✕</button>
+      </div>
+
+      <!-- Konfirmasi Restore Aman -->
+      <section v-if="restoreTarget" class="p-6 rounded-2xl bg-amber-50 border border-amber-200 space-y-3 shadow-xs">
+        <div class="text-xs font-extrabold text-amber-950">Konfirmasi Restore Database</div>
+        <p class="text-xs text-amber-900 leading-relaxed">
+          Sistem akan membuat <strong>snapshot pengaman otomatis</strong> dari kondisi DB saat ini, memverifikasi SHA-256, lalu memulihkan data dari
+          <strong class="font-mono">{{ restoreTarget.label }}</strong>.
+        </p>
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-2xl">
+          <input
+            v-model="restoreConfirmText"
+            type="text"
+            placeholder="Ketik RESTORE untuk konfirmasi..."
+            class="flex-1 bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]"
+          />
+          <button
+            type="button"
+            @click="executeRestore"
+            :disabled="restoreInProgress || restoreConfirmText.trim().toUpperCase() !== 'RESTORE'"
+            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition"
+          >
+            {{ restoreInProgress ? 'Memulihkan DB...' : 'Jalankan Restore' }}
+          </button>
+          <button
+            type="button"
+            @click="cancelRestore"
+            :disabled="restoreInProgress"
+            class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer"
+          >
+            Batal
+          </button>
+        </div>
+      </section>
+
+      <!-- Card: Riwayat Snapshot Backup -->
+      <section class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-extrabold text-slate-900">Riwayat Snapshot Server</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Snapshot terverifikasi checksum SHA-256 dan disimpan di server container.</p>
+          </div>
+          <span class="text-xs text-slate-600 font-semibold">
+            Tersimpan: <strong class="font-mono text-slate-900">{{ backupList.length }}</strong> / 5 slot
+          </span>
+        </div>
+
+        <div v-if="backupLoading && backupList.length === 0" class="py-10 text-center text-xs text-slate-500">Memuat daftar backup dari server...</div>
+        <div v-else-if="backupList.length === 0" class="py-10 text-center text-xs font-semibold text-slate-500">Data tidak ditemukan. Klik <b>Buat Backup Sekarang</b> untuk membuat snapshot pertama.</div>
+        <div v-else class="divide-y divide-slate-100">
+          <div
+            v-for="item in backupList"
+            :key="item.filename"
+            class="py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 px-2 rounded-xl transition-colors"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="font-mono text-xs font-bold text-slate-900 truncate">{{ item.filename }}</div>
+              <div class="flex items-center gap-3 text-[11px] text-slate-500 mt-1 flex-wrap">
+                <span>{{ formatLogTime(item.createdAt) }}</span>
+                <span class="font-mono font-semibold text-slate-700">{{ item.sizeMb }} MB</span>
+                <span v-if="item.sha256" class="font-mono text-[10.5px] text-slate-400" :title="'SHA-256: ' + item.sha256">
+                  SHA256: {{ item.sha256.slice(0, 16) }}…
+                </span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="relative group">
+                <button
+                  type="button"
+                  @click="downloadBackupFile(item.filename)"
+                  class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95"
+                  :title="'Unduh ' + item.filename"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                  </svg>
+                </button>
+                <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                  Unduh JSON
+                </span>
+              </div>
+
+              <div class="relative group">
+                <button
+                  type="button"
+                  @click="requestRestoreFromList(item.filename)"
+                  :disabled="restoreInProgress"
+                  class="h-8 w-8 rounded-lg border border-slate-300 bg-white hover:bg-amber-50 hover:border-amber-400 text-slate-800 flex items-center justify-center shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md active:scale-95 disabled:opacity-50"
+                  :title="'Restore database dari ' + item.filename"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                  </svg>
+                </button>
+                <span class="pointer-events-none absolute -bottom-8.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                  Restore DB
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>

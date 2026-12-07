@@ -358,6 +358,135 @@
           </div>
         </div>
       </div>
+
+      <!-- Item 5: Setting (Khusus Super Admin: Kelola Akun & Backup Database) -->
+      <div v-if="isAdmin" class="my-1 border-t border-slate-200/70"></div>
+      <div v-if="isAdmin" class="relative group" data-tab="settings">
+        <button
+          type="button"
+          @click="toggleSettingsMenu()"
+          :aria-expanded="settingsMenuOpen"
+          aria-controls="settings-submenu-container"
+          :class="[
+            (activeTab === 'users' || activeTab === 'backup') ? 'active' : '',
+            !sidebarOpen ? 'sidebar-item-collapsed' : ''
+          ]"
+          class="sidebar-item"
+          title="Setting Sistem (Khusus Super Admin)"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <div class="sidebar-label-text sidebar-item-text">
+            <span class="truncate font-bold text-[13px]">Setting</span>
+            <span
+              @click.stop="toggleSettingsMenu(true)"
+              class="sidebar-accordion-toggle"
+              :class="{ 'is-open': settingsMenuOpen }"
+              :title="settingsMenuOpen ? 'Tutup sub-menu Setting' : 'Buka sub-menu Setting'"
+              aria-hidden="true"
+            >
+              <svg class="sidebar-menu-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 6 15 12 9 18"></polyline>
+              </svg>
+            </span>
+          </div>
+        </button>
+
+        <!-- Sub-menu Setting Accordion (Saat Sidebar Terbuka) -->
+        <div
+          class="sidebar-submenu-wrap"
+          :class="{ 'is-open': sidebarOpen && settingsMenuOpen }"
+        >
+          <div class="sidebar-submenu-rail">
+            <div id="settings-submenu-container" class="relative flex flex-col gap-1 py-0.5">
+              <div id="settings-submenu-active-pill" aria-hidden="true"></div>
+
+              <!-- Sub-item 1: Kelola Akun -->
+              <button
+                type="button"
+                data-settings-item="users"
+                @click.stop="selectSettingItem('users')"
+                :class="activeTab === 'users'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+                class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Buat & Kelola Akun Login Pengguna (Khusus Super Admin)"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'users'
+                      ? 'bg-[#0f625c] ring-2 ring-[#0f625c]/25 scale-110'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Kelola Akun</span>
+                </div>
+              </button>
+
+              <!-- Sub-item 2: Backup Database -->
+              <button
+                type="button"
+                data-settings-item="backup"
+                @click.stop="selectSettingItem('backup')"
+                :class="activeTab === 'backup'
+                  ? 'text-[#0f625c] font-extrabold'
+                  : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
+                class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
+                title="Cadangkan, Unduh & Pulihkan Snapshot Database MySQL (Khusus Super Admin)"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full transition-all shrink-0"
+                    :class="activeTab === 'backup'
+                      ? 'bg-[#0f625c] ring-2 ring-[#0f625c]/25 scale-110'
+                      : 'bg-slate-400 group-hover/sub:bg-[#0f625c]'"
+                  ></span>
+                  <span class="truncate">Backup Database</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mini-Rail Setting Chips (Saat Sidebar Tertutup / Collapsed) -->
+        <div
+          class="sidebar-mini-rail-wrap flex flex-col items-center"
+          :class="{ 'is-open': !sidebarOpen && settingsMenuOpen }"
+        >
+          <div class="relative flex flex-col items-center gap-0.5 p-1 bg-white/75 border border-slate-200/80 rounded-2xl shadow-xs">
+            <button
+              type="button"
+              @click.stop="selectSettingItem('users')"
+              :class="activeTab === 'users'
+                ? 'bg-[#0f625c] text-white font-black shadow-xs'
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
+              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
+              title="Kelola Akun (Super Admin)"
+            >
+              AKUN
+            </button>
+            <button
+              type="button"
+              @click.stop="selectSettingItem('backup')"
+              :class="activeTab === 'backup'
+                ? 'bg-[#0f625c] text-white font-black shadow-xs'
+                : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
+              class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
+              title="Backup Database (Super Admin)"
+            >
+              BKUP
+            </button>
+          </div>
+        </div>
+
+        <!-- Tooltip untuk Setting saat Collapsed -->
+        <div class="sidebar-gemini-tooltip">
+          <div class="font-bold text-xs text-white">Setting</div>
+          <div class="text-[10px] text-stone-300 font-normal">Kelola Akun &amp; Backup DB</div>
+        </div>
+      </div>
     </nav>
 
     <!-- Sidebar Bottom Toggle & DB Status -->

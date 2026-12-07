@@ -10,7 +10,7 @@ async function loginUser(username, password) {
   }
 
   const [rows] = await pool.query(
-    'SELECT id, username, password_hash, full_name, role, department, is_active FROM `users` WHERE `username` = ? LIMIT 1',
+    'SELECT id, username, password_hash, full_name, role, job_level, department, is_active FROM `users` WHERE `username` = ? LIMIT 1',
     [username.trim()]
   );
 
@@ -34,6 +34,7 @@ async function loginUser(username, password) {
     username: user.username,
     full_name: user.full_name,
     role: user.role,
+    job_level: user.job_level,
     department: user.department,
   };
 
@@ -48,7 +49,7 @@ async function loginUser(username, password) {
 
 async function getUserProfile(userId) {
   const [rows] = await pool.query(
-    'SELECT id, username, full_name, role, department, is_active, created_at FROM `users` WHERE `id` = ? LIMIT 1',
+    'SELECT id, username, full_name, role, job_level, department, is_active, created_at FROM `users` WHERE `id` = ? LIMIT 1',
     [userId]
   );
   if (rows.length === 0) return null;
@@ -57,17 +58,20 @@ async function getUserProfile(userId) {
 
 async function listAllUsers() {
   const [rows] = await pool.query(
-    'SELECT id, username, full_name, role, department, is_active, created_at FROM `users` ORDER BY id ASC'
+    'SELECT id, username, full_name, role, job_level, department, is_active, created_at FROM `users` ORDER BY id ASC'
   );
   return rows;
 }
 
-async function createNewUser({ username, password, full_name, role = 'viewer', department = 'General' }) {
+async function createNewUser({ username, password, full_name, role = 'viewer', job_level = null, department = 'General' }) {
   if (!username || !password || !full_name) {
     throw new Error('Username, password, dan nama lengkap wajib diisi.');
   }
 
-  const validRoles = ['admin', 'produksi', 'qc', 'pa', 'viewer'];
+  const { divisions, levels } = require('../review/policy');
+  const validRoles = ['admin','viewer', ...divisions];
+  if (divisions.includes(role) && !levels.includes(job_level)) throw new Error('Pilih jabatan Staff, SPV, atau Manager.');
+  if (!divisions.includes(role)) job_level = null;
   if (!validRoles.includes(role)) {
     throw new Error(`Role '${role}' tidak valid. Pilihan: ${validRoles.join(', ')}`);
   }
@@ -84,15 +88,15 @@ async function createNewUser({ username, password, full_name, role = 'viewer', d
 
   const hash = bcrypt.hashSync(password, 10);
   const [result] = await pool.query(
-    'INSERT INTO `users` (username, password_hash, full_name, role, department) VALUES (?, ?, ?, ?, ?)',
-    [username.trim(), hash, full_name.trim(), role, department.trim()]
+    'INSERT INTO `users` (username, password_hash, full_name, role, department, job_level) VALUES (?, ?, ?, ?, ?, ?)',
+    [username.trim(), hash, full_name.trim(), role, department.trim(), job_level]
   );
 
   return {
     id: result.insertId,
     username: username.trim(),
     full_name: full_name.trim(),
-    role,
+    role, job_level,
     department: department.trim(),
   };
 }

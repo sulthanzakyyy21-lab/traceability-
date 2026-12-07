@@ -19,7 +19,7 @@ async function initWorkOrderTable() {
     \`scenario\` TEXT NULL,
     \`gambar_produk\` TEXT NULL,
     \`catatan\` TEXT NULL,
-    \`status\` VARCHAR(20) NOT NULL DEFAULT 'completed',
+    \`status\` VARCHAR(20) NOT NULL DEFAULT 'draft',
     \`manual_waktu_start\` VARCHAR(20) NULL,
     \`manual_waktu_end\` VARCHAR(20) NULL,
     \`manual_total_waktu\` VARCHAR(50) NULL,
@@ -32,7 +32,7 @@ async function initWorkOrderTable() {
   `;
   try {
     await pool.query(sql);
-    await seedDefaultWorkOrders();
+    // Do not seed completed audit examples into an empty operational database.
   } catch (err) {
     console.error('[WorkOrderService] initWorkOrderTable error:', err.message);
   }
