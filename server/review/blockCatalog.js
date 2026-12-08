@@ -23,8 +23,8 @@ const FLOW_PIC_BLOCKS = [
   { id: 'flow10_produksi', flowNumber: 'Flow 10', flowTitle: 'MASS BALANCE PRODUKSI', clusterKey: 'roasting', role: 'produksi', label: 'Mass Balance · Produksi', kind: 'unmapped', approvalEligible: false, unmappedReason: 'Aturan pemeriksaan & persetujuan Mass Balance belum disahkan SOP.' },
   { id: 'flow11_rmw', flowNumber: 'Flow 11', flowTitle: 'INCOMING BAHAN', clusterKey: 'raw-material', role: 'rmw', label: 'Incoming Bahan · RMW', kind: 'unmapped', approvalEligible: false, unmappedReason: 'Keterkaitan lot bahan baku RMW terhadap nomor batch belum disahkan SOP.' },
   { id: 'flow11_qc', flowNumber: 'Flow 11', flowTitle: 'INCOMING BAHAN', clusterKey: 'raw-material', role: 'qc', label: 'Incoming Bahan · QC', kind: 'unmapped', approvalEligible: false, unmappedReason: 'Aturan persetujuan QC Incoming Bahan belum disahkan SOP.' },
-  { id: 'flow12_fgw', flowNumber: 'Flow 12', flowTitle: 'INCOMING BAHAN KEMAS', clusterKey: 'packing', role: 'fgw', label: 'Incoming Kemas · FGW', kind: 'unmapped', approvalEligible: false, unmappedReason: 'Keterkaitan bahan kemas FGW ke batch masih berbasis estimasi shift — belum disahkan SOP.' },
-  { id: 'flow12_qc', flowNumber: 'Flow 12', flowTitle: 'INCOMING BAHAN KEMAS', clusterKey: 'packing', role: 'qc', label: 'Incoming Kemas · QC', kind: 'unmapped', approvalEligible: false, unmappedReason: 'Aturan persetujuan QC Bahan Kemas belum disahkan SOP.' },
+  { id: 'flow12_fgw', flowNumber: 'Flow 12', flowTitle: 'INCOMING BAHAN KEMAS', clusterKey: 'incoming-kemas', role: 'fgw', label: 'Incoming Kemas · FGW', kind: 'unmapped', approvalEligible: false, unmappedReason: 'Keterkaitan bahan kemas FGW ke batch masih berbasis estimasi shift — belum disahkan SOP.' },
+  { id: 'flow12_qc', flowNumber: 'Flow 12', flowTitle: 'INCOMING BAHAN KEMAS', clusterKey: 'incoming-kemas', role: 'qc', label: 'Incoming Kemas · QC', kind: 'unmapped', approvalEligible: false, unmappedReason: 'Aturan persetujuan QC Bahan Kemas belum disahkan SOP.' },
 ];
 
 module.exports = { FLOW_PIC_BLOCKS };

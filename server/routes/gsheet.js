@@ -15,7 +15,7 @@ const { recordAuditLog } = require('../services/auditLogService');
 const SyncBodySchema = z.object({
   sheetId: z.string().optional().nullable(),
   tower: z.enum(['1', '2', 'all', 'both', 'non-tower', 'nontower']).optional().default('all'),
-  division: z.enum(['qc', 'produksi', 'pa', 'rmw', 'fgw', 'all']).optional().default('all'),
+  division: z.enum(['qc', 'produksi', 'pa', 'rmw', 'all']).optional().default('all'),
   force: z.boolean().optional().default(false),
 });
 
@@ -124,6 +124,9 @@ router.post('/sync/:tableName', verifyToken, requireRole('admin'), async (req, r
     const paramValidation = TableNameParamSchema.safeParse(req.params);
     if (!paramValidation.success) {
       return res.status(400).json({ error: paramValidation.error.issues?.[0]?.message || paramValidation.error.message });
+    }
+    if (paramValidation.data.tableName.startsWith('fgw_')) {
+      return res.status(400).json({ error: 'Divisi FGW hanya menggunakan fitur Upload File, bukan Live Sync.' });
     }
     const bodyResult = SyncBodySchema.safeParse(req.body);
     const sheetId = bodyResult.success ? bodyResult.data.sheetId : null;

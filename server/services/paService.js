@@ -117,19 +117,29 @@ async function getPaFlow(batch, tahun, tower, extractionDate, packingDate, dryer
     pic: 'Data tidak ditemukan di database'
   };
 
+  const formatTeamPic = (items) => {
+    const teams = [...new Set((items || []).map(i => String(i.team || '').trim()).filter(v => v && v !== '-'))];
+    return teams.length > 0 ? teams.map(t => (/^team/i.test(t) ? t : `Team ${t}`)).join(', ') : null;
+  };
+  const empIntPic = formatTeamPic(empInternalChecklist?.items);
+  const empExtPic = formatTeamPic(empExternalChecklist?.items);
+  const abeTeamPic = formatTeamPic(abeChecklist?.items);
+
   const empSummary = {
     internal_tanggal: empInternalChecklist?.sessionDate || (empDate || 'Data tidak ditemukan di database'),
     internal_hasil: empInternalChecklist?.items?.length > 0 ? `${empInternalChecklist.items.length} Titik Sampling Terverifikasi` : 'Data tidak ditemukan di database',
+    internal_pic: empIntPic || 'Data tidak ditemukan di database',
     external_tanggal: empExternalChecklist?.sessionDate || 'Data tidak ditemukan di database',
     external_hasil: empExternalChecklist?.items?.length > 0 ? 'Titik sampling terverifikasi di DB' : 'Data tidak ditemukan di database',
-    pic: 'Data tidak ditemukan di database'
+    external_pic: empExtPic || 'Data tidak ditemukan di database',
+    pic: empIntPic || empExtPic || 'Data tidak ditemukan di database'
   };
 
   const isAbeAllOk = abeChecklist?.items?.length > 0 && abeChecklist.items.every(it => it.status === 'Sesuai Standar');
   const abeSummary = {
     tanggal: abeChecklist?.sessionDate || (abeDate || 'Data tidak ditemukan di database'),
     hasil: abeChecklist?.items?.length > 0 ? (isAbeAllOk ? 'Sesuai Standar (≤1000 CFU/m³)' : 'Evaluasi Standar Mikrobiologi') : 'Data tidak ditemukan di database',
-    pic: 'Data tidak ditemukan di database'
+    pic: abeTeamPic || 'Data tidak ditemukan di database'
   };
 
   return {

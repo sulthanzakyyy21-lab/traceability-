@@ -440,4 +440,31 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(fgwScan.status, 403);
   });
 
+  test('SCAN-15: Tanggal rusak setelah baris hari ini tetap ter-scan & FGW menolak Live Sync', async () => {
+    const { getTodayWibDateString } = require('../server/services/scannerHelpers');
+    const todayStr = getTodayWibDateString();
+    const cols = TABLE_COLUMNS_MAP.dryer_tower_1;
+    const mkDry = (tgl, batch) => {
+      const r = new Array(cols.length).fill('');
+      r[0] = tgl; r[1] = 'Shift 1'; r[2] = 'Team A'; r[3] = batch; r[4] = '100';
+      return r;
+    };
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([
+      cols,
+      mkDry(todayStr, '200'),
+      mkDry('31/02/2026', '201'),
+    ]), 'Checklist Scada Dryer - T1');
+    const res = scanExcelTable(SCANNER_CATALOG_MAP.dryer_tower_1, wb);
+    assert.strictEqual(res.issues.length >= 1, true, 'Baris tanggal rusak setelah hari ini wajib tetap ter-scan');
+    assert.ok(res.issues.some((i) => i.excel_row === 3 && i.severity === 'error'));
+
+    const { syncUnifiedTables, syncSingleTable } = require('../server/services/googleSheetService');
+    const fgwUnified = await syncUnifiedTables({ division: 'fgw', force: true });
+    assert.strictEqual(fgwUnified.success, false);
+    assert.ok(String(fgwUnified.error).includes('Upload File'));
+    await assert.rejects(() => syncSingleTable('fgw_distribusi', null, true), /Upload File/);
+    await assert.rejects(() => syncSingleTable('fgw_incoming_kemas', null, true), /Upload File/);
+  });
+
 });

@@ -75,11 +75,11 @@
   <script src="js/vue.global.js"></script>
   <script src="js/authStore.js?v=10.0"></script>
   <script src="flowSections.js?v=9.19"></script>
-  <script src="js/clusterTraceStore.js?v=9.19"></script>
+  <script src="js/clusterTraceStore.js?v=9.23"></script>
   <script src="js/dataScannerModule.js?v=9.21"></script>
   <script src="js/formDownloadHelper.js?v=1.0"></script>
 
-  <link rel="stylesheet" href="/css/custom-styles.css?v=9.22">
+  <link rel="stylesheet" href="/css/custom-styles.css?v=9.25">
   <link rel="stylesheet" href="/css/dashboard-bento.css?v=1.4">
   <link rel="stylesheet" href="/css/data-explorer.css?v=1.0">
 </head>
@@ -370,7 +370,7 @@
 
   <!-- ── SIDEBAR NAVIGATION (LIGHT LIQUID GLASS RAIL — UI PREVIEW + FULL SYSTEM INTERACTIVITY) ── -->
   <aside
-    :class="{ 'is-collapsed': !sidebarOpen }"
+    :class="{ 'is-collapsed': !sidebarOpen, 'is-animating': sidebarAnimating }"
     class="app-sidebar no-print flex-shrink-0 flex flex-col sticky select-none z-40"
   >
     <!-- Brand / Panel Toggle Header -->
@@ -940,7 +940,7 @@
     <!-- Topbar Header (Split 3-Island Liquid Glass khusus Dashboard, Unified Bar untuk halaman lain) -->
     <header
       id="app-topbar"
-      :class="{ 'is-split-dashboard': activeTab === 'dashboard' }"
+      :class="{ 'is-split-dashboard': activeTab === 'dashboard', 'is-scroll-hidden': topbarHidden }"
       class="no-print flex flex-wrap items-center justify-between gap-3 z-40 flex-shrink-0 sticky top-3.5 mx-4 sm:mx-6 overflow-visible cascade-entry delay-topbar"
     >
       <!-- ISLAND 1 (KIRI): Mobile Menu Toggle + Brand / Context / Sync Pill -->
@@ -3038,7 +3038,7 @@
         <!-- KAPSUL MELUNCUR (HARDWARE-ACCELERATED SLIDING ACTIVE PILL INDICATOR) -->
         <div id="flow-stage-active-pill" aria-hidden="true"></div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5" :key="chipAnimKey">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2" :key="chipAnimKey">
           <button v-for="(cfg, cIdx) in clusterConfigList" :key="cfg.key" :data-flow-cluster="cfg.key" type="button"
             @click="selectCluster(cfg.key)" :title="cfg.name"
             class="slide-up-item flow-stage-card relative z-2 flex flex-col items-center text-center p-3 rounded-2xl transition-all cursor-pointer select-none group border"
@@ -3219,7 +3219,7 @@
                           {{ cleanSectionTitle(sec.title) }}
                         </h6>
                       </div>
-                      <div class="flex items-center gap-1.5">
+                      <div class="flex items-center gap-1.5 flex-wrap">
                         <span v-if="sec.refForm"
                           class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border"
                           :class="getProdRole(flow) === 'PA' ? 'bg-blue-100/70 text-blue-950 border-blue-300' : 'bg-emerald-100/70 text-emerald-950 border-emerald-300'">
@@ -3230,6 +3230,23 @@
                           :class="getProdRole(flow) === 'PA' ? 'bg-blue-100/40 text-blue-900 border-blue-200' : 'bg-emerald-100/40 text-emerald-900 border-emerald-200'">
                           {{ sec.badge }}
                         </span>
+                        <button v-if="sec.prodTable && sec.prodTable.rows?.length > 0" type="button"
+                          @click="openInspectProd(sec)"
+                          class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-white rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97 border hover:bg-emerald-50 text-emerald-950 border-emerald-300"
+                          :title="'Inspect ' + sec.title + ' di pop-up modal'">
+                          <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                            <line x1="3" y1="9" x2="21" y2="9"></line>
+                            <line x1="9" y1="21" x2="9" y2="9"></line>
+                          </svg>
+                          <span>{{ sec.prodTable.buttonLabel || ('Inspect ' + sec.title) }}</span>
+                          <span class="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold border bg-emerald-100 text-emerald-950 border-emerald-200">
+                            {{ sec.prodTable.rows.length }} Baris
+                          </span>
+                          <span class="text-[9.5px] font-mono px-1.5 py-0.2 rounded text-white font-bold bg-emerald-600">
+                            Pop-up
+                          </span>
+                        </button>
                       </div>
                     </div>
 
@@ -3544,56 +3561,6 @@
                           <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{{ rw.jumlah_box }} Box</td>
                           <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">{{ Number(rw.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
                           <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">{{ rw.pallet }}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <!-- ── RINCIAN KEDATANGAN & SERAH TERIMA BAHAN KEMAS (PISAH KARTON & PLASTIK) ── -->
-                <div v-for="grp in (flow.fgwKemasGroups || [])" :key="grp.key"
-                  class="slide-up-item mt-4 bg-white rounded-xl border shadow-2xs overflow-hidden"
-                  :class="grp.borderClass"
-                  :style="{ animationDelay: '0.24s' }">
-                  <div class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs" :class="grp.headerClass">
-                    <div class="flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full shrink-0" :class="grp.dotClass"></span>
-                      <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">{{ grp.title }}</span>
-                    </div>
-                    <span class="font-mono text-[11px] font-bold" :class="grp.countClass">{{ grp.rows.length }} Baris</span>
-                  </div>
-                  <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                          <th class="py-2 px-3 text-center">No</th>
-                          <th class="py-2 px-3">Tgl Datang</th>
-                          <th class="py-2 px-3">Supplier</th>
-                          <th class="py-2 px-3">No. Truk</th>
-                          <th class="py-2 px-3">No. PO</th>
-                          <th class="py-2 px-3">Lot / Batch</th>
-                          <th class="py-2 px-3">Pallet</th>
-                          <th class="py-2 px-3">No. Bon</th>
-                          <th class="py-2 px-3">Tgl Serah Terima</th>
-                          <th class="py-2 px-3 text-right">Jumlah</th>
-                          <th class="py-2 px-3 text-center">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody class="divide-y divide-slate-100 text-slate-800">
-                        <tr v-for="fk in grp.rows" :key="fk.no" class="hover:bg-slate-50/70">
-                          <td class="py-2 px-3 text-center font-mono text-slate-400">{{ fk.no }}</td>
-                          <td class="py-2 px-3 font-mono whitespace-nowrap">{{ fk.tgl_kedatangan }}</td>
-                          <td class="py-2 px-3 whitespace-nowrap">{{ fk.suplier }}</td>
-                          <td class="py-2 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">{{ fk.plat_nomor }}</td>
-                          <td class="py-2 px-3 font-mono whitespace-nowrap">{{ fk.no_po }}</td>
-                          <td class="py-2 px-3 font-mono font-semibold text-emerald-800 whitespace-nowrap">{{ fk.no_batch }}</td>
-                          <td class="py-2 px-3 font-mono text-[11px] whitespace-nowrap">{{ fk.pallet }}</td>
-                          <td class="py-2 px-3 font-mono text-[11px] whitespace-nowrap">{{ fk.no_bon_packing }}</td>
-                          <td class="py-2 px-3 font-mono font-semibold whitespace-nowrap">{{ fk.tanggal_keluar }}</td>
-                          <td class="py-2 px-3 text-right font-mono font-bold whitespace-nowrap">{{ fk.jumlah }}</td>
-                          <td class="py-2 px-3 text-center whitespace-nowrap">
-                            <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[10px]" :class="fk.status === 'OK' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'">{{ fk.status }}</span>
-                          </td>
                         </tr>
                       </tbody>
                     </table>
@@ -9158,7 +9125,7 @@
 
 <script src="/js/divisionWorkspace.js?v=3"></script>
 <script src="/js/accessMatrixData.js?v=2.2"></script>
-<script src="/js/app-main.js?v=10.6"></script>
+<script src="/js/app-main.js?v=10.8"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

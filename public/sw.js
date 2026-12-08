@@ -1,22 +1,22 @@
 // Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v10.6)
-const CACHE_NAME = 'sja-traceability-v10.6-users-ui';
+const CACHE_NAME = 'sja-traceability-v10.13-emp-split';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/css/industrial-theme.css?v=9.19',
-  '/css/custom-styles.css?v=9.22',
+  '/css/custom-styles.css?v=9.25',
   '/css/dashboard-bento.css?v=1.4',
   '/css/data-explorer.css?v=1.0',
   '/images/coffee-beans-bg.jpg',
   '/images/sja-building-hero.jpg?v=2',
   '/flowSections.js?v=9.19',
   '/js/authStore.js?v=10.0',
-  '/js/clusterTraceStore.js?v=9.19',
+  '/js/clusterTraceStore.js?v=9.23',
   '/js/dataScannerModule.js?v=9.21',
   '/js/divisionWorkspace.js?v=3',
   '/js/accessMatrixData.js?v=2.2',
   '/js/formDownloadHelper.js',
-  '/js/app-main.js?v=10.6'
+  '/js/app-main.js?v=10.8'
 ];
 
 self.addEventListener('install', (event) => {

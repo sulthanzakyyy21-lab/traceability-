@@ -770,6 +770,8 @@ createApp({
     }
 
     const sidebarOpen = ref(false);
+    const topbarHidden = ref(false);
+    let lastScrollY = 0;
     const isScrolledPastHeader = ref(typeof window !== 'undefined' ? (window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0) >= 56 : false);
     function handleScrollHeader() {
       const mainEl = document.querySelector('main');
@@ -777,6 +779,15 @@ createApp({
       const windowScroll = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
       const scrollY = Math.max(mainScroll, windowScroll);
       isScrolledPastHeader.value = scrollY >= 56;
+      const delta = scrollY - lastScrollY;
+      if (scrollY <= 32) {
+        topbarHidden.value = false;
+      } else if (delta > 6 && scrollY > 72) {
+        topbarHidden.value = true;
+      } else if (delta < -6) {
+        topbarHidden.value = false;
+      }
+      lastScrollY = scrollY;
       // Sticky topbar shadow on scroll
       const topbar = document.getElementById('app-topbar');
       if (topbar) {
@@ -4769,12 +4780,21 @@ createApp({
       updateFlowStagePill();
     }
 
+    const sidebarAnimating = ref(false);
+    let sidebarAnimTimer = null;
     watch(sidebarOpen, (open) => {
       if (!open) {
         batchTraceMenuOpen.value = false;
         dataExplorerMenuOpen.value = false;
         settingsMenuOpen.value = false;
       }
+      sidebarAnimating.value = true;
+      clearTimeout(sidebarAnimTimer);
+      nextTick(updateAllPills);
+      sidebarAnimTimer = setTimeout(() => {
+        sidebarAnimating.value = false;
+        updateAllPills();
+      }, 300);
     });
 
     function closeMobileSidebarIfNarrow() {
@@ -4784,6 +4804,8 @@ createApp({
     }
 
     watch(activeTab, (newTab) => {
+      topbarHidden.value = false;
+      lastScrollY = 0;
       if (newTab === 'dashboard' || newTab === 'sync') {
         closeMobileSidebarIfNarrow();
       }
@@ -4793,7 +4815,7 @@ createApp({
       }
     });
 
-    watch([activeTab, sidebarOpen, selectedPic, dataExplorerMenuOpen, batchTraceMenuOpen, settingsMenuOpen, selectedClusterKey, activeSessionId, authIsLoggedIn], () => {
+    watch([activeTab, selectedPic, dataExplorerMenuOpen, batchTraceMenuOpen, settingsMenuOpen, selectedClusterKey, activeSessionId, authIsLoggedIn], () => {
       updateAllPills();
       setTimeout(updateAllPills, 200);
       setTimeout(updateAllPills, 310);
@@ -6788,6 +6810,8 @@ createApp({
     let isNavigatingFromHistory = false;
 
     watch(activeTab, (newTab) => {
+      topbarHidden.value = false;
+      lastScrollY = 0;
       if (!isTabAllowed(newTab)) {
         activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
         return;
@@ -7097,6 +7121,8 @@ createApp({
       getFlowColumns,
       getFlowRows,
       sidebarOpen,
+      topbarHidden,
+      sidebarAnimating,
       isScrolledPastHeader,
       updateSlidingPill,
       updateMiniRailPill,

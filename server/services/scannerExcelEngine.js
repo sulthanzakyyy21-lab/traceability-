@@ -116,7 +116,10 @@ function scanExcelTable(item, workbook) {
     const effectiveYear = rowYear || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
     if (effectiveYear !== null && effectiveYear < MIN_SCAN_YEAR) continue;
     if (effectiveYear === null && dateColIdx !== -1) continue;
-    if (effDate && effDate >= todayStr) continue;
+    const hasRawDate = dateColIdx !== -1 && isRealNonEmptyValue(rawCells[dateColIdx]);
+    const isTodayOrFuture = (rowNormDate && rowNormDate >= todayStr)
+      || (!rowNormDate && !hasRawDate && formulaErrors.length === 0 && lastSeenDate && lastSeenDate >= todayStr);
+    if (isTodayOrFuture) continue;
 
     if (meaningfulCount === 0 && formulaErrors.length === 0) continue;
     totalRowsScanned++;

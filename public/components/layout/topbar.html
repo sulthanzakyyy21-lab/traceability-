@@ -1,7 +1,7 @@
     <!-- Topbar Header (Split 3-Island Liquid Glass khusus Dashboard, Unified Bar untuk halaman lain) -->
     <header
       id="app-topbar"
-      :class="{ 'is-split-dashboard': activeTab === 'dashboard' }"
+      :class="{ 'is-split-dashboard': activeTab === 'dashboard', 'is-scroll-hidden': topbarHidden }"
       class="no-print flex flex-wrap items-center justify-between gap-3 z-40 flex-shrink-0 sticky top-3.5 mx-4 sm:mx-6 overflow-visible cascade-entry delay-topbar"
     >
       <!-- ISLAND 1 (KIRI): Mobile Menu Toggle + Brand / Context / Sync Pill -->
