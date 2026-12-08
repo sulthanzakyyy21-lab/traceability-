@@ -53,11 +53,23 @@ async function saveTableScanResult(item, result) {
         await conn.execute(`INSERT INTO scan_error_logs (table_name, division, pic, table_label, sheet_name, sheet_url, excel_row, issue_year, severity, column_name, raw_value, reason) VALUES ${ph}`, params);
       }
     }
+    const [impCounts] = await conn.execute(
+      "SELECT severity, COUNT(*) as cnt FROM scan_error_logs WHERE table_name = ? AND reason LIKE '[IMPORT]%' GROUP BY severity",
+      [item.key]
+    );
+    let impErr = 0, impWarn = 0;
+    for (const ic of impCounts) {
+      if (ic.severity === 'error') impErr += Number(ic.cnt || 0);
+      else impWarn += Number(ic.cnt || 0);
+    }
+    const totalErr = errorCount + impErr;
+    const totalWarn = warningCount + impWarn;
+    status = result.failed ? 'failed' : (totalErr > 0 ? 'error' : (totalWarn > 0 ? 'warning' : 'clean'));
     await conn.execute(
       `INSERT INTO scan_table_status (table_name, division, pic, label, sheet_name, sheet_url, total_rows_scanned, error_count, warning_count, status, scan_message, last_scanned_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
        ON DUPLICATE KEY UPDATE division=VALUES(division), pic=VALUES(pic), label=VALUES(label), sheet_name=VALUES(sheet_name), sheet_url=VALUES(sheet_url), total_rows_scanned=VALUES(total_rows_scanned), error_count=VALUES(error_count), warning_count=VALUES(warning_count), status=VALUES(status), scan_message=VALUES(scan_message), last_scanned_at=NOW()`,
-      [item.key, item.division, item.pic, item.label, result.sheetName || item.sheetName || null, item.sheetUrl || null, result.totalRowsScanned || 0, errorCount, warningCount, status, result.message || null]
+      [item.key, item.division, item.pic, item.label, result.sheetName || item.sheetName || null, item.sheetUrl || null, result.totalRowsScanned || 0, totalErr, totalWarn, status, result.message || null]
     );
     await conn.commit();
   } catch (err) {
@@ -131,6 +143,9 @@ async function clearPersistedScanResults(tableName = null, includeImport = true)
     const clause = includeImport ? '' : " AND reason NOT LIKE '[IMPORT]%'";
     await pool.execute(`DELETE FROM scan_error_logs WHERE table_name = ?${clause}`, [tableName]);
     await pool.execute('DELETE FROM scan_table_status WHERE table_name = ?', [tableName]);
+  } else if (!includeImport) {
+    await pool.query("DELETE FROM scan_error_logs WHERE reason NOT LIKE '[IMPORT]%'");
+    await pool.query('TRUNCATE TABLE scan_table_status');
   } else {
     await pool.query('TRUNCATE TABLE scan_error_logs');
     await pool.query('TRUNCATE TABLE scan_table_status');

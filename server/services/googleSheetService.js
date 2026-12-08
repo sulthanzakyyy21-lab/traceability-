@@ -117,12 +117,12 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
       updateLiveSyncProgress({ currentTable: 'rmw_tables', currentLabel: 'Divisi RMW', currentDivision: 'RMW', completedCount: allResults.length, totalImported });
     }
 
-    if (!isSyncCancelled() && (division === 'all' || division === 'fgw') && ['all', 'both', 'non-tower', 'nontower'].includes(activeTower)) {
-      try {
-        const fgwRes = await syncSingleTable('fgw_distribusi', customSheetId, force);
-        allResults.push(fgwRes); totalImported += fgwRes.imported || 0; totalDuplicates += fgwRes.duplicates || 0;
-      } catch (fgwErr) { allResults.push({ table: 'fgw_distribusi', label: 'Distribusi Finished Goods (FGW)', pic: 'FGW', tower: 'Non-Tower', imported: 0, duplicates: 0, message: fgwErr.message, success: false }); }
-      updateLiveSyncProgress({ currentTable: 'fgw_distribusi', currentLabel: 'Distribusi Finished Goods (FGW)', currentDivision: 'FGW', completedCount: allResults.length, totalImported });
+    if (division === 'fgw') {
+      return {
+        division, tower, totalTables: 0, totalImported: 0, totalDuplicates: 0, cancelled: false,
+        durationSeconds: '0.0s', timestamp: new Date().toISOString(), results: [], success: false,
+        error: 'Divisi FGW hanya menggunakan fitur Upload File, bukan Live Sync.',
+      };
     }
 
     const cancelled = isSyncCancelled();

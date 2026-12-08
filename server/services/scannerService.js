@@ -73,9 +73,9 @@ async function runDataErrorScan(options = {}) {
 
   const targets = resolveTargetItems(options);
   if (!options.tableName && (!options.division || options.division === 'all')) {
-    await clearPersistedScanResults();
+    await clearPersistedScanResults(null, false);
   } else {
-    for (const t of targets) await clearPersistedScanResults(t.key);
+    for (const t of targets) await clearPersistedScanResults(t.key, false);
   }
   const startTime = Date.now();
   scanCancelRequested = false;

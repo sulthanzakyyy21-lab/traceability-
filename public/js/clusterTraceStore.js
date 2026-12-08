@@ -7,6 +7,13 @@
 
 const CLUSTER_CONFIG = [
   {
+    key: 'incoming-kemas',
+    name: 'Incoming Bahan Kemas',
+    clusterBadge: 'Cluster: Kedatangan & QC Bahan Kemas (FGW)',
+    flows: ['Flow 12'],
+    iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 8Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+  },
+  {
     key: 'raw-material',
     name: 'Silo UPBM & Gudang Bahan Baku',
     clusterBadge: 'Cluster: Alokasi Silo UPBM & Incoming Bahan',
@@ -22,9 +29,9 @@ const CLUSTER_CONFIG = [
   },
   {
     key: 'extraction',
-    name: 'Water Process & Ekstraksi',
-    clusterBadge: 'Cluster: Pasokan Air Proses & Ekstraksi Percolator',
-    flows: ['Flow 7', 'Flow 6'],
+    name: 'Ekstraksi & Water Process',
+    clusterBadge: 'Cluster: Ekstraksi Percolator & Pasokan Air Proses',
+    flows: ['Flow 6', 'Flow 7'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V2"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/></svg>',
   },
   {
@@ -50,9 +57,9 @@ const CLUSTER_CONFIG = [
   },
   {
     key: 'packing',
-    name: 'Pengemasan & Bahan Kemas',
-    clusterBadge: 'Cluster: Packing Finished Good & Bahan Kemas',
-    flows: ['Flow 2', 'Flow 12'],
+    name: 'Pengemasan (Packing)',
+    clusterBadge: 'Cluster: Packing Finished Good',
+    flows: ['Flow 2'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" x2="12" y1="22" y2="12"/></svg>',
   },
   {
@@ -63,6 +70,8 @@ const CLUSTER_CONFIG = [
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>',
   },
 ];
+
+const CLUSTER_BY_KEY = Object.fromEntries(CLUSTER_CONFIG.map((c) => [c.key, c]));
 
 function formatFlowDate(raw) {
   if (!raw || raw === '-' || raw === '') return null;
@@ -511,7 +520,7 @@ function buildClusterData(traceResult, tower = '1') {
     // CLUSTER 1: SILO UPBM & GUDANG BAHAN BAKU (Flow 9 & Flow 11)
     // ══════════════════════════════════════════════════════════════
     'raw-material': {
-      ...CLUSTER_CONFIG[0],
+      ...CLUSTER_BY_KEY['raw-material'],
       subflows: [
         {
           flowNumber: 'Flow 9',
@@ -629,11 +638,124 @@ function buildClusterData(traceResult, tower = '1') {
       ],
     },
 
+
+    // ══════════════════════════════════════════════════════════════
+    // CLUSTER 1B: INCOMING BAHAN KEMAS (Flow 12)
+    // ══════════════════════════════════════════════════════════════
+    'incoming-kemas': {
+      ...CLUSTER_BY_KEY['incoming-kemas'],
+      subflows: [
+      {
+          flowNumber: 'Flow 12',
+          title: 'INCOMING BAHAN KEMAS',
+          refDoc: 'Form F/SC/02.6, F/SC/02.11 & F/QC/01.030',
+          isAvailable: hasFgwKemas,
+          pendingPicName: hasFgwKemas ? 'FGW & QC' : 'FGW (Data tidak ditemukan di database)',
+          noticeText: hasFgwKemas ? '' : 'Data Kedatangan Bahan Kemasan Karton & Plastik tidak ditemukan di database MySQL.',
+          operationalTitle: 'Data Kedatangan Bahan Kemasan Karton & Plastik',
+          prodRole: 'FGW',
+          sections: [
+            {
+              title: 'KARTON',
+              refForm: 'Form F/SC/02.6 & F/SC/02.11',
+              badge: 'Karton Box',
+              dotColor: 'bg-amber-700',
+              prodTable: (() => {
+                const kr = (d.fgw?.raw_rows || []).filter((r) => /karton/i.test(String(r.nama_barang || '')));
+                return kr.length ? {
+                  pic: 'FGW',
+                  buttonLabel: 'Inspect Data Karton',
+                  title: 'Rincian Kedatangan & Serah Terima Karton (fgw_incoming_kemas)',
+                  tableName: 'fgw_incoming_kemas',
+                  rows: kr,
+                  columns: Object.keys(kr[0] || {}),
+                } : null;
+              })(),
+              fields: cleanFields([
+                { label: 'Tanggal kedatangan', value: d.fgw?.karton_tgl_kedatangan || '' },
+                { label: 'Supplier', value: d.fgw?.karton_supplier || '' },
+                { label: 'Nomor truk', value: d.fgw?.karton_no_truk || '' },
+                { label: 'Nomer PO', value: d.fgw?.karton_no_po || '' },
+                { label: 'Nomer Lot/Batch', value: d.fgw?.lot_karton || '' },
+                { label: 'Jumlah', value: d.fgw?.karton_jumlah || '' },
+                { label: 'Verifikasi kondisi truk', value: d.fgw?.karton_verifikasi_truk || '' },
+                { label: 'Tanggal serah terima ke packing', value: d.fgw?.karton_tgl_serah_terima || '' },
+              ]),
+            },
+            {
+              title: 'PLASTIK',
+              refForm: 'Form F/SC/02.6 & F/SC/02.11',
+              badge: 'Plastik PE',
+              dotColor: 'bg-indigo-600',
+              prodTable: (() => {
+                const pr = (d.fgw?.raw_rows || []).filter((r) => /plastik/i.test(String(r.nama_barang || '')));
+                return pr.length ? {
+                  pic: 'FGW',
+                  buttonLabel: 'Inspect Data Plastik',
+                  title: 'Rincian Kedatangan & Serah Terima Plastik (fgw_incoming_kemas)',
+                  tableName: 'fgw_incoming_kemas',
+                  rows: pr,
+                  columns: Object.keys(pr[0] || {}),
+                } : null;
+              })(),
+              fields: cleanFields([
+                { label: 'Tanggal kedatangan', value: d.fgw?.plastik_tgl_kedatangan || '' },
+                { label: 'Supplier', value: d.fgw?.supplier_plastik || '' },
+                { label: 'Nomor truk', value: d.fgw?.plastik_no_truk || '' },
+                { label: 'Nomer PO', value: d.fgw?.plastik_no_po || '' },
+                { label: 'Nomer Lot/Batch', value: d.fgw?.lot_plastik || '' },
+                { label: 'Jumlah', value: d.fgw?.plastik_jumlah || '' },
+                { label: 'Verifikasi kondisi truk', value: d.fgw?.plastik_verifikasi_truk || '' },
+                { label: 'Tanggal serah terima ke packing', value: d.fgw?.plastik_tgl_serah_terima || '' },
+              ]),
+            },
+          ],
+          fields: [],
+          qcTitle: 'Hasil Pengujian Fisik Bahan Kemasan',
+          qcRole: 'QC',
+          qcSections: [
+            {
+              title: 'Analisa Kualitas Kedatangan Karton',
+              refForm: 'Form QF/PDQC/QC/017',
+              badge: 'Karton',
+              dotColor: 'bg-amber-700',
+              metrics: cleanMetrics([
+                { label: 'Kondisi fisik', value: d.fgw?.qc_karton_fisik || '', spec: 'Kondisi Baik' },
+                { label: 'Berat', value: d.fgw?.qc_karton_berat || '', spec: 'Gramatur' },
+                { label: 'Dimensi', value: d.fgw?.qc_karton_dimensi || '', spec: 'Dimensi Box' },
+                { label: 'Printing', value: d.fgw?.qc_karton_printing || '', spec: 'Jelas & Rapi' },
+                { label: 'Sealing', value: d.fgw?.qc_karton_sealing || '', spec: 'Rapat' },
+                { label: 'BCT (CoA)', value: d.fgw?.bct || '', spec: 'Min. 550 kgf' },
+                { label: 'Status', value: d.fgw?.qc_karton_status || '', spec: 'Lolos Uji Mutu' },
+              ]),
+            },
+            {
+              title: 'Analisa Kualitas Kedatangan Plastik',
+              refForm: 'Form QF/PDQC/QC/017',
+              badge: 'Plastik',
+              dotColor: 'bg-indigo-600',
+              metrics: cleanMetrics([
+                { label: 'Kondisi fisik', value: d.fgw?.qc_plastik_fisik || '', spec: 'Kondisi Baik' },
+                { label: 'Berat', value: d.fgw?.qc_plastik_berat || '', spec: 'Gramatur' },
+                { label: 'Dimensi', value: d.fgw?.qc_plastik_dimensi || '', spec: 'Dimensi' },
+                { label: 'Sealing', value: d.fgw?.qc_plastik_sealing || '', spec: 'Rapat' },
+                { label: 'Swab Test ATP', value: d.fgw?.swab_atp || '', spec: '< 100 RLU' },
+                { label: 'Status', value: d.fgw?.qc_plastik_status || '', spec: 'Lolos Uji Mutu' },
+              ]),
+            },
+          ],
+          qcMetrics: [],
+          prodTable: null,
+          qcTable: null,
+          pic: { operasional: d.fgw?.karton_pic_fgw || '', qc: d.fgw?.qc_karton_pic || '' },
+        },
+      ],
+    },
     // ══════════════════════════════════════════════════════════════
     // CLUSTER 2: ROASTING & MASS BALANCE (Flow 8 & Flow 10)
     // ══════════════════════════════════════════════════════════════
     'roasting': {
-      ...CLUSTER_CONFIG[1],
+      ...CLUSTER_BY_KEY['roasting'],
       subflows: [
         {
           flowNumber: 'Flow 8',
@@ -726,66 +848,11 @@ function buildClusterData(traceResult, tower = '1') {
     },
 
     // ══════════════════════════════════════════════════════════════
-    // CLUSTER 3: WATER PROCESS & EKSTRAKSI (Flow 7 & Flow 6)
+    // CLUSTER 3: EKSTRAKSI & WATER PROCESS (Flow 6 & Flow 7)
     // ══════════════════════════════════════════════════════════════
     'extraction': {
-      ...CLUSTER_CONFIG[2],
+      ...CLUSTER_BY_KEY['extraction'],
       subflows: [
-        {
-          flowNumber: 'Flow 7',
-          title: 'WATER PROCESS',
-          prodRole: 'PA',
-          qcRole: null,
-          refDoc: 'QF/PDQC/SS/003 Hasil Analisa Air Proses',
-          isAvailable: hasPaWater,
-          pendingPicName: hasPaWater ? 'PA' : 'Data tidak ditemukan di database',
-          operationalTitle: 'Analisa Air Proses WTP Plant',
-          sections: [
-            {
-              title: 'Analisa Fisika Kimia',
-              refForm: 'Form QF/PDQC/SS/003',
-              badge: 'Fisika Kimia',
-              dotColor: 'bg-indigo-600',
-              fields: cleanFields([
-                { label: 'Waktu analisa', value: d.pa?.water?.waktu_analisa || '' },
-                { label: 'pH', value: d.pa?.water?.ph !== undefined && d.pa?.water?.ph !== null ? String(d.pa.water.ph) : '', spec: 'Std 6.5 - 8.5' },
-                { label: 'TDS', value: d.pa?.water?.tds !== undefined && d.pa?.water?.tds !== null ? String(d.pa.water.tds) : '', spec: 'Maks. 500' },
-                { label: 'Kekeruhan', value: d.pa?.water?.kekeruhan !== undefined && d.pa?.water?.kekeruhan !== null ? String(d.pa.water.kekeruhan) : '', spec: 'Maks. 5 NTU' },
-                { label: 'Kesadahan', value: d.pa?.water?.kesadahan !== undefined && d.pa?.water?.kesadahan !== null ? String(d.pa.water.kesadahan) : '', spec: 'Maks. 500' },
-                { label: 'Sisa Khlor', value: d.pa?.water?.sisa_khlor !== undefined && d.pa?.water?.sisa_khlor !== null ? String(d.pa.water.sisa_khlor) : '', spec: 'Maks. 0.5' },
-                { label: 'Mangan', value: d.pa?.water?.mangan !== undefined && d.pa?.water?.mangan !== null ? String(d.pa.water.mangan) : '', spec: 'Maks. 0.4' },
-                { label: 'Besi', value: d.pa?.water?.besi !== undefined && d.pa?.water?.besi !== null ? String(d.pa.water.besi) : '', spec: 'Maks. 0.2' },
-                { label: 'Warna', value: d.pa?.water?.warna !== undefined && d.pa?.water?.warna !== null ? String(d.pa.water.warna) : '', spec: 'Maks. 15 TCU' },
-                { label: 'Aluminium', value: d.pa?.water?.aluminium !== undefined && d.pa?.water?.aluminium !== null ? String(d.pa.water.aluminium) : '', spec: 'Maks. 0.2' },
-              ]),
-            },
-            {
-              title: 'Analisa Mikrobiologi',
-              refForm: 'Form QF/PDQC/SS/003',
-              badge: 'Mikrobiologi',
-              dotColor: 'bg-teal-600',
-              fields: cleanFields([
-                { label: 'E-Coli', value: d.pa?.water?.e_coli || '', spec: 'Negatif' },
-                { label: 'Total Coliform', value: d.pa?.water?.total_coliform || '', spec: 'Negatif' },
-              ]),
-            },
-          ],
-          fields: [],
-          qcTitle: null,
-          qcSections: [],
-          qcMetrics: [],
-          prodTable: d.pa?.tables?.water?.rows?.length ? {
-            pic: 'PA',
-            title: `Tabel Analisa Air Proses WTP (${d.pa.tables.water.tableName})`,
-            tableName: d.pa.tables.water.tableName,
-            rows: d.pa.tables.water.rows,
-            columns: d.pa.tables.water.columns,
-            averages: d.pa.tables.water.averages || {},
-          } : null,
-          qcTable: null,
-          paTable: null,
-          pic: { pa: d.pa?.water?.pic_pa || '' },
-        },
         {
           flowNumber: 'Flow 6',
           title: 'EXTRACTION',
@@ -941,6 +1008,61 @@ function buildClusterData(traceResult, tower = '1') {
             pa: d.pa?.cip?.extraction?.pic || '',
           },
         },
+        {
+          flowNumber: 'Flow 7',
+          title: 'WATER PROCESS',
+          prodRole: 'PA',
+          qcRole: null,
+          refDoc: 'QF/PDQC/SS/003 Hasil Analisa Air Proses',
+          isAvailable: hasPaWater,
+          pendingPicName: hasPaWater ? 'PA' : 'Data tidak ditemukan di database',
+          operationalTitle: 'Analisa Air Proses WTP Plant',
+          sections: [
+            {
+              title: 'Analisa Fisika Kimia',
+              refForm: 'Form QF/PDQC/SS/003',
+              badge: 'Fisika Kimia',
+              dotColor: 'bg-indigo-600',
+              fields: cleanFields([
+                { label: 'Waktu analisa', value: d.pa?.water?.waktu_analisa || '' },
+                { label: 'pH', value: d.pa?.water?.ph !== undefined && d.pa?.water?.ph !== null ? String(d.pa.water.ph) : '', spec: 'Std 6.5 - 8.5' },
+                { label: 'TDS', value: d.pa?.water?.tds !== undefined && d.pa?.water?.tds !== null ? String(d.pa.water.tds) : '', spec: 'Maks. 500' },
+                { label: 'Kekeruhan', value: d.pa?.water?.kekeruhan !== undefined && d.pa?.water?.kekeruhan !== null ? String(d.pa.water.kekeruhan) : '', spec: 'Maks. 5 NTU' },
+                { label: 'Kesadahan', value: d.pa?.water?.kesadahan !== undefined && d.pa?.water?.kesadahan !== null ? String(d.pa.water.kesadahan) : '', spec: 'Maks. 500' },
+                { label: 'Sisa Khlor', value: d.pa?.water?.sisa_khlor !== undefined && d.pa?.water?.sisa_khlor !== null ? String(d.pa.water.sisa_khlor) : '', spec: 'Maks. 0.5' },
+                { label: 'Mangan', value: d.pa?.water?.mangan !== undefined && d.pa?.water?.mangan !== null ? String(d.pa.water.mangan) : '', spec: 'Maks. 0.4' },
+                { label: 'Besi', value: d.pa?.water?.besi !== undefined && d.pa?.water?.besi !== null ? String(d.pa.water.besi) : '', spec: 'Maks. 0.2' },
+                { label: 'Warna', value: d.pa?.water?.warna !== undefined && d.pa?.water?.warna !== null ? String(d.pa.water.warna) : '', spec: 'Maks. 15 TCU' },
+                { label: 'Aluminium', value: d.pa?.water?.aluminium !== undefined && d.pa?.water?.aluminium !== null ? String(d.pa.water.aluminium) : '', spec: 'Maks. 0.2' },
+              ]),
+            },
+            {
+              title: 'Analisa Mikrobiologi',
+              refForm: 'Form QF/PDQC/SS/003',
+              badge: 'Mikrobiologi',
+              dotColor: 'bg-teal-600',
+              fields: cleanFields([
+                { label: 'E-Coli', value: d.pa?.water?.e_coli || '', spec: 'Negatif' },
+                { label: 'Total Coliform', value: d.pa?.water?.total_coliform || '', spec: 'Negatif' },
+              ]),
+            },
+          ],
+          fields: [],
+          qcTitle: null,
+          qcSections: [],
+          qcMetrics: [],
+          prodTable: d.pa?.tables?.water?.rows?.length ? {
+            pic: 'PA',
+            title: `Tabel Analisa Air Proses WTP (${d.pa.tables.water.tableName})`,
+            tableName: d.pa.tables.water.tableName,
+            rows: d.pa.tables.water.rows,
+            columns: d.pa.tables.water.columns,
+            averages: d.pa.tables.water.averages || {},
+          } : null,
+          qcTable: null,
+          paTable: null,
+          pic: { pa: d.pa?.water?.pic_pa || '' },
+        },
       ],
     },
 
@@ -948,7 +1070,7 @@ function buildClusterData(traceResult, tower = '1') {
     // CLUSTER 4: EVAPORASI & FINAL TANK (Flow 5)
     // ══════════════════════════════════════════════════════════════
     'evaporasi': {
-      ...CLUSTER_CONFIG[3],
+      ...CLUSTER_BY_KEY['evaporasi'],
       subflows: [
         {
           flowNumber: 'Flow 5',
@@ -1085,7 +1207,7 @@ function buildClusterData(traceResult, tower = '1') {
     // CLUSTER 5: SPRAY DRYER (Flow 4)
     // ══════════════════════════════════════════════════════════════
     'dryer': {
-      ...CLUSTER_CONFIG[4],
+      ...CLUSTER_BY_KEY['dryer'],
       subflows: [
         {
           flowNumber: 'Flow 4',
@@ -1161,7 +1283,7 @@ function buildClusterData(traceResult, tower = '1') {
     // CLUSTER 6: PENGERJAAN ULANG / REWORK (Flow 3)
     // ══════════════════════════════════════════════════════════════
     'rework': {
-      ...CLUSTER_CONFIG[5],
+      ...CLUSTER_BY_KEY['rework'],
       subflows: [
         {
           flowNumber: 'Flow 3',
@@ -1235,10 +1357,10 @@ function buildClusterData(traceResult, tower = '1') {
     },
 
     // ══════════════════════════════════════════════════════════════
-    // CLUSTER 7: PENGEMASAN & BAHAN KEMAS (Flow 2 & Flow 12)
+    // CLUSTER 7: PENGEMASAN (Flow 2)
     // ══════════════════════════════════════════════════════════════
     'packing': {
-      ...CLUSTER_CONFIG[6],
+      ...CLUSTER_BY_KEY['packing'],
       subflows: [
         {
           flowNumber: 'Flow 2',
@@ -1281,19 +1403,29 @@ function buildClusterData(traceResult, tower = '1') {
               ]),
             },
             {
-              title: 'Environmental Swab',
+              title: 'Environmental Swab Internal (Non Pathogen)',
               refForm: 'Form F/QC.2.35',
-              badge: 'EMP',
+              badge: 'EMP Internal',
               dotColor: 'bg-teal-600',
               empInternalChecklist: d.pa?.emp_internal_checklist || null,
-              empExternalChecklist: d.pa?.emp_external_checklist || null,
               paTable: null,
               fields: cleanFields([
                 { label: 'Waktu Environmental Swab internal terakhir (non pathogen)', value: d.pa?.emp?.internal_tanggal || '' },
-                { label: 'List intrument dan personal serta hasil swab (Internal)', value: d.pa?.emp?.internal_hasil || '' },
+                { label: 'List instrument dan personal serta hasil swab (Internal)', value: d.pa?.emp?.internal_hasil || '' },
+                { label: 'PIC Prod dan PA', value: d.pa?.emp?.internal_pic || '' },
+              ]),
+            },
+            {
+              title: 'Environmental Swab Eksternal (Pathogen)',
+              refForm: 'Form F/QC.2.35',
+              badge: 'EMP Eksternal',
+              dotColor: 'bg-indigo-600',
+              empExternalChecklist: d.pa?.emp_external_checklist || null,
+              paTable: null,
+              fields: cleanFields([
                 { label: 'Waktu Environmental Swab eksternal terakhir (pathogen)', value: d.pa?.emp?.external_tanggal || '' },
-                { label: 'List intrument dan personal serta hasil swab (Eksternal)', value: d.pa?.emp?.external_hasil || '' },
-                { label: 'PIC Prod dan PA', value: '' },
+                { label: 'List instrument dan personal serta hasil swab (Eksternal)', value: d.pa?.emp?.external_hasil || '' },
+                { label: 'PIC Prod dan PA', value: d.pa?.emp?.external_pic || '' },
               ]),
             },
             {
@@ -1306,7 +1438,7 @@ function buildClusterData(traceResult, tower = '1') {
               fields: cleanFields([
                 { label: 'Waktu Air Bacteria Exposed terakhir', value: d.pa?.abe?.tanggal || d.pa?.abe_checklist?.sessionDate || '' },
                 { label: 'Hasil pengujian', value: d.pa?.abe?.hasil || (d.pa?.abe_checklist ? 'Sesuai Standar (≤1000 CFU/m³)' : '') },
-                { label: 'PIC Prod dan PA', value: '' },
+                { label: 'PIC Prod dan PA', value: d.pa?.abe?.pic || '' },
               ]),
             },
           ],
@@ -1413,124 +1545,10 @@ function buildClusterData(traceResult, tower = '1') {
           pic: {
             operasional: d.packing?.operator_packing || '',
             qc: d.qc?.qc_packing_pic || '',
-            pa: d.pa?.cop?.pic || d.pa?.emp?.pic || '',
+            pa: [d.pa?.emp?.pic, d.pa?.abe?.pic, d.pa?.cop?.pic].find(v => v && !String(v).toLowerCase().includes('data tidak ditemukan')) || 'Data tidak ditemukan di database',
           },
         },
-        {
-          flowNumber: 'Flow 12',
-          title: 'INCOMING BAHAN KEMAS',
-          refDoc: 'Form F/SC/02.6, F/SC/02.11 & F/QC/01.030',
-          isAvailable: hasFgwKemas,
-          pendingPicName: hasFgwKemas ? 'FGW & QC' : 'FGW (Data tidak ditemukan di database)',
-          noticeText: hasFgwKemas ? '' : 'Data Kedatangan Bahan Kemasan Karton & Plastik tidak ditemukan di database MySQL.',
-          operationalTitle: 'Data Kedatangan Bahan Kemasan Karton & Plastik',
-          prodRole: 'FGW',
-          sections: [
-            {
-              title: 'KARTON',
-              refForm: 'Form F/SC/02.6 & F/SC/02.11',
-              badge: 'Karton Box',
-              dotColor: 'bg-amber-700',
-              fields: cleanFields([
-                { label: 'Tanggal kedatangan', value: d.fgw?.karton_tgl_kedatangan || '' },
-                { label: 'Supplier', value: d.fgw?.karton_supplier || '' },
-                { label: 'Nomor truk', value: d.fgw?.karton_no_truk || '' },
-                { label: 'Nomer PO', value: d.fgw?.karton_no_po || '' },
-                { label: 'Nomer Lot/Batch', value: d.fgw?.lot_karton || '' },
-                { label: 'Jumlah', value: d.fgw?.karton_jumlah || '' },
-                { label: 'Verifikasi kondisi truk', value: d.fgw?.karton_verifikasi_truk || '' },
-                { label: 'Tanggal serah terima ke packing', value: d.fgw?.karton_tgl_serah_terima || '' },
-              ]),
-            },
-            {
-              title: 'PLASTIK',
-              refForm: 'Form F/SC/02.6 & F/SC/02.11',
-              badge: 'Plastik PE',
-              dotColor: 'bg-indigo-600',
-              fields: cleanFields([
-                { label: 'Tanggal kedatangan', value: d.fgw?.plastik_tgl_kedatangan || '' },
-                { label: 'Supplier', value: d.fgw?.supplier_plastik || '' },
-                { label: 'Nomor truk', value: d.fgw?.plastik_no_truk || '' },
-                { label: 'Nomer PO', value: d.fgw?.plastik_no_po || '' },
-                { label: 'Nomer Lot/Batch', value: d.fgw?.lot_plastik || '' },
-                { label: 'Jumlah', value: d.fgw?.plastik_jumlah || '' },
-                { label: 'Verifikasi kondisi truk', value: d.fgw?.plastik_verifikasi_truk || '' },
-                { label: 'Tanggal serah terima ke packing', value: d.fgw?.plastik_tgl_serah_terima || '' },
-              ]),
-            },
-          ],
-          fields: [],
-          qcTitle: 'Hasil Pengujian Fisik Bahan Kemasan',
-          qcRole: 'QC',
-          qcSections: [
-            {
-              title: 'Analisa Kualitas Kedatangan Karton',
-              refForm: 'Form QF/PDQC/QC/017',
-              badge: 'Karton',
-              dotColor: 'bg-amber-700',
-              metrics: cleanMetrics([
-                { label: 'Kondisi fisik', value: d.fgw?.qc_karton_fisik || '', spec: 'Kondisi Baik' },
-                { label: 'Berat', value: d.fgw?.qc_karton_berat || '', spec: 'Gramatur' },
-                { label: 'Dimensi', value: d.fgw?.qc_karton_dimensi || '', spec: 'Dimensi Box' },
-                { label: 'Printing', value: d.fgw?.qc_karton_printing || '', spec: 'Jelas & Rapi' },
-                { label: 'Sealing', value: d.fgw?.qc_karton_sealing || '', spec: 'Rapat' },
-                { label: 'BCT (CoA)', value: d.fgw?.bct || '', spec: 'Min. 550 kgf' },
-                { label: 'Status', value: d.fgw?.qc_karton_status || '', spec: 'Lolos Uji Mutu' },
-              ]),
-            },
-            {
-              title: 'Analisa Kualitas Kedatangan Plastik',
-              refForm: 'Form QF/PDQC/QC/017',
-              badge: 'Plastik',
-              dotColor: 'bg-indigo-600',
-              metrics: cleanMetrics([
-                { label: 'Kondisi fisik', value: d.fgw?.qc_plastik_fisik || '', spec: 'Kondisi Baik' },
-                { label: 'Berat', value: d.fgw?.qc_plastik_berat || '', spec: 'Gramatur' },
-                { label: 'Dimensi', value: d.fgw?.qc_plastik_dimensi || '', spec: 'Dimensi' },
-                { label: 'Sealing', value: d.fgw?.qc_plastik_sealing || '', spec: 'Rapat' },
-                { label: 'Swab Test ATP', value: d.fgw?.swab_atp || '', spec: '< 100 RLU' },
-                { label: 'Status', value: d.fgw?.qc_plastik_status || '', spec: 'Lolos Uji Mutu' },
-              ]),
-            },
-          ],
-          qcMetrics: [],
-          fgwKemasGroups: (() => {
-            const rows = d.fgw?.raw_rows || [];
-            if (!rows.length) return [];
-            const mapRow = (r, idx) => {
-              const qty = Number(r.jumlah_keluar) > 0 ? Number(r.jumlah_keluar) : Number(r.jumlah_barang || 0);
-              const sat = String(r.satuan || 'PCS').trim().toUpperCase();
-              return {
-                no: idx + 1,
-                tgl_kedatangan: formatFlowDate(r.tgl_kedatangan) || '-',
-                suplier: r.suplier || '-',
-                plat_nomor: r.plat_nomor || '-',
-                no_po: r.no_po || '-',
-                no_batch: r.no_batch || '-',
-                pallet: r.pallet || '-',
-                no_bon_packing: r.no_bon_packing || '-',
-                tanggal_keluar: formatFlowDate(r.tanggal_keluar) || '-',
-                jumlah: qty > 0 ? `${Math.round(qty).toLocaleString('id-ID')} ${sat}` : '-',
-                status: r.status || '-',
-              };
-            };
-            const kartonRows = rows.filter((r) => /karton/i.test(String(r.nama_barang || ''))).map(mapRow);
-            const plastikRows = rows.filter((r) => /plastik/i.test(String(r.nama_barang || ''))).map(mapRow);
-            const groups = [];
-            if (kartonRows.length) groups.push({ key: 'karton', title: 'Rincian Kedatangan & Serah Terima Karton', dotClass: 'bg-amber-700', headerClass: 'bg-amber-50/70 border-amber-200/80', borderClass: 'border-amber-200/90', countClass: 'text-amber-900', rows: kartonRows });
-            if (plastikRows.length) groups.push({ key: 'plastik', title: 'Rincian Kedatangan & Serah Terima Plastik', dotClass: 'bg-indigo-600', headerClass: 'bg-indigo-50/70 border-indigo-200/80', borderClass: 'border-indigo-200/90', countClass: 'text-indigo-900', rows: plastikRows });
-            return groups;
-          })(),
-          prodTable: hasFgwKemas ? {
-            pic: 'FGW',
-            title: 'Tabel Incoming & Pengeluaran Bahan Kemas (fgw_incoming_kemas)',
-            tableName: 'fgw_incoming_kemas',
-            rows: d.fgw?.raw_rows || [],
-            columns: Object.keys((d.fgw?.raw_rows || [])[0] || {}),
-          } : null,
-          qcTable: null,
-          pic: { operasional: d.fgw?.karton_pic_fgw || '', qc: d.fgw?.qc_karton_pic || '' },
-        },
+
       ],
     },
 
@@ -1538,7 +1556,7 @@ function buildClusterData(traceResult, tower = '1') {
     // CLUSTER 8: DISTRIBUSI (Flow 1)
     // ══════════════════════════════════════════════════════════════
     'distribusi': {
-      ...CLUSTER_CONFIG[7],
+      ...CLUSTER_BY_KEY['distribusi'],
       subflows: [
         {
           flowNumber: 'Flow 1',

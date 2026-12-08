@@ -434,6 +434,19 @@
       width: 72px !important;
       overflow: visible !important;
     }
+    .app-sidebar.is-animating {
+      background: rgba(255, 255, 255, 0.94) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      will-change: width;
+    }
+    .app-sidebar.is-animating ~ .main-content-wrap #app-topbar.is-split-dashboard .topbar-brand-island,
+    .app-sidebar.is-animating ~ .main-content-wrap #app-topbar.is-split-dashboard #topbarBentoNav,
+    .app-sidebar.is-animating ~ .main-content-wrap #app-topbar.is-split-dashboard .topbar-status-island {
+      background: rgba(255, 255, 255, 0.94) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
     .app-sidebar nav {
       scrollbar-width: none;
       -ms-overflow-style: none;
@@ -519,7 +532,21 @@
       top: 10px !important;
       z-index: 40 !important;
       margin: 10px 16px 4px 16px !important;
-      transition: box-shadow 0.22s ease, border-color 0.2s ease, background-color 0.2s ease !important;
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      visibility: visible;
+      will-change: opacity, transform;
+      transition: opacity 680ms cubic-bezier(0.4, 0, 0.2, 1), transform 620ms cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0s, box-shadow 0.25s ease, border-color 0.25s ease, background-color 0.25s ease !important;
+    }
+    #app-topbar.is-scroll-hidden {
+      opacity: 0 !important;
+      transform: translate3d(0, -12px, 0) !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      transition: opacity 680ms cubic-bezier(0.4, 0, 0.2, 1), transform 620ms cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 680ms, box-shadow 0.25s ease, border-color 0.25s ease, background-color 0.25s ease !important;
+    }
+    #app-topbar.is-scroll-hidden > * {
+      pointer-events: none !important;
     }
     .data-explorer-shell {
       flex: 0 0 auto !important;
@@ -776,7 +803,7 @@
       -webkit-font-smoothing: antialiased !important;
       -moz-osx-font-smoothing: grayscale !important;
       text-rendering: optimizeLegibility !important;
-      transition: color 0.18s ease, background-color 0.18s ease, transform 0.15s ease;
+      transition: color 0.18s ease, background-color 0.18s ease, transform 0.15s ease, padding 260ms cubic-bezier(0.2, 0, 0, 1);
     }
     .sidebar-item svg {
       width: 19px;
@@ -1173,15 +1200,19 @@
 
     /* ── SUB-MENU ACCORDION (SAAT SIDEBAR TERBUKA, LURUS DI BAWAH IKON MENU) ── */
     .sidebar-submenu-wrap {
-      max-height: 0;
+      display: grid;
+      grid-template-rows: 0fr;
       opacity: 0;
       overflow: hidden;
       padding: 0 2px 0 23px;
       pointer-events: none;
-      transition: max-height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, padding 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, padding 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sidebar-submenu-wrap > .sidebar-submenu-rail {
+      min-height: 0;
     }
     .app-sidebar:not(.is-collapsed) .sidebar-submenu-wrap.is-open {
-      max-height: 280px;
+      grid-template-rows: 1fr;
       opacity: 1;
       padding: 8px 2px 4px 23px;
       pointer-events: auto;
