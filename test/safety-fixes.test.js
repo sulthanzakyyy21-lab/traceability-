@@ -340,4 +340,29 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     assert.ok(aoa.some((r) => r.includes('Flow 1') && r.includes('Posisi Produk') && r.includes('Dikirim')));
   });
 
+  test('FIX-9: computeExcelDiff update in-place by sheet_row saat hasRejectedRows aktif (anti-duplikat tarik berulang)', async () => {
+    const origQuery = pool.query;
+    const cols = ['Tanggal', 'Batch', 'Produk'];
+    pool.query = async () => [[
+      { id: 101, sheet_row: 2, Tanggal: '2026-08-01', Batch: '370', Produk: 'A' },
+      { id: 102, sheet_row: 3, Tanggal: '2026-08-01', Batch: null, Produk: 'B' },
+    ]];
+    try {
+      const diff = await computeExcelDiff(
+        'packing_tower_1',
+        cols,
+        [['2026-08-01', '370', 'A'], ['2026-08-01', '371', 'B']],
+        [2, 3],
+        { fullSheetSync: true, hasRejectedRows: true }
+      );
+      assert.strictEqual(diff.toInsert.length, 0, 'Baris sheet_row=3 yang sudah ada tidak boleh di-insert ulang sebagai duplikat');
+      assert.strictEqual(diff.toUpdateRows.length, 1, 'Baris sheet_row=3 wajib masuk toUpdateRows untuk update in-place');
+      assert.strictEqual(diff.toUpdateRows[0].id, 102);
+      assert.strictEqual(diff.toUpdateRows[0].sheetRow, 3);
+      assert.deepStrictEqual(diff.toDeleteIds, []);
+    } finally {
+      pool.query = origQuery;
+    }
+  });
+
 });

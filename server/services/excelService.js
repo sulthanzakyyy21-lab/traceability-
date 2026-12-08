@@ -3,7 +3,7 @@ const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { excelValueToString, findSheetAndColMapping, inspectExcelWorkbook } = require('../utils/inspectHelper');
 const { buildSignature } = require('./excelDeduplication');
-const { computeExcelDiff, deleteStaleRows, applySheetRowUpdates } = require('./excelDiffSync');
+const { computeExcelDiff, deleteStaleRows, applySheetRowUpdates, applyRowUpdates } = require('./excelDiffSync');
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
 const { syncAndScanExcelTable } = require('./syncScannerBridge');
@@ -82,12 +82,12 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   }
 
   const allowDelete = fullSheetSync && options.allowDelete !== false && rejectedRows.length === 0;
-  const { toInsert, toDeleteIds, sheetRowUpdates, dbDuplicates } = await computeExcelDiff(
+  const { toInsert, toUpdateRows = [], toDeleteIds, sheetRowUpdates, dbDuplicates } = await computeExcelDiff(
     tableName, columns, rowsToProcess, rowSheetNums,
     { fullSheetSync, allowDelete, hasRejectedRows: rejectedRows.length > 0 }
   );
 
-  if (toInsert.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {
+  if (toInsert.length === 0 && toUpdateRows.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {
     await syncAndScanExcelTable(tableName, workbook, rejectedRows);
     return {
       imported: 0,
@@ -119,6 +119,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
       totalUpdated += Math.max(0, chunkUp);
     }
     await applySheetRowUpdates(conn, tableName, sheetRowUpdates);
+    totalUpdated += await applyRowUpdates(conn, tableName, columns, toUpdateRows);
     await conn.commit();
 
     const parts = [];

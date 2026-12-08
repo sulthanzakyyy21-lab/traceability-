@@ -41,6 +41,7 @@ async function computeExcelDiff(
   if (!existingRows || existingRows.length === 0) {
     return {
       toInsert: rowsToProcess.map((values, i) => ({ values, sheetRow: rowSheetNums[i] })),
+      toUpdateRows: [],
       toDeleteIds: [],
       sheetRowUpdates: [],
       dbDuplicates: 0,
@@ -54,7 +55,7 @@ async function computeExcelDiff(
     sigBuckets.get(sig).push(er);
   }
 
-  const toInsert = [];
+  const unmatchedInserts = [];
   const sheetRowUpdates = [];
   let dbDuplicates = 0;
 
@@ -68,8 +69,42 @@ async function computeExcelDiff(
         sheetRowUpdates.push({ id: matched.id, sheetRow: rowSheetNums[i] });
       }
     } else {
-      toInsert.push({ values: rowsToProcess[i], sheetRow: rowSheetNums[i] });
+      unmatchedInserts.push({ values: rowsToProcess[i], sheetRow: rowSheetNums[i] });
     }
+  }
+
+  const toInsert = [];
+  const toUpdateRows = [];
+  const canDelete = fullSheetSync && allowDelete && !hasRejectedRows;
+  if (fullSheetSync && !canDelete && unmatchedInserts.length > 0) {
+    const unclaimedBySheetRow = new Map();
+    for (const bucket of sigBuckets.values()) {
+      for (const er of bucket) {
+        const sr = Number(er.sheet_row);
+        if (Number.isFinite(sr) && sr > 0) {
+          if (!unclaimedBySheetRow.has(sr)) unclaimedBySheetRow.set(sr, []);
+          unclaimedBySheetRow.get(sr).push(er);
+        }
+      }
+    }
+    for (const item of unmatchedInserts) {
+      const sr = Number(item.sheetRow);
+      const srBucket = Number.isFinite(sr) && sr > 0 ? unclaimedBySheetRow.get(sr) : null;
+      if (srBucket && srBucket.length > 0) {
+        const target = srBucket.shift();
+        toUpdateRows.push({ id: target.id, values: item.values, sheetRow: sr });
+        const sigKey = buildSignature(target, columns);
+        const sb = sigBuckets.get(sigKey);
+        if (sb) {
+          const idx = sb.findIndex((r) => r.id === target.id);
+          if (idx !== -1) sb.splice(idx, 1);
+        }
+      } else {
+        toInsert.push(item);
+      }
+    }
+  } else {
+    toInsert.push(...unmatchedInserts);
   }
 
   let toDeleteIds = [];
@@ -120,7 +155,7 @@ async function computeExcelDiff(
     }
   }
 
-  return { toInsert, toDeleteIds, sheetRowUpdates, dbDuplicates };
+  return { toInsert, toUpdateRows, toDeleteIds, sheetRowUpdates, dbDuplicates };
 }
 
 async function deleteStaleRows(conn, tableName, toDeleteIds) {
@@ -146,4 +181,15 @@ async function applySheetRowUpdates(conn, tableName, updates) {
   }
 }
 
-module.exports = { computeExcelDiff, deleteStaleRows, applySheetRowUpdates };
+async function applyRowUpdates(conn, tableName, columns, updates) {
+  if (!updates || updates.length === 0) return 0;
+  const setClause = [...columns.map((c) => `\`${c}\` = ?`), '`sheet_row` = ?'].join(', ');
+  let updated = 0;
+  for (const u of updates) {
+    const [res] = await conn.execute(`UPDATE \`${tableName}\` SET ${setClause} WHERE id = ?`, [...u.values, u.sheetRow, u.id]);
+    updated += res.affectedRows || 0;
+  }
+  return updated;
+}
+
+module.exports = { computeExcelDiff, deleteStaleRows, applySheetRowUpdates, applyRowUpdates };
