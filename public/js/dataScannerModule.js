@@ -1,6 +1,6 @@
 window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision } = {}) {
   const { ref, reactive, computed } = Vue;
-  const ALL_DIVISIONS = ['Produksi', 'QC', 'PA', 'RMW'];
+  const ALL_DIVISIONS = ['Produksi', 'QC', 'PA', 'RMW', 'FGW'];
 
   function getAllowedDivisions() {
     const v = allowedDivision && allowedDivision.value !== undefined ? allowedDivision.value : allowedDivision;
@@ -190,7 +190,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
     scanProgress.isScanning = true;
     scanProgress.completedCount = 0;
-    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 49);
+    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 51);
     scanProgress.currentLabel = customTableName ? customTableName : 'Menghubungkan ke Google Sheets...';
     if (!customTableName && (!payload.division || payload.division === 'all')) {
       const resetData = {
@@ -198,8 +198,8 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         totalWarnings: 0,
         scannedTables: 0,
         problemTables: 0,
-        totalTables: 49,
-        divisionSummary: ['Produksi', 'QC', 'PA', 'RMW'].map((d) => ({
+        totalTables: 51,
+        divisionSummary: ['Produksi', 'QC', 'PA', 'RMW', 'FGW'].map((d) => ({
           division: d,
           errorCount: 0,
           warningCount: 0,
@@ -305,7 +305,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     if (!grid || !slider) return;
 
     const fixed = getFixedDivision();
-    const divList = ['Produksi', 'QC', 'PA', 'RMW'];
+    const divList = ['Produksi', 'QC', 'PA', 'RMW', 'FGW'];
     const targetDiv = fixed && fixed !== '__NONE__' ? fixed : (scanActiveDivision.value === 'all' ? 'Produksi' : scanActiveDivision.value);
     const idx = fixed ? 0 : Math.max(0, divList.indexOf(targetDiv));
     grid.style.setProperty('--kpi-idx', String(idx));
@@ -964,7 +964,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         (iss.reason || '').toLowerCase().includes(q) ||
         (iss.raw_value || '').toLowerCase().includes(q)
       );
-    });
+    }).sort((a, b) => (Number(b.excel_row || 0) - Number(a.excel_row || 0)) || (Number(b.id || 0) - Number(a.id || 0)));
   });
 
   function copyScanAnomalyInfo(tblLabel, iss) {

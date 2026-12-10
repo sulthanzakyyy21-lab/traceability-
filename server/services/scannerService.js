@@ -6,6 +6,7 @@ const { SCANNER_CATALOG, SCANNER_CATALOG_MAP } = require('../config/scannerCatal
 const { scanExcelTable } = require('./scannerExcelEngine');
 const { scanRoastingTable, scanUpbmTable } = require('./scannerRoastingUpbmEngine');
 const { scanGbbTable } = require('./scannerGbbEngine');
+const { scanFgwFromDatabase } = require('./scannerFgwEngine');
 const {
   saveTableScanResult,
   loadPersistedScanResults,
@@ -125,6 +126,8 @@ async function runDataErrorScan(options = {}) {
             gbbWbCache = xlsx.read(buf, { type: 'buffer' });
           }
           res = scanGbbTable(item, gbbWbCache);
+        } else if (item.pipeline === 'fgw') {
+          res = await scanFgwFromDatabase(item);
         }
 
         if (scanCancelRequested || signal.aborted) break;

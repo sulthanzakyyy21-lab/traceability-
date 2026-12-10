@@ -7,7 +7,7 @@ const { computeExcelDiff, deleteStaleRows, applySheetRowUpdates, applyRowUpdates
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
 const { syncAndScanExcelTable } = require('./syncScannerBridge');
-const { sanitizeFgwDistribusiRow } = require('../utils/distribusiImportHelper');
+const { sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow } = require('../utils/distribusiImportHelper');
 
 function sanitizePackingRow(rowVals) {
   const pb = parseInt(rowVals[6]);
@@ -56,10 +56,11 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const isExtraction = tableName.startsWith('extraction_');
   const isEvap = tableName.startsWith('evaporation_');
   const isFgwDistribusi = tableName === 'fgw_distribusi';
+  const isFgwIncomingKemas = tableName === 'fgw_incoming_kemas';
 
   const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
     sheet, columns, colMapping, headerRow + 1, range.e.r,
-    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, sanitizePackingRow, sanitizeFgwDistribusiRow, excelCellToString }
+    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, excelCellToString }
   );
 
   if (incomingRows.length === 0) {

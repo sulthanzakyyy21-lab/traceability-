@@ -12,20 +12,23 @@ const { TABLE_COLUMNS_MAP } = require('../server/tableConfig');
 
 describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
-  test('SCAN-1: Katalog mencakup tepat 49 tabel dalam 4 divisi (Roasting, Kemasan & Rework bagian Produksi) dengan PIC sesuai Data Explorer', () => {
-    assert.strictEqual(SCANNER_CATALOG.length, 49, 'Katalog harus mencakup tepat 49 tabel');
-    assert.deepStrictEqual(DIVISIONS, ['Produksi', 'QC', 'PA', 'RMW']);
+  test('SCAN-1: Katalog mencakup tepat 51 tabel dalam 5 divisi (termasuk FGW) dengan PIC sesuai Data Explorer', () => {
+    assert.strictEqual(SCANNER_CATALOG.length, 51, 'Katalog harus mencakup tepat 51 tabel');
+    assert.deepStrictEqual(DIVISIONS, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const byDiv = {};
     for (const item of SCANNER_CATALOG) {
       byDiv[item.division] = (byDiv[item.division] || 0) + 1;
-      assert.ok(item.sheetUrl && item.sheetUrl.startsWith('https://docs.google.com/spreadsheets/d/'), `sheetUrl wajib valid untuk ${item.key}`);
+      if (item.pipeline !== 'fgw') {
+        assert.ok(item.sheetUrl && item.sheetUrl.startsWith('https://docs.google.com/spreadsheets/d/'), `sheetUrl wajib valid untuk ${item.key}`);
+      }
     }
 
     assert.strictEqual(byDiv.Produksi, 16);
     assert.strictEqual(byDiv.QC, 22);
     assert.strictEqual(byDiv.PA, 8);
     assert.strictEqual(byDiv.RMW, 3);
+    assert.strictEqual(byDiv.FGW, 2);
 
     assert.strictEqual(SCANNER_CATALOG_MAP.dryer_tower_1.pic, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.roasting_probat.pic, 'Produksi');
@@ -37,13 +40,16 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(SCANNER_CATALOG_MAP.pa_fwt_t1.pic, 'PA');
     assert.strictEqual(SCANNER_CATALOG_MAP.gbb_penerimaan.pic, 'RMW');
     assert.strictEqual(SCANNER_CATALOG_MAP.upbm_data_kopi_mentah.pic, 'RMW');
+    assert.strictEqual(SCANNER_CATALOG_MAP.fgw_distribusi.pic, 'FGW');
+    assert.strictEqual(SCANNER_CATALOG_MAP.fgw_incoming_kemas.pic, 'FGW');
   });
 
-  test('SCAN-2: Resolve scope mendukung Semua (49), per divisi, dan per 1 tabel spesifik', () => {
-    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 49);
+  test('SCAN-2: Resolve scope mendukung Semua (51), per divisi, dan per 1 tabel spesifik', () => {
+    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 51);
     assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 22);
     assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 16);
     assert.strictEqual(resolveTargetItems({ division: 'RMW' }).length, 3);
+    assert.strictEqual(resolveTargetItems({ division: 'FGW' }).length, 2);
     const single = resolveTargetItems({ tableName: 'packing_tower_1' });
     assert.strictEqual(single.length, 1);
     assert.strictEqual(single[0].key, 'packing_tower_1');
@@ -427,22 +433,22 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
     assert.strictEqual((await req(null, '/catalog')).status, 401);
     const adminCat = await (await req(1, '/catalog')).json();
-    assert.strictEqual(adminCat.totalTables, 49);
-    assert.deepStrictEqual(adminCat.divisions, ['Produksi', 'QC', 'PA', 'RMW']);
+    assert.strictEqual(adminCat.totalTables, 51);
+    assert.deepStrictEqual(adminCat.divisions, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const qcCat = await (await req(2, '/catalog')).json();
     assert.strictEqual(qcCat.totalTables, 22);
     assert.deepStrictEqual(qcCat.divisions, ['QC']);
 
     const fgwCat = await (await req(3, '/catalog')).json();
-    assert.strictEqual(fgwCat.totalTables, 0);
-    assert.deepStrictEqual(fgwCat.divisions, []);
+    assert.strictEqual(fgwCat.totalTables, 2);
+    assert.deepStrictEqual(fgwCat.divisions, ['FGW']);
 
     const crossScan = await req(2, '/run', { division: 'Produksi' });
     assert.strictEqual(crossScan.status, 403);
 
-    const fgwScan = await req(3, '/run', { scope: 'all' });
-    assert.strictEqual(fgwScan.status, 403);
+    const fgwCrossScan = await req(3, '/run', { division: 'Produksi' });
+    assert.strictEqual(fgwCrossScan.status, 403);
   });
 
   test('SCAN-15: Tanggal rusak setelah baris hari ini tetap ter-scan & FGW menolak Live Sync', async () => {
@@ -470,6 +476,35 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.ok(String(fgwUnified.error).includes('Upload File'));
     await assert.rejects(() => syncSingleTable('fgw_distribusi', null, true), /Upload File/);
     await assert.rejects(() => syncSingleTable('fgw_incoming_kemas', null, true), /Upload File/);
+  });
+
+  test('SCAN-16: Sanitizer fgw_incoming_kemas & deteksi anomali FGW (distribusi & kemas)', () => {
+    const { sanitizeFgwIncomingKemasRow } = require('../server/utils/distribusiImportHelper');
+    const { scanFgwRows } = require('../server/services/scannerFgwEngine');
+
+    const badKemas = ['2026-03-10', 'Plastik', 'OK', 'PO-1', 'SJ-1', 'Supplier A', 'B-01', 'L 1234', '-', '1,500', 'PCS', '-', 'BON-1', 'PACKING', '#VALUE!', '-', 'ada', 'Mar', '2026', '2026', 'Mar', 'ok'];
+    const cleaned = sanitizeFgwIncomingKemasRow(badKemas);
+    assert.strictEqual(cleaned[0], '2026-03-10');
+    assert.strictEqual(cleaned[9], 1500);
+    assert.strictEqual(cleaned[11], null);
+    assert.strictEqual(cleaned[14], null);
+    assert.strictEqual(cleaned[16], 'ADA');
+
+    const distRes = scanFgwRows(SCANNER_CATALOG_MAP.fgw_distribusi, [
+      { _rowNo: 5, tanggal_produksi: '2026-02-10', batch: 'A100/26', nama_barang: 'SIC 01', asal_barang: 'PACKING 1', jumlah_in_box: 10, jumlah_out_box: 4, sisa_box: 5, tanggal_keluar: '2026-02-09', no_sj: '', tujuan: '', stock: 'HABIS' },
+    ], 'DATABASE');
+    assert.strictEqual(distRes.totalRowsScanned, 1);
+    assert.ok(distRes.issues.some((i) => i.column_name === 'tanggal_keluar' && i.severity === 'error'));
+    assert.ok(distRes.issues.some((i) => i.column_name === 'sisa_box' && i.severity === 'error'));
+    assert.ok(distRes.issues.some((i) => i.column_name === 'stock' && i.severity === 'warning'));
+
+    const kemasRes = scanFgwRows(SCANNER_CATALOG_MAP.fgw_incoming_kemas, [
+      { _rowNo: 9, tgl_kedatangan: '2026-03-10', nama_barang: 'Karton', suplier: 'PT ABC', no_batch: '', no_surat_jalan: '', jumlah_barang: 100, jumlah_keluar: 20, sisa_saldo: 80, tanggal_keluar: '2026-03-08', no_bon_packing: '', tujuan: 'PACKING', stock: 'ADA' },
+    ], 'DATA KEMAS PACKING');
+    assert.strictEqual(kemasRes.totalRowsScanned, 1);
+    assert.ok(kemasRes.issues.some((i) => i.column_name === 'no_batch' && i.severity === 'error'));
+    assert.ok(kemasRes.issues.some((i) => i.column_name === 'tanggal_keluar' && i.severity === 'error'));
+    assert.ok(kemasRes.issues.some((i) => i.column_name === 'no_surat_jalan' && i.severity === 'warning'));
   });
 
 });
