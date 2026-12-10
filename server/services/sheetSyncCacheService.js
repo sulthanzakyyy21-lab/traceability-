@@ -16,9 +16,9 @@ async function ensureSyncMetaTable() {
   metaTableReady = true;
 }
 
-async function getDriveModifiedTime(sheetId, isQc = false, signal = undefined) {
+async function getDriveModifiedTime(sheetId, isQc = false, signal = undefined, tokenOverride = null) {
   try {
-    const token = isQc ? await getQcAccessToken() : await getProdAccessToken();
+    const token = tokenOverride || (isQc ? await getQcAccessToken() : await getProdAccessToken());
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sheetId)}?fields=modifiedTime&supportsAllDrives=true&includeItemsFromAllDrives=true`;
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
@@ -44,12 +44,12 @@ async function areAllTablesPopulated(tableNames = []) {
   return tableNames.length > 0;
 }
 
-async function canSkipByModifiedTime(sheetId, tableNames, { isQc = false, force = false, signal } = {}) {
+async function canSkipByModifiedTime(sheetId, tableNames, { isQc = false, force = false, signal, token = null } = {}) {
   if (force || !sheetId) return { skip: false, modifiedTime: null };
   const populated = await areAllTablesPopulated(tableNames);
   if (!populated) return { skip: false, modifiedTime: null };
 
-  const remoteModTime = await getDriveModifiedTime(sheetId, isQc, signal);
+  const remoteModTime = await getDriveModifiedTime(sheetId, isQc, signal, token);
   if (!remoteModTime) return { skip: false, modifiedTime: null };
 
   try {

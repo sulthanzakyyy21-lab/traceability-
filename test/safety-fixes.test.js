@@ -436,13 +436,13 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
         if (String(sql).includes('sync_sheet_meta')) return [[{ modified_time: '2026-12-10T08:00:00.000Z' }]];
         return [[{ 1: 1 }]];
       };
-      const skipRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: false });
+      const skipRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: false, token: 'test-token' });
       assert.strictEqual(skipRes.skip, true);
       assert.strictEqual(skipRes.modifiedTime, '2026-12-10T08:00:00.000Z');
 
       // Case 4: modifiedTime changed -> do not skip, return new modifiedTime
       global.fetch = async () => ({ ok: true, json: async () => ({ modifiedTime: '2026-12-10T09:00:00.000Z' }) });
-      const changedRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: false });
+      const changedRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: false, token: 'test-token' });
       assert.strictEqual(changedRes.skip, false);
       assert.strictEqual(changedRes.modifiedTime, '2026-12-10T09:00:00.000Z');
     } finally {
