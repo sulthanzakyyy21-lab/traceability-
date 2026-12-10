@@ -108,16 +108,20 @@ async function syncPemakaianKemasanTable(tableName, customSheetId = null, existi
 }
 
 async function syncKemasanForProduksi(activeTower, allResults) {
+  const { reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
   const list = [];
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '1') list.push('pemakaian_kemasan_t1');
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '2') list.push('pemakaian_kemasan_t2');
   let imported = 0, duplicates = 0;
   for (const tbl of list) {
+    reportSyncTableStart(tbl, KEMAS_CFG[tbl].label, 'Produksi');
     try {
       const r = await syncPemakaianKemasanTable(tbl);
       allResults.push(r); imported += r.imported || 0; duplicates += r.duplicates || 0;
+      reportSyncTableDone(r.imported, r.duplicates);
     } catch (err) {
       allResults.push({ table: tbl, label: KEMAS_CFG[tbl].label, pic: 'Produksi', tower: KEMAS_CFG[tbl].tower, imported: 0, duplicates: 0, message: err.message, success: false });
+      reportSyncTableDone(0, 0);
     }
   }
   return { imported, duplicates };

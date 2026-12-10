@@ -1,5 +1,54 @@
 const pool = require('../db');
 const { PROD_TABLE_MAP, QC_TABLES_BY_TOWER, PA_TABLE_METADATA } = require('../config/sheetConfig');
+const { updateLiveSyncProgress, getLiveSyncProgress } = require('./googleSheetStatusService');
+
+function computeExpectedSyncCount(division = 'all', tower = 'all') {
+  const activeTower = String(tower).toLowerCase();
+  let count = 0;
+  if (division === 'all' || division === 'produksi') {
+    for (const [tblKey, cfg] of Object.entries(PROD_TABLE_MAP)) {
+      if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo') continue;
+      if (activeTower === '1' && cfg.tower !== 'Tower 1') continue;
+      if (activeTower === '2' && cfg.tower !== 'Tower 2') continue;
+      if ((activeTower === 'non-tower' || activeTower === 'nontower') && cfg.tower !== 'Non-Tower') continue;
+      count++;
+    }
+    if (activeTower === 'all' || activeTower === 'both') count += 4;
+    else if (activeTower === '1' || activeTower === '2') count += 2;
+  }
+  if (division === 'all' || division === 'qc') {
+    const towers = (tower === 'all' || tower === 'both') ? ['1', '2'] : [String(tower)];
+    for (const t of towers) count += (QC_TABLES_BY_TOWER[t] || []).length;
+  }
+  if (division === 'all' || division === 'pa') {
+    for (const meta of Object.values(PA_TABLE_METADATA)) {
+      if (tower === 'all' || tower === 'both') count++;
+      else if (tower === '1' && meta.tower === 'Tower 1') count++;
+      else if (tower === '2' && meta.tower === 'Tower 2') count++;
+    }
+  }
+  if (division === 'all' || division === 'rmw') {
+    if (['all', 'both', 'non-tower', 'nontower'].includes(activeTower) || division === 'rmw') count += 4;
+  }
+  return Math.max(count, 1);
+}
+
+function reportSyncTableStart(tableName, label, division) {
+  updateLiveSyncProgress({
+    currentTable: tableName,
+    currentLabel: label || tableName,
+    currentDivision: division,
+  });
+}
+
+function reportSyncTableDone(importedDelta = 0, duplicatesDelta = 0) {
+  const cur = getLiveSyncProgress();
+  updateLiveSyncProgress({
+    completedCount: (cur.completedCount || 0) + 1,
+    totalImported: (cur.totalImported || 0) + (Number(importedDelta) || 0),
+    totalDuplicates: (cur.totalDuplicates || 0) + (Number(duplicatesDelta) || 0),
+  });
+}
 
 async function hasEmptyTablesInScope(division, tower) {
   try {
@@ -38,4 +87,7 @@ async function hasEmptyTablesInScope(division, tower) {
 
 module.exports = {
   hasEmptyTablesInScope,
+  computeExpectedSyncCount,
+  reportSyncTableStart,
+  reportSyncTableDone,
 };

@@ -122,7 +122,7 @@
               :disabled="downloadFormLoading"
               :aria-expanded="downloadFormMenuOpen"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-stone-50 text-stone-800 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 transition-all duration-200 shadow-2xs hover:border-[#0f625c] hover:text-[#0f625c] hover:-translate-y-0.5 active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
-              title="Unduh Form F/QC/01.030 dalam format Excel, Word, atau HTML"
+              title="Unduh Form F/QC/01.030 dalam format PDF, Excel, Word, atau HTML"
             >
               <svg class="w-4 h-4 text-[#0f625c]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
@@ -137,6 +137,14 @@
               v-show="downloadFormMenuOpen"
               class="absolute right-0 top-full mt-2 w-60 rounded-2xl bg-white border border-stone-200 p-1.5 z-50 text-left shadow-lg"
             >
+              <button
+                type="button"
+                @click="downloadFormAs('pdf')"
+                class="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-800 hover:bg-rose-50 hover:text-rose-700 flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <span>Dokumen PDF (.pdf)</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">PDF</span>
+              </button>
               <button
                 type="button"
                 @click="downloadFormAs('xlsx')"

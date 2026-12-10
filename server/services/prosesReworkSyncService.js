@@ -110,16 +110,20 @@ async function syncProsesReworkTable(tableName, customSheetId = null) {
 }
 
 async function syncReworkForProduksi(activeTower, allResults) {
+  const { reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
   const list = [];
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '1') list.push('proses_rework_t1');
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '2') list.push('proses_rework_t2');
   let imported = 0, duplicates = 0;
   for (const tbl of list) {
+    reportSyncTableStart(tbl, REWORK_CFG[tbl].label, 'Produksi');
     try {
       const r = await syncProsesReworkTable(tbl);
       allResults.push(r); imported += r.imported || 0; duplicates += r.duplicates || 0;
+      reportSyncTableDone(r.imported, r.duplicates);
     } catch (err) {
       allResults.push({ table: tbl, label: REWORK_CFG[tbl].label, pic: 'Produksi', tower: REWORK_CFG[tbl].tower, imported: 0, duplicates: 0, message: err.message, success: false });
+      reportSyncTableDone(0, 0);
     }
   }
   return { imported, duplicates };

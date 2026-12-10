@@ -7,7 +7,7 @@ const { getSyncStatus, updateLiveSyncProgress, beginSyncSession, endSyncSession,
 const { syncRoastingTableByName } = require('./roastingSyncService');
 const { syncRmwDivision } = require('./googleSheetRmwService');
 const { DEFAULT_PROD_SHEETS, PROD_TABLE_MAP, QC_TABLES_BY_TOWER, getSpreadsheetId, getTableSheetUrl, fetchGoogleSheetBuffer } = require('../config/sheetConfig');
-const { hasEmptyTablesInScope } = require('./googleSheetScopeService');
+const { hasEmptyTablesInScope, computeExpectedSyncCount, reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
 
 let syncState = { lastSyncTime: null, isSyncing: false, lastSummary: null };
 let activeSyncPromise = null;
@@ -19,7 +19,8 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
   const startTime = Date.now(), now = startTime, signal = beginSyncSession();
   let allResults = [], totalImported = 0, totalDuplicates = 0;
   const workbookCache = {}, fingerprintCache = {};
-  updateLiveSyncProgress({ isSyncing: true, totalCount: 45, completedCount: 0, totalImported: 0, startedAt: startTime, currentDivision: division });
+  const expectedTotal = computeExpectedSyncCount(division, tower);
+  updateLiveSyncProgress({ isSyncing: true, totalCount: expectedTotal, completedCount: 0, totalImported: 0, totalDuplicates: 0, startedAt: startTime, currentDivision: division });
   try {
     if (division === 'all' || division === 'produksi') {
       const activeTower = String(tower).toLowerCase();
@@ -29,15 +30,16 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
         if (activeTower === '2' && config.tower !== 'Tower 2') continue;
         if ((activeTower === 'non-tower' || activeTower === 'nontower') && config.tower !== 'Non-Tower') continue;
 
+        if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo') continue;
+        reportSyncTableStart(tblKey, config.title, 'Produksi');
         try {
           if (['roasting_probat', 'roasting_scolari_1', 'roasting_scolari_2'].includes(tblKey)) {
             const rRes = await syncRoastingTableByName(tblKey, force);
             allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: rRes.imported || 0, duplicates: rRes.updated || 0, message: rRes.message, success: true });
-            totalImported += rRes.imported || 0;
-            totalDuplicates += rRes.updated || 0;
+            totalImported += rRes.imported || 0; totalDuplicates += rRes.updated || 0;
+            reportSyncTableDone(rRes.imported, rRes.updated);
             continue;
           }
-          if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo') continue;
 
           const [cntRows] = await pool.query(`SELECT 1 FROM \`${tblKey}\` LIMIT 1`);
           const isDbEmpty = cntRows.length === 0;
@@ -53,19 +55,19 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
           const unchanged = !force && !forceByTime && !isDbEmpty && Boolean(bufHash && sheetBufferHashes[cacheKey] === bufHash);
           if (unchanged) {
             allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: 0, duplicates: 0, message: 'Data spreadsheet mutakhir (tidak ada perubahan).', success: true });
+            reportSyncTableDone(0, 0);
             continue;
           }
 
           const res = await bulkInsertExcelData(tblKey, workbookCache[config.sheetId], config.sheetName, { fullSheetSync: true });
           if (bufHash) sheetBufferHashes[cacheKey] = bufHash;
           allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: res.imported || 0, duplicates: res.duplicates || 0, message: res.message, success: true });
-          totalImported += res.imported || 0;
-          totalDuplicates += res.duplicates || 0;
-          updateLiveSyncProgress({ currentTable: tblKey, currentLabel: config.title, currentDivision: 'Produksi', completedCount: allResults.length, totalImported });
+          totalImported += res.imported || 0; totalDuplicates += res.duplicates || 0;
+          reportSyncTableDone(res.imported, res.duplicates);
         } catch (err) {
           if (isSyncCancelled() || err.name === 'AbortError') break;
           allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: 0, duplicates: 0, message: err.message, success: false });
-          updateLiveSyncProgress({ currentTable: tblKey, currentLabel: config.title, currentDivision: 'Produksi', completedCount: allResults.length, totalImported });
+          reportSyncTableDone(0, 0);
         }
       }
       if (!isSyncCancelled()) { const kr = await require('./pemakaianKemasSyncService').syncKemasanForProduksi(activeTower, allResults); const rr = await require('./prosesReworkSyncService').syncReworkForProduksi(activeTower, allResults); totalImported += kr.imported + rr.imported; totalDuplicates += kr.duplicates + rr.duplicates; }
@@ -87,9 +89,9 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
           if (isSyncCancelled() || qcErr.name === 'AbortError') break;
           (QC_TABLES_BY_TOWER[t] || []).forEach(tbl => {
             allResults.push({ table: tbl, label: tbl, pic: 'QC', tower: `Tower ${t}`, imported: 0, duplicates: 0, message: qcErr.message, success: false });
+            reportSyncTableDone(0, 0);
           });
         }
-        updateLiveSyncProgress({ currentTable: `QC Tower ${t}`, currentLabel: `QC Tower ${t}`, currentDivision: 'QC', completedCount: allResults.length, totalImported });
       }
     }
 
@@ -104,7 +106,6 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
       } catch (paErr) {
         if (!isSyncCancelled() && paErr.name !== 'AbortError') console.error('PA Sync Error in Unified:', paErr);
       }
-      updateLiveSyncProgress({ currentTable: 'pa_tables', currentLabel: 'Divisi PA', currentDivision: 'PA', completedCount: allResults.length, totalImported });
     }
 
     if (!isSyncCancelled() && (division === 'all' || division === 'rmw')) {
@@ -114,7 +115,6 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
         totalImported += rmwRes.imported;
         totalDuplicates += rmwRes.duplicates;
       }
-      updateLiveSyncProgress({ currentTable: 'rmw_tables', currentLabel: 'Divisi RMW', currentDivision: 'RMW', completedCount: allResults.length, totalImported });
     }
 
     if (division === 'fgw') {

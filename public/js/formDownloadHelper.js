@@ -122,6 +122,56 @@ window.sjaFormDownload = (function () {
     triggerBlobDownload(blob, `${buildBaseFilename(ctx)}.html`);
   }
 
+  function downloadFormPdf(ctx = {}) {
+    const clone = cloneFormDocument(false);
+    const baseName = buildBaseFilename(ctx);
+    const title = escapeHtml(baseName);
+    const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${title}</title>
+<style>${getExportStyles(false)}
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  body { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style></head>
+<body>${clone.outerHTML}</body></html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    const prevTitle = document.title;
+    const cleanup = () => {
+      document.title = prevTitle;
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 600);
+    };
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        document.title = baseName;
+        iframe.contentWindow.focus();
+        iframe.contentWindow.onafterprint = cleanup;
+        iframe.contentWindow.print();
+        setTimeout(cleanup, 4000);
+      } catch (err) {
+        cleanup();
+        throw err;
+      }
+    }, 180);
+  }
+
   function extractTableRows(tableEl) {
     return Array.from(tableEl?.querySelectorAll('tr') || []).map((tr) =>
       Array.from(tr.children).map((td) => String(td.innerText || td.textContent || '').replace(/\s+/g, ' ').trim())
@@ -206,5 +256,5 @@ window.sjaFormDownload = (function () {
     triggerBlobDownload(blob, `${buildBaseFilename(ctx)}.xlsx`);
   }
 
-  return { buildBaseFilename, downloadFormWord, downloadFormHtml, downloadFormExcel };
+  return { buildBaseFilename, downloadFormWord, downloadFormHtml, downloadFormPdf, downloadFormExcel };
 })();

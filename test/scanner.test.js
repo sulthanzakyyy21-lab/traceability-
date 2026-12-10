@@ -12,8 +12,8 @@ const { TABLE_COLUMNS_MAP } = require('../server/tableConfig');
 
 describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
-  test('SCAN-1: Katalog mencakup tepat 45 tabel dalam 4 divisi (Roasting bagian Produksi) dengan PIC sesuai Data Explorer', () => {
-    assert.strictEqual(SCANNER_CATALOG.length, 45, 'Katalog harus mencakup tepat 45 tabel');
+  test('SCAN-1: Katalog mencakup tepat 49 tabel dalam 4 divisi (Roasting, Kemasan & Rework bagian Produksi) dengan PIC sesuai Data Explorer', () => {
+    assert.strictEqual(SCANNER_CATALOG.length, 49, 'Katalog harus mencakup tepat 49 tabel');
     assert.deepStrictEqual(DIVISIONS, ['Produksi', 'QC', 'PA', 'RMW']);
 
     const byDiv = {};
@@ -22,23 +22,28 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
       assert.ok(item.sheetUrl && item.sheetUrl.startsWith('https://docs.google.com/spreadsheets/d/'), `sheetUrl wajib valid untuk ${item.key}`);
     }
 
-    assert.strictEqual(byDiv.Produksi, 11);
+    assert.strictEqual(byDiv.Produksi, 16);
     assert.strictEqual(byDiv.QC, 22);
     assert.strictEqual(byDiv.PA, 8);
-    assert.strictEqual(byDiv.RMW, 4);
+    assert.strictEqual(byDiv.RMW, 3);
 
     assert.strictEqual(SCANNER_CATALOG_MAP.dryer_tower_1.pic, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.roasting_probat.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.pemakaian_kemasan_t1.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.proses_rework_t1.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.upbm_pengisian_silo.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.upbm_pengisian_silo.division, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.qc_dryer_t1.pic, 'QC');
     assert.strictEqual(SCANNER_CATALOG_MAP.pa_fwt_t1.pic, 'PA');
     assert.strictEqual(SCANNER_CATALOG_MAP.gbb_penerimaan.pic, 'RMW');
     assert.strictEqual(SCANNER_CATALOG_MAP.upbm_data_kopi_mentah.pic, 'RMW');
   });
 
-  test('SCAN-2: Resolve scope mendukung Semua (45), per divisi, dan per 1 tabel spesifik', () => {
-    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 45);
+  test('SCAN-2: Resolve scope mendukung Semua (49), per divisi, dan per 1 tabel spesifik', () => {
+    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 49);
     assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 22);
-    assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 11);
+    assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 16);
+    assert.strictEqual(resolveTargetItems({ division: 'RMW' }).length, 3);
     const single = resolveTargetItems({ tableName: 'packing_tower_1' });
     assert.strictEqual(single.length, 1);
     assert.strictEqual(single[0].key, 'packing_tower_1');
@@ -422,7 +427,7 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
     assert.strictEqual((await req(null, '/catalog')).status, 401);
     const adminCat = await (await req(1, '/catalog')).json();
-    assert.strictEqual(adminCat.totalTables, 45);
+    assert.strictEqual(adminCat.totalTables, 49);
     assert.deepStrictEqual(adminCat.divisions, ['Produksi', 'QC', 'PA', 'RMW']);
 
     const qcCat = await (await req(2, '/catalog')).json();
