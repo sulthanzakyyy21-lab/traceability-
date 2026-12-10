@@ -808,10 +808,11 @@ createApp({
     function getInitialTab() {
       try {
         const hash = window.location.hash.replace('#', '').toLowerCase();
-        if (hash === 'data-explorer' || hash === 'explorer') return isAdmin.value ? 'pic' : 'pipeline';
-        if (isTabAllowed(hash)) return hash;
+        const canTrustTab = (t) => authIsLoggedIn.value ? isTabAllowed(t) : validTabs.includes(t);
+        if (hash === 'data-explorer' || hash === 'explorer') return canTrustTab('pic') ? 'pic' : 'pipeline';
+        if (canTrustTab(hash)) return hash;
         const saved = localStorage.getItem('traceability_active_tab');
-        if (saved && isTabAllowed(saved)) return saved;
+        if (saved && canTrustTab(saved)) return saved;
       } catch {}
       return isAdmin.value ? 'dashboard' : 'pipeline';
     }
@@ -6812,6 +6813,7 @@ createApp({
         if (document.body) document.body.classList.add('logged-in');
         if (activeTab.value === 'users' && isAdmin.value) fetchUsers();
         else if (activeTab.value === 'backup' && isAdmin.value) fetchBackups();
+        else if (activeTab.value === 'pic' && isAdmin.value && picTableRows.value.length === 0) loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
         else if (!isTabAllowed(activeTab.value)) activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
         fetchWorkOrdersFromDB().catch(() => {});
         if (isAdmin.value) {
