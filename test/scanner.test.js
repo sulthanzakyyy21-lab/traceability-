@@ -507,4 +507,46 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.ok(kemasRes.issues.some((i) => i.column_name === 'no_surat_jalan' && i.severity === 'warning'));
   });
 
+  test('SCAN-17: Dashboard animBarWidths & animKpiValues menghitung lebar bar FGW (tidak 0% saat ada anomali)', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const vm = require('vm');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'dataScannerModule.js'), 'utf8');
+    const sandbox = {
+      window: { addEventListener: () => {} },
+      Vue: {
+        ref: (v) => ({ value: v }),
+        reactive: (v) => v,
+        computed: (fn) => ({ get value() { return fn(); } }),
+      },
+      setTimeout,
+      clearTimeout,
+      cancelAnimationFrame: () => {},
+      requestAnimationFrame: () => 0,
+      performance: { now: () => 0 },
+      console,
+    };
+    vm.runInNewContext(src, sandbox);
+    const scanner = sandbox.window.useDataScanner({});
+    scanner.syncLiveDiagrams({
+      scannedTables: 51,
+      problemTables: 10,
+      totalErrors: 169,
+      totalWarnings: 150,
+      divisionSummary: [
+        { division: 'Produksi', errorCount: 100, warningCount: 100 },
+        { division: 'QC', errorCount: 0, warningCount: 0 },
+        { division: 'PA', errorCount: 0, warningCount: 0 },
+        { division: 'RMW', errorCount: 0, warningCount: 0 },
+        { division: 'FGW', errorCount: 69, warningCount: 50 },
+      ],
+    }, true);
+
+    assert.strictEqual(scanner.animKpiValues.FGW.error, 69);
+    assert.strictEqual(scanner.animKpiValues.FGW.warning, 50);
+    assert.strictEqual(scanner.animBarWidths.FGW_error, 35);
+    assert.strictEqual(scanner.animBarWidths.FGW_warning, 25);
+    assert.strictEqual(scanner.animBarWidths.Produksi_error, 50);
+  });
+
 });

@@ -199,7 +199,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         scannedTables: 0,
         problemTables: 0,
         totalTables: 51,
-        divisionSummary: ['Produksi', 'QC', 'PA', 'RMW', 'FGW'].map((d) => ({
+        divisionSummary: ALL_DIVISIONS.map((d) => ({
           division: d,
           errorCount: 0,
           warningCount: 0,
@@ -305,7 +305,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     if (!grid || !slider) return;
 
     const fixed = getFixedDivision();
-    const divList = ['Produksi', 'QC', 'PA', 'RMW', 'FGW'];
+    const divList = ALL_DIVISIONS;
     const targetDiv = fixed && fixed !== '__NONE__' ? fixed : (scanActiveDivision.value === 'all' ? 'Produksi' : scanActiveDivision.value);
     const idx = fixed ? 0 : Math.max(0, divList.indexOf(targetDiv));
     grid.style.setProperty('--kpi-idx', String(idx));
@@ -654,12 +654,9 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   });
 
   // ── Entrance & Tab-Switch Animated Telemetry ──
-  const animKpiValues = reactive({
-    Produksi: { error: 0, warning: 0 },
-    QC: { error: 0, warning: 0 },
-    PA: { error: 0, warning: 0 },
-    RMW: { error: 0, warning: 0 },
-  });
+  const animKpiValues = reactive(
+    Object.fromEntries(ALL_DIVISIONS.map((d) => [d, { error: 0, warning: 0 }]))
+  );
 
   const animRingStats = reactive({
     problem: 0,
@@ -673,16 +670,9 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   const animTotalErrors = ref(0);
   const animTotalWarnings = ref(0);
 
-  const animBarWidths = reactive({
-    Produksi_error: 0,
-    Produksi_warning: 0,
-    QC_error: 0,
-    QC_warning: 0,
-    PA_error: 0,
-    PA_warning: 0,
-    RMW_error: 0,
-    RMW_warning: 0,
-  });
+  const animBarWidths = reactive(
+    Object.fromEntries(ALL_DIVISIONS.flatMap((d) => [[`${d}_error`, 0], [`${d}_warning`, 0]]))
+  );
 
   let activeAnimRaf = null;
   let activeAnimTimer = null;
@@ -723,7 +713,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     animTotalErrors.value = tgtErrors;
     animTotalWarnings.value = tgtWarnings;
 
-    ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+    ALL_DIVISIONS.forEach((div) => {
       const card = cards.find((c) => c.division === div);
       const e = card?.errorCount || 0;
       const w = card?.warningCount || 0;
@@ -787,12 +777,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     const tgtWarnings = yearFilteredScanData.value?.totalWarnings || 0;
     const targetPercent = ring.percentFloat || ring.percent || 0;
 
-    const targets = {
-      Produksi: { error: 0, warning: 0 },
-      QC: { error: 0, warning: 0 },
-      PA: { error: 0, warning: 0 },
-      RMW: { error: 0, warning: 0 },
-    };
+    const targets = Object.fromEntries(ALL_DIVISIONS.map((d) => [d, { error: 0, warning: 0 }]));
 
     summary.forEach((c) => {
       if (targets[c.division]) {
@@ -802,7 +787,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     });
 
     const targetBarWidths = {};
-    ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+    ALL_DIVISIONS.forEach((div) => {
       const e = targets[div]?.error || 0;
       const w = targets[div]?.warning || 0;
       targetBarWidths[div + '_error'] = e > 0 ? Math.max(3, Math.round((e / maxIssues) * 100)) : 0;
@@ -823,7 +808,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     });
 
     // Reset reactive animated states
-    ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+    ALL_DIVISIONS.forEach((div) => {
       animKpiValues[div].error = 0;
       animKpiValues[div].warning = 0;
       animBarWidths[div + '_error'] = 0;
@@ -872,7 +857,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         const progress = Math.min(elapsed / duration, 1);
         const ease = 1 - Math.pow(1 - progress, 3);
 
-        ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+        ALL_DIVISIONS.forEach((div) => {
           animKpiValues[div].error = Math.round(targets[div].error * ease);
           animKpiValues[div].warning = Math.round(targets[div].warning * ease);
         });
@@ -890,7 +875,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
           activeAnimRaf = requestAnimationFrame(step);
         } else {
           // Snap exact targets on finish
-          ['Produksi', 'QC', 'PA', 'RMW'].forEach((div) => {
+          ALL_DIVISIONS.forEach((div) => {
             animKpiValues[div].error = targets[div].error;
             animKpiValues[div].warning = targets[div].warning;
           });

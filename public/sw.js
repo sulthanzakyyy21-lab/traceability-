@@ -1,5 +1,5 @@
 // Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v10.6)
-const CACHE_NAME = 'sja-traceability-v10.14-live-sync-progress';
+const CACHE_NAME = 'sja-traceability-v10.15-fgw-bar-fix';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -12,7 +12,7 @@ const STATIC_ASSETS = [
   '/flowSections.js?v=9.19',
   '/js/authStore.js?v=10.0',
   '/js/clusterTraceStore.js?v=9.23',
-  '/js/dataScannerModule.js?v=9.21',
+  '/js/dataScannerModule.js?v=9.22',
   '/js/divisionWorkspace.js?v=3',
   '/js/accessMatrixData.js?v=2.2',
   '/js/formDownloadHelper.js',
