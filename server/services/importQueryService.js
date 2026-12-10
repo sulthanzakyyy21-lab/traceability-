@@ -34,10 +34,12 @@ async function getTableRows(tableName, queryParams) {
   const offset = (page - 1) * limit;
 
   const [cols] = await pool.query(
-    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME NOT IN ('id', 'sheet_row') ORDER BY ORDINAL_POSITION`,
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`,
     [tableName]
   );
-  const columns = cols.map(c => c.COLUMN_NAME);
+  const allColNames = cols.map(c => c.COLUMN_NAME);
+  const hasSheetRow = allColNames.includes('sheet_row');
+  const columns = allColNames.filter(c => c !== 'id' && c !== 'sheet_row');
   const whereClauses = [];
   const params = [];
 
@@ -172,7 +174,19 @@ async function getTableRows(tableName, queryParams) {
   const totalRows = countRows[0].cnt;
   const [rows] = await pool.execute(`SELECT * FROM \`${tableName}\` ${where} ${orderClause} LIMIT ${limit} OFFSET ${offset}`, params);
 
-  return { table: tableName, columns, totalRows, page, limit, totalPages: Math.ceil(totalRows / limit) || 1, rows, sheetUrl: getTableSheetUrl(tableName) };
+  let sheetUrl = getTableSheetUrl(tableName);
+  let lastSheetRow = null;
+  if (sheetUrl && hasSheetRow) {
+    const [maxRows] = await pool.execute(`SELECT MAX(sheet_row) AS maxRow FROM \`${tableName}\` WHERE sheet_row IS NOT NULL`);
+    const maxRow = Number(maxRows?.[0]?.maxRow);
+    if (Number.isInteger(maxRow) && maxRow > 0) {
+      lastSheetRow = maxRow;
+      const sep = sheetUrl.includes('#') ? '&' : '#';
+      sheetUrl = `${sheetUrl}${sep}range=A${maxRow}`;
+    }
+  }
+
+  return { table: tableName, columns, totalRows, page, limit, totalPages: Math.ceil(totalRows / limit) || 1, rows, sheetUrl, lastSheetRow };
 }
 
 module.exports = {
