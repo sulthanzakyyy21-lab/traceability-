@@ -91,7 +91,7 @@ const FLOW_SECTIONS = [
   },
   {
     "name": "PACKING",
-    "totalRows": 66,
+    "totalRows": 62,
     "blocks": [
       {
         "pic": "Produksi",
@@ -386,7 +386,7 @@ const FLOW_SECTIONS = [
             "key": "pa_packing_cop_waktu"
           },
           {
-            "label": "Verifikasi swab ATP",
+            "label": "List intrument dan personal serta hasil swab",
             "isHeader": false,
             "key": "pa_packing_cop_swab"
           },
@@ -404,32 +404,12 @@ const FLOW_SECTIONS = [
         ],
         "items": [
           {
-            "label": "Environmental Swab",
-            "isHeader": true,
-            "key": null
-          },
-          {
-            "label": "Waktu Environmental Swab internal terakhir (non pathogen)",
-            "isHeader": false,
-            "key": "pa_packing_env_internal_waktu"
-          },
-          {
-            "label": "List intrument dan personal serta hasil swab",
-            "isHeader": false,
-            "key": "pa_packing_env_internal_list"
-          },
-          {
-            "label": "PIC Prod dan PA",
-            "isHeader": false,
-            "key": "pa_packing_env_internal_pic"
-          },
-          {
             "label": "Waktu Environmental Swab eksternal terakhir (pathogen)",
             "isHeader": false,
             "key": "pa_packing_env_external_waktu"
           },
           {
-            "label": "List intrument dan personal serta hasil swab",
+            "label": "Hasil Environmental Swab",
             "isHeader": false,
             "key": "pa_packing_env_external_list"
           },
@@ -648,7 +628,7 @@ const FLOW_SECTIONS = [
   },
   {
     "name": "DRYER",
-    "totalRows": 30,
+    "totalRows": 28,
     "blocks": [
       {
         "pic": "Produksi",
@@ -661,16 +641,6 @@ const FLOW_SECTIONS = [
             "label": "Waktu proses",
             "isHeader": false,
             "key": "dryer_waktu_proses"
-          },
-          {
-            "label": "Final Tank (Tangki Asal)",
-            "isHeader": false,
-            "key": "dryer_final_tank"
-          },
-          {
-            "label": "Mode Dryer",
-            "isHeader": false,
-            "key": "dryer_mode"
           },
           {
             "label": "Parameter kritis proses",
@@ -829,7 +799,7 @@ const FLOW_SECTIONS = [
   },
   {
     "name": "EVAPORATION",
-    "totalRows": 43,
+    "totalRows": 42,
     "blocks": [
       {
         "pic": "Produksi",
@@ -842,11 +812,6 @@ const FLOW_SECTIONS = [
             "label": "Waktu proses",
             "isHeader": false,
             "key": "evap_waktu_proses"
-          },
-          {
-            "label": "Destination Final Tank (Tangki Tujuan)",
-            "isHeader": false,
-            "key": "evap_destination_tank"
           },
           {
             "label": "Parameter kritis proses",
@@ -1091,7 +1056,7 @@ const FLOW_SECTIONS = [
   },
   {
     "name": "EXTRACTION",
-    "totalRows": 54,
+    "totalRows": 51,
     "blocks": [
       {
         "pic": "Produksi",
@@ -1115,11 +1080,6 @@ const FLOW_SECTIONS = [
             "label": "Jumlah percolator",
             "isHeader": false,
             "key": "ext_percolator"
-          },
-          {
-            "label": "Silo Degassing (Asal Kopi Goreng)",
-            "isHeader": false,
-            "key": "ext_silo"
           },
           {
             "label": "Parameter kritis proses",
@@ -1168,11 +1128,6 @@ const FLOW_SECTIONS = [
             "label": "Waktu CIP terakhir",
             "isHeader": false,
             "key": "pa_ext_cip_waktu"
-          },
-          {
-            "label": "Checklist Sanitasi CIP & Flushing",
-            "isHeader": false,
-            "key": "pa_ext_cip_checklist"
           },
           {
             "label": "Konsentrasi lye",
@@ -1245,11 +1200,6 @@ const FLOW_SECTIONS = [
             "label": "2350-<3350",
             "isHeader": false,
             "key": "qc_grind_mesh_2350_3350"
-          },
-          {
-            "label": "3350-<4000",
-            "isHeader": false,
-            "key": "qc_grind_mesh_3350_4000"
           },
           {
             "label": "4000-<5600",
@@ -1486,7 +1436,7 @@ const FLOW_SECTIONS = [
   },
   {
     "name": "ROASTING",
-    "totalRows": 24,
+    "totalRows": 22,
     "blocks": [
       {
         "pic": "Produksi",
@@ -1534,16 +1484,6 @@ const FLOW_SECTIONS = [
             "label": "Operator produksi",
             "isHeader": false,
             "key": "roast_operator"
-          },
-          {
-            "label": "Jenis biji kopi mentah",
-            "isHeader": false,
-            "key": "roast_jenis_biji"
-          },
-          {
-            "label": "SiloCell yang digunakan",
-            "isHeader": false,
-            "key": "roast_silocell"
           }
         ]
       },
