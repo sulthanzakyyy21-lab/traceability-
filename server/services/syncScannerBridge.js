@@ -6,6 +6,7 @@
 
 const { SCANNER_CATALOG_MAP } = require('../config/scannerCatalog');
 const { scanExcelTable } = require('./scannerExcelEngine');
+const { scanFgwFromWorkbook } = require('./scannerFgwEngine');
 const { scanGbbTable } = require('./scannerGbbEngine');
 const { scanRoastingTable, scanUpbmTable } = require('./scannerRoastingUpbmEngine');
 const { saveTableScanResult } = require('./scannerStorageService');
@@ -26,7 +27,9 @@ async function syncAndScanExcelTable(tableName, workbook, rejectedRows = []) {
       sheetUrl: catItem.sheetUrl,
     });
     if (workbook) {
-      const scanRes = scanExcelTable(catItem, workbook);
+      const scanRes = catItem.pipeline === 'fgw'
+        ? scanFgwFromWorkbook(catItem, workbook)
+        : scanExcelTable(catItem, workbook);
       if (scanRes) {
         await saveTableScanResult(catItem, scanRes);
       }

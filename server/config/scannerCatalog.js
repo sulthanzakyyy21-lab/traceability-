@@ -10,7 +10,7 @@ const { TABLE_METADATA } = require('../tableConfig');
 const { DEFAULT_GBB_SHEET_ID } = require('../services/gbbSyncService');
 const { getTableGid } = require('./sheetGidMap');
 
-const DIVISIONS = ['Produksi', 'QC', 'PA', 'RMW'];
+const DIVISIONS = ['Produksi', 'QC', 'PA', 'RMW', 'FGW'];
 
 const PROD_NON_ROAST_KEYS = [
   'dryer_tower_1', 'dryer_tower_2',
@@ -53,6 +53,11 @@ const GBB_META = {
     sheetName: 'INPUT_TRANSAKSI_KELUAR',
     sheetId: DEFAULT_GBB_SHEET_ID,
   },
+};
+
+const FGW_META = {
+  fgw_distribusi: { label: 'Distribusi Finished Goods (FGW)', sheetName: 'DATABASE' },
+  fgw_incoming_kemas: { label: 'Incoming & Pengeluaran Bahan Kemas (FGW)', sheetName: 'DATA KEMAS PACKING' },
 };
 
 function buildSheetUrl(sheetId, gid) {
@@ -157,17 +162,16 @@ function buildCatalog() {
   for (const [key, info] of Object.entries(UPBM_META)) {
     const gid = getTableGid(key);
     items.push({
-      key,
-      label: info.label,
-      division: info.division || 'RMW',
-      pic: info.pic || 'RMW',
-      tower: 'Non-Tower',
-      pipeline: 'upbm',
-      sheetId: info.sheetId,
-      sheetName: info.sheetName,
-      gid,
-      sheetUrl: buildSheetUrl(info.sheetId, gid),
-      isQc: false,
+      key, label: info.label, division: info.division || 'RMW', pic: info.pic || 'RMW',
+      tower: 'Non-Tower', pipeline: 'upbm', sheetId: info.sheetId, sheetName: info.sheetName,
+      gid, sheetUrl: buildSheetUrl(info.sheetId, gid), isQc: false,
+    });
+  }
+
+  for (const [key, info] of Object.entries(FGW_META)) {
+    items.push({
+      key, label: info.label, division: 'FGW', pic: 'FGW', tower: 'Non-Tower',
+      pipeline: 'fgw', sheetId: null, sheetName: info.sheetName, gid: null, sheetUrl: null, isQc: false,
     });
   }
 

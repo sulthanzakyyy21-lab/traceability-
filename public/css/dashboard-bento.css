@@ -125,7 +125,7 @@
 .bento-kpi-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -161,7 +161,7 @@
     --kpi-idx: 0;
   }
   .bento-kpi-slider {
-    width: calc((100% - 48px) / 4) !important;
+    width: calc((100% - 64px) / 5) !important;
     height: 100% !important;
     transform: translate3d(calc(var(--kpi-idx) * (100% + 16px)), 0, 0) !important;
     transition: transform 0.36s var(--bento-ease), opacity 0.22s ease !important;

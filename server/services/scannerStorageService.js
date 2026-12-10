@@ -41,7 +41,8 @@ async function saveTableScanResult(item, result) {
   try {
     await conn.beginTransaction();
     await conn.execute("DELETE FROM scan_error_logs WHERE table_name = ? AND reason NOT LIKE '[IMPORT]%'", [item.key]);
-    const toStore = issues.slice(0, MAX_STORED_ERRORS_PER_TABLE);
+    const sortedIssues = [...issues].sort((a, b) => (Number(b.excel_row || 0) - Number(a.excel_row || 0)));
+    const toStore = sortedIssues.slice(0, MAX_STORED_ERRORS_PER_TABLE);
     if (toStore.length > 0) {
       for (let i = 0; i < toStore.length; i += 150) {
         const chunk = toStore.slice(i, i + 150);
@@ -83,7 +84,7 @@ async function saveTableScanResult(item, result) {
 async function loadPersistedScanResults() {
   await initScannerTables();
   const [statusRows] = await pool.query('SELECT * FROM scan_table_status');
-  const [issueRows] = await pool.query('SELECT * FROM scan_error_logs ORDER BY table_name, excel_row ASC, id ASC');
+  const [issueRows] = await pool.query('SELECT * FROM scan_error_logs ORDER BY table_name, excel_row DESC, id DESC');
 
   const statusMap = Object.fromEntries(statusRows.map((r) => [r.table_name, r]));
   const issuesByTable = {};

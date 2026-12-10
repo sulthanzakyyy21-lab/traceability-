@@ -12,7 +12,7 @@ createApp({
     const isPa = computed(() => authRole.value === 'pa');
     const isQc = computed(() => authRole.value === 'qc');
     const isViewer = computed(() => authRole.value === 'viewer');
-    const ROLE_DASHBOARD_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW' };
+    const ROLE_DASHBOARD_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW', fgw: 'FGW' };
     const userDashboardArea = computed(() => (isAdmin.value ? 'all' : (ROLE_DASHBOARD_AREA[authRole.value] || '')));
 
     // ── High-Performance Interactive Tactile Tools ──

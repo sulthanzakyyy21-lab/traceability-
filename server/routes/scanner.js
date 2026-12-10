@@ -13,7 +13,7 @@ const RunScanSchema = z.object({
   tableName: z.string().max(80).optional().nullable(),
 });
 
-const ROLE_TO_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW' };
+const ROLE_TO_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW', fgw: 'FGW' };
 
 function resolveAllowedArea(user) {
   if (!user) return '__NONE__';
@@ -77,7 +77,7 @@ router.get('/results', verifyToken, async (req, res) => {
   }
 });
 
-router.post('/run', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw'), async (req, res) => {
+router.post('/run', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw', 'fgw'), async (req, res) => {
   try {
     const parsed = RunScanSchema.safeParse(req.body || {});
     if (!parsed.success) {
@@ -117,7 +117,7 @@ router.post('/run', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'r
   }
 });
 
-router.post('/cancel', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw'), async (req, res) => {
+router.post('/cancel', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw', 'fgw'), async (req, res) => {
   try {
     const result = cancelDataErrorScan();
     await recordAuditLog({
