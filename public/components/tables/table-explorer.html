@@ -10,14 +10,19 @@
           <!-- Kiri: Info Judul Tabel, Metadata & Filter Tower -->
           <div class="flex items-center gap-3 min-w-0 flex-wrap">
             <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full inline-block shadow-xs shrink-0"></span>
-            <div class="flex items-center gap-2 flex-wrap">
-              <transition name="table-title-crossfade" mode="out-in">
-                <span :key="picSelectedTable" class="text-stone-900 font-extrabold text-xs sm:text-sm uppercase tracking-wide inline-block">
-                  {{ getTableLabelByKey(picSelectedTable) }}
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <transition name="table-title-crossfade" mode="out-in">
+                  <span :key="picSelectedTable" class="text-stone-900 font-extrabold text-xs sm:text-sm uppercase tracking-wide inline-block">
+                    {{ getTableLabelByKey(picSelectedTable) }}
+                  </span>
+                </transition>
+                <span class="bg-white text-stone-700 font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full border border-stone-200/90 shadow-2xs">
+                  {{ picTableColumns.length }} kolom &bull; {{ Number(picTotalRows).toLocaleString('id-ID') }} total baris
                 </span>
-              </transition>
-              <span class="bg-white text-stone-700 font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full border border-stone-200/90 shadow-2xs">
-                {{ picTableColumns.length }} kolom &bull; {{ Number(picTotalRows).toLocaleString('id-ID') }} total baris
+              </div>
+              <span v-if="getTableSheetNameByKey(picSelectedTable)" class="text-[11px] text-stone-500 font-medium truncate mt-0.5">
+                Sheet: <span class="font-mono text-stone-600">{{ getTableSheetNameByKey(picSelectedTable) }}</span>
               </span>
             </div>
 
@@ -641,7 +646,7 @@
               @click="changePicTable(tbl.key)"
               :class="picSelectedTable === tbl.key ? 'active text-white font-extrabold' : 'text-stone-700 hover:text-stone-900 font-semibold'"
               class="sheet-tab px-3 py-1.5 rounded-lg text-xs whitespace-nowrap flex items-center gap-2 cursor-pointer transition-colors duration-200 shrink-0 relative z-20"
-              :title="tbl.label + ' (' + tbl.tower + ' • ' + (tbl.count || 0) + ' rekaman)'"
+              :title="tbl.label + (tbl.sheetName ? ' — Sheet: ' + tbl.sheetName : '') + ' (' + tbl.tower + ' • ' + (tbl.count || 0) + ' rekaman)'"
             >
               <span class="w-1.5 h-1.5 rounded-full" :class="picSelectedTable === tbl.key ? 'bg-emerald-300 ring-2 ring-emerald-400/50' : 'bg-stone-400'"></span>
               <span>{{ tbl.label }}</span>
@@ -739,9 +744,12 @@
                 >
                   <td class="py-2 px-3 text-center font-mono text-[11px] text-stone-400">{{ idx + 1 }}</td>
                   <td class="py-2 px-3">
-                    <div class="flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full" :class="picSelectedTable === tbl.key ? 'bg-emerald-500 ring-2 ring-emerald-500/30' : 'bg-stone-300'"></span>
-                      <span class="font-bold text-stone-900">{{ tbl.label }}</span>
+                    <div class="flex items-start gap-2">
+                      <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" :class="picSelectedTable === tbl.key ? 'bg-emerald-500 ring-2 ring-emerald-500/30' : 'bg-stone-300'"></span>
+                      <div class="min-w-0">
+                        <div class="font-bold text-stone-900">{{ tbl.label }}</div>
+                        <div v-if="tbl.sheetName" class="text-[10.5px] text-stone-500 font-mono mt-0.5">Sheet: {{ tbl.sheetName }}</div>
+                      </div>
                     </div>
                   </td>
                   <td class="py-2 px-3">

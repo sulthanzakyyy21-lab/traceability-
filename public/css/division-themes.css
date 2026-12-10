@@ -1,0 +1,161 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   SJA 5-DIVISION COLOR THEME SYSTEM (ISOLATED & 100% REVERTIBLE)
+   Aktif otomatis hanya saat html[data-div-theme] terpasang (non-admin).
+   Akun Super Admin tetap memakai tema default Deep Pine Teal (#0f625c).
+═════════════════════════════════════════════════════════════════════════ */
+
+html[data-div-theme="rmw"] {
+  --div-primary: #4D7C0F;
+  --div-primary-dark: #3F6212;
+  --div-primary-light: #65A30D;
+  --div-soft: #ECFCCB;
+  --div-soft-border: #BEF264;
+  --div-bg-tint: #F4F7EE;
+  --div-shadow: rgba(77, 124, 15, 0.34);
+}
+
+html[data-div-theme="produksi"] {
+  --div-primary: #C2410C;
+  --div-primary-dark: #9A3412;
+  --div-primary-light: #EA580C;
+  --div-soft: #FFEDD5;
+  --div-soft-border: #FDBA74;
+  --div-bg-tint: #FBF1EA;
+  --div-shadow: rgba(194, 65, 12, 0.34);
+}
+
+html[data-div-theme="qc"] {
+  --div-primary: #0F766E;
+  --div-primary-dark: #115E59;
+  --div-primary-light: #14B8A6;
+  --div-soft: #CCFBF1;
+  --div-soft-border: #99F6E4;
+  --div-bg-tint: #EEF6F5;
+  --div-shadow: rgba(15, 118, 110, 0.34);
+}
+
+html[data-div-theme="fgw"] {
+  --div-primary: #5C3A21;
+  --div-primary-dark: #432818;
+  --div-primary-light: #7C4D2B;
+  --div-soft: #F3E8DF;
+  --div-soft-border: #D6B8A2;
+  --div-bg-tint: #F6F1EC;
+  --div-shadow: rgba(92, 58, 33, 0.34);
+}
+
+html[data-div-theme="pa"] {
+  --div-primary: #1D4ED8;
+  --div-primary-dark: #1E40AF;
+  --div-primary-light: #2563EB;
+  --div-soft: #DBEAFE;
+  --div-soft-border: #93C5FD;
+  --div-bg-tint: #EFF4FB;
+  --div-shadow: rgba(29, 78, 216, 0.34);
+}
+
+@media screen {
+  html[data-div-theme] {
+    --bento-bg: var(--div-bg-tint);
+    --bento-brand: var(--div-primary);
+    --bento-brand-2: var(--div-primary-light);
+    --bento-brand-soft: var(--div-soft);
+    --bento-shadow-hover: 0 12px 28px -8px var(--div-shadow), 0 3px 8px rgba(19, 32, 30, 0.06);
+  }
+
+  /* Canvas halaman mengikuti tint lembut divisi (hanya saat sudah login) */
+  html[data-div-theme].logged-in,
+  html[data-div-theme].logged-in body,
+  html[data-div-theme].logged-in .app-shell-bg {
+    background-color: var(--div-bg-tint) !important;
+  }
+
+  /* Sidebar: Toggle logo, brand subtitle, sliding active pill & sub-menu */
+  html[data-div-theme] .sidebar-floating-logo {
+    color: var(--div-primary) !important;
+    background: var(--div-soft) !important;
+    border-color: var(--div-soft-border) !important;
+  }
+  html[data-div-theme] .sidebar-brand-text > div:last-child {
+    color: var(--div-primary) !important;
+  }
+  html[data-div-theme] #sidebar-active-pill,
+  html[data-div-theme] #batch-mini-rail-active-pill {
+    background: linear-gradient(135deg, var(--div-primary) 0%, var(--div-primary-light) 100%) !important;
+    box-shadow: 0 8px 18px -4px var(--div-shadow) !important;
+  }
+  html[data-div-theme] #batch-submenu-active-pill {
+    background: var(--div-soft) !important;
+    border-color: var(--div-soft-border) !important;
+  }
+
+  /* Topbar: Area pill & Avatar user */
+  html[data-div-theme] #topbar-area-pill {
+    background: var(--div-soft) !important;
+    color: var(--div-primary) !important;
+    border-color: var(--div-soft-border) !important;
+  }
+  html[data-div-theme] #user-profile-menu-container .topbar-user-btn > div:first-child {
+    background-color: var(--div-primary) !important;
+  }
+
+  /* Dashboard: Tombol utama Scan, KPI Card utama, Donut Ring & Tombol Detail */
+  html[data-div-theme] .div-primary-btn {
+    background: linear-gradient(135deg, var(--div-primary) 0%, var(--div-primary-light) 100%) !important;
+    box-shadow: 0 6px 16px -4px var(--div-shadow) !important;
+  }
+  html[data-div-theme] .div-primary-btn:hover {
+    filter: brightness(0.93);
+  }
+  html[data-div-theme] .div-kpi-primary {
+    background: linear-gradient(135deg, var(--div-primary) 0%, var(--div-primary-light) 100%) !important;
+    box-shadow: 0 14px 28px -6px var(--div-shadow) !important;
+  }
+  html[data-div-theme] .bento-kpi:hover,
+  html[data-div-theme] .bento-table-row-card:hover {
+    border-color: var(--div-primary) !important;
+  }
+  html[data-div-theme] .bento-ring-fill {
+    stroke: var(--div-primary) !important;
+  }
+  html[data-div-theme] .bento-ring-sub {
+    background: var(--div-soft) !important;
+    color: var(--div-primary) !important;
+    border: 1px solid var(--div-soft-border);
+  }
+  html[data-div-theme] .div-ring-dot {
+    background-color: var(--div-primary) !important;
+  }
+  html[data-div-theme] .bento-btn-drawer-cta {
+    background: var(--div-soft) !important;
+    color: var(--div-primary) !important;
+  }
+  html[data-div-theme] .bento-table-row-card:hover .bento-btn-drawer-cta,
+  html[data-div-theme] .bento-btn-drawer-cta:hover {
+    background: var(--div-primary) !important;
+    color: #ffffff !important;
+  }
+
+  /* Halaman Sidebar Lainnya (Batch Traceability, Pemeriksaan Departemen, dll.) */
+  html[data-div-theme] .bg-\[\#0f625c\],
+  html[data-div-theme] .bg-\[\#0f5c55\] {
+    background-color: var(--div-primary) !important;
+  }
+  html[data-div-theme] .hover\:bg-\[\#0d524d\]:hover,
+  html[data-div-theme] .hover\:bg-\[\#134e4a\]:hover {
+    background-color: var(--div-primary-dark) !important;
+  }
+  html[data-div-theme] .text-\[\#0f625c\],
+  html[data-div-theme] .text-\[\#0f5c55\] {
+    color: var(--div-primary) !important;
+  }
+  html[data-div-theme] .bg-teal-100.text-\[\#0f625c\] {
+    background-color: var(--div-soft) !important;
+    color: var(--div-primary) !important;
+  }
+  html[data-div-theme] .focus\:border-\[\#0f625c\]:focus,
+  html[data-div-theme] .bento-search:focus,
+  html[data-div-theme] .bento-select-pill:focus {
+    border-color: var(--div-primary) !important;
+  }
+}

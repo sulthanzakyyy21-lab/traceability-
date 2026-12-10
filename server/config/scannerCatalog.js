@@ -17,6 +17,8 @@ const PROD_NON_ROAST_KEYS = [
   'extraction_tower_1', 'extraction_tower_2',
   'evaporation_tower_1', 'evaporation_tower_2',
   'packing_tower_1', 'packing_tower_2',
+  'pemakaian_kemasan_t1', 'pemakaian_kemasan_t2',
+  'proses_rework_t1', 'proses_rework_t2',
 ];
 
 const ROASTING_KEYS = [
@@ -28,11 +30,15 @@ const UPBM_META = {
     label: 'Data Inload Kopi Mentah UPBM',
     sheetName: 'Cheklist Data Kopi Mentah',
     sheetId: DEFAULT_PROD_SHEETS.roasting,
+    division: 'RMW',
+    pic: 'RMW',
   },
   upbm_pengisian_silo: {
     label: 'Laporan Pengisian Silo UPBM',
     sheetName: 'Checklist Laporan Pengisian Silo',
     sheetId: DEFAULT_PROD_SHEETS.roasting,
+    division: 'Produksi',
+    pic: 'Produksi',
   },
 };
 
@@ -153,8 +159,8 @@ function buildCatalog() {
     items.push({
       key,
       label: info.label,
-      division: 'RMW',
-      pic: 'RMW',
+      division: info.division || 'RMW',
+      pic: info.pic || 'RMW',
       tower: 'Non-Tower',
       pipeline: 'upbm',
       sheetId: info.sheetId,

@@ -190,7 +190,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
     scanProgress.isScanning = true;
     scanProgress.completedCount = 0;
-    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 45);
+    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 49);
     scanProgress.currentLabel = customTableName ? customTableName : 'Menghubungkan ke Google Sheets...';
     if (!customTableName && (!payload.division || payload.division === 'all')) {
       const resetData = {
@@ -198,7 +198,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         totalWarnings: 0,
         scannedTables: 0,
         problemTables: 0,
-        totalTables: 45,
+        totalTables: 49,
         divisionSummary: ['Produksi', 'QC', 'PA', 'RMW'].map((d) => ({
           division: d,
           errorCount: 0,
@@ -508,6 +508,59 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   });
 
   const scanHasAnyScanned = computed(() => Boolean(yearFilteredScanData.value && yearFilteredScanData.value.scannedTables > 0));
+
+  const areaSummary = computed(() => {
+    const fixedDiv = getFixedDivision();
+    const data = yearFilteredScanData.value;
+    const allTables = (data && Array.isArray(data.tables)) ? data.tables : [];
+    const divTables = fixedDiv && fixedDiv !== '__NONE__'
+      ? allTables.filter((t) => t.division === fixedDiv)
+      : allTables;
+    const totalTables = divTables.length;
+    const scannedTables = divTables.filter((t) => t.status && t.status !== 'unscanned').length;
+    const errorCount = divTables.reduce((s, t) => s + Number(t.error_count || 0), 0);
+    const warningCount = divTables.reduce((s, t) => s + Number(t.warning_count || 0), 0);
+    const totalAnomalies = errorCount + warningCount;
+    const problemTables = divTables.filter((t) => Number(t.error_count || 0) > 0 || Number(t.warning_count || 0) > 0 || t.status === 'failed').length;
+    const cleanTables = divTables.filter((t) => t.status === 'clean' || (t.status && t.status !== 'unscanned' && t.status !== 'failed' && Number(t.error_count || 0) === 0 && Number(t.warning_count || 0) === 0)).length;
+    const fmtPct = (num, den) => (den > 0 ? ((num / den) * 100).toFixed(1).replace('.', ',') + '%' : '0%');
+    return {
+      division: fixedDiv && fixedDiv !== '__NONE__' ? fixedDiv : '',
+      totalTables,
+      scannedTables,
+      problemTables,
+      cleanTables,
+      errorCount,
+      warningCount,
+      totalAnomalies,
+      warnPctText: fmtPct(warningCount, totalAnomalies),
+      problemPctText: fmtPct(problemTables, totalTables),
+      cleanPctText: fmtPct(cleanTables, totalTables),
+    };
+  });
+
+  const areaTopProblemTables = computed(() => {
+    const fixedDiv = getFixedDivision();
+    const data = yearFilteredScanData.value;
+    if (!data || !Array.isArray(data.tables)) return [];
+    const divTables = fixedDiv && fixedDiv !== '__NONE__'
+      ? data.tables.filter((t) => t.division === fixedDiv)
+      : data.tables;
+    const ranked = divTables
+      .filter((t) => Number(t.error_count || 0) > 0 || Number(t.warning_count || 0) > 0)
+      .sort((a, b) => (Number(b.error_count || 0) + Number(b.warning_count || 0)) - (Number(a.error_count || 0) + Number(a.warning_count || 0)))
+      .slice(0, 5);
+    const maxVal = Math.max(1, ...ranked.map((t) => Number(t.error_count || 0) + Number(t.warning_count || 0)));
+    return ranked.map((t) => {
+      const err = Number(t.error_count || 0);
+      const warn = Number(t.warning_count || 0);
+      return {
+        ...t,
+        errorPct: err > 0 ? Math.max(4, Math.round((err / maxVal) * 100)) : 0,
+        warningPct: warn > 0 ? Math.max(4, Math.round((warn / maxVal) * 100)) : 0,
+      };
+    });
+  });
 
   const scanFilteredGroups = computed(() => {
     const data = yearFilteredScanData.value;
@@ -1015,6 +1068,8 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     scanMaxDivisionIssues,
     scanRingStats,
     scanHasAnyScanned,
+    areaSummary,
+    areaTopProblemTables,
     scanFilteredGroups,
     loadScannerCatalog,
     loadScannerResults,

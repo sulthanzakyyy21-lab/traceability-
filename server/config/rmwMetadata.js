@@ -23,7 +23,7 @@ const RMW_TABLE_METADATA = {
   upbm_pengisian_silo: {
     title: 'Laporan Pengisian Silo UPBM',
     flow: 'UPBM',
-    pic: 'RMW',
+    pic: 'Produksi',
     tower: 'Non-Tower',
     description: 'Checklist Laporan Pengisian Silo Cell Biji Kopi Mentah (Form F/PRO/01.01)',
   },

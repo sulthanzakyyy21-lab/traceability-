@@ -3,6 +3,8 @@ const xlsx = require('xlsx');
 const pool = require('../db');
 const { bulkInsertExcelData } = require('./excelService');
 const { QC_TABLES_BY_TOWER, getSpreadsheetId, fetchGoogleSheetBuffer } = require('../config/sheetConfig');
+const { TABLE_METADATA } = require('../tableConfig');
+const { reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
 const { getSpreadsheetFingerprint } = require('./sheetMetadataService');
 
 async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = false, lastSyncTime = 0, cancelOpts = {}) {
@@ -20,20 +22,25 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
     } catch {}
   }
 
+  reportSyncTableStart(tables[0] || `qc_t${towerKey}`, `Mengunduh Spreadsheet QC Tower ${towerKey}...`, 'QC');
   const buffer = await fetchGoogleSheetBuffer(targetId, { isQc: true, signal });
   if (isCancelled?.()) return { tower: towerKey, sheetId: targetId, results: [], imported: 0, duplicates: 0, cancelled: true };
   const bufHash = crypto.createHash('md5').update(buffer).digest('hex');
   const FORCE_AFTER_MS = 30 * 60 * 1000; // Force setelah 30 menit
   const forceByTime = lastSyncTime > 0 && (Date.now() - lastSyncTime) > FORCE_AFTER_MS;
   if (!force && !forceByTime && !hasEmpty && hashCache[targetId] === bufHash) {
-    const results = tables.map(tbl => ({
-      table: tbl,
-      tower: `Tower ${towerKey}`,
-      imported: 0,
-      duplicates: 0,
-      message: 'Data spreadsheet mutakhir (tidak ada perubahan).',
-      success: true,
-    }));
+    const results = tables.map(tbl => {
+      reportSyncTableStart(tbl, TABLE_METADATA[tbl]?.label || TABLE_METADATA[tbl]?.title || tbl, 'QC');
+      reportSyncTableDone(0, 0);
+      return {
+        table: tbl,
+        tower: `Tower ${towerKey}`,
+        imported: 0,
+        duplicates: 0,
+        message: 'Data spreadsheet mutakhir (tidak ada perubahan).',
+        success: true,
+      };
+    });
     return { tower: towerKey, sheetId: targetId, results, imported: 0, duplicates: 0 };
   }
 
@@ -46,6 +53,7 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
 
   for (const tbl of tables) {
     if (isCancelled?.()) break;
+    reportSyncTableStart(tbl, TABLE_METADATA[tbl]?.label || TABLE_METADATA[tbl]?.title || tbl, 'QC');
     try {
       const res = await bulkInsertExcelData(tbl, wb, undefined, { fullSheetSync: true });
       results.push({
@@ -58,6 +66,7 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
       });
       imported += res.imported || 0;
       duplicates += res.duplicates || 0;
+      reportSyncTableDone(res.imported, res.duplicates);
     } catch (err) {
       results.push({
         table: tbl,
@@ -67,6 +76,7 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
         message: err.message,
         success: false,
       });
+      reportSyncTableDone(0, 0);
     }
   }
 
