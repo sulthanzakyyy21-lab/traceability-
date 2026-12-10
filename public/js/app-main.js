@@ -2391,12 +2391,6 @@ createApp({
             const shippedKeys = new Set(['dist_posisi_produk', 'dist_waktu_pengiriman', 'dist_no_sj', 'dist_no_truk', 'dist_jumlah', 'dist_tujuan']);
             items = items.filter(it => shippedKeys.has(it.key));
           }
-          if (dist.sisa_stok_info) {
-            items.push({ label: 'Sisa stok di gudang', isHeader: false, key: 'dist_sisa_stok_info', directValue: dist.sisa_stok_info });
-          }
-          if (dist.rework_info) {
-            items.push({ label: 'BO / Rework Produksi', isHeader: false, key: 'dist_rework_info', directValue: dist.rework_info });
-          }
           const updatedFgwBlock = { ...fgwBlock, items };
           const qcItems = qcBlock ? qcBlock.items : [];
           return { ...sec, totalRows: items.length + qcItems.length, blocks: [updatedFgwBlock, qcBlock].filter(Boolean) };
