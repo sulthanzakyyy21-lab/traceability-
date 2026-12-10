@@ -312,35 +312,88 @@
           <div v-else-if="ingestionStep === 2">
             <!-- Summary Pills -->
             <div class="clean-sum">
-              <span class="clean-pill p-ok">{{ previewSummary.newCount }} baris baru</span>
-              <span class="clean-pill p-dp">{{ previewSummary.dupCount }} duplikat (dilewati)</span>
+              <span class="clean-pill p-ok">{{ Number(previewSummary.newCount || 0).toLocaleString('id-ID') }} baris baru</span>
+              <span v-if="ingestionTab === 'file'" class="clean-pill" style="background:#dbeafe;color:#1d4ed8;border:1px solid #bfdbfe">{{ Number(previewSummary.updatedCount || 0).toLocaleString('id-ID') }} baris diperbarui</span>
+              <span class="clean-pill p-dp">{{ Number(previewSummary.dupCount || 0).toLocaleString('id-ID') }} tidak berubah (dilewati)</span>
               <span v-if="previewSummary.errCount > 0" class="clean-pill p-er">{{ previewSummary.errCount }} error</span>
             </div>
 
-            <p class="clean-hint" style="margin-bottom: 12px">
-              Tabel tujuan MySQL: <b>{{ previewTargetInfo }}</b>
-            </p>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <p class="clean-hint" style="margin-bottom: 0">
+                Tabel tujuan MySQL: <b>{{ previewTargetInfo }}</b>
+                <span v-if="ingestionTab === 'file' && previewSummary.totalChangesCount > 0" class="ml-1.5 text-slate-500">
+                  &bull; Menampilkan {{ Math.min(filteredPreviewRows.length, previewSummary.previewLimit || 100) }} dari {{ Number(previewSummary.totalChangesCount).toLocaleString('id-ID') }} perubahan terbaru
+                </span>
+              </p>
 
-            <!-- Table Preview -->
-            <div class="clean-tw">
+              <!-- Filter Tab Perubahan (Khusus Upload File) -->
+              <div v-if="ingestionTab === 'file' && (previewSummary.newCount > 0 || previewSummary.updatedCount > 0)" class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold">
+                <button
+                  type="button"
+                  @click="previewChangeFilter = 'all'"
+                  :class="previewChangeFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+                  class="px-2.5 py-1 rounded-lg transition cursor-pointer"
+                >
+                  Semua Perubahan ({{ Number(previewSummary.newCount + previewSummary.updatedCount).toLocaleString('id-ID') }})
+                </button>
+                <button
+                  type="button"
+                  @click="previewChangeFilter = 'new'"
+                  :class="previewChangeFilter === 'new' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+                  class="px-2.5 py-1 rounded-lg transition cursor-pointer"
+                >
+                  Baru ({{ Number(previewSummary.newCount).toLocaleString('id-ID') }})
+                </button>
+                <button
+                  type="button"
+                  @click="previewChangeFilter = 'update'"
+                  :class="previewChangeFilter === 'update' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+                  class="px-2.5 py-1 rounded-lg transition cursor-pointer"
+                >
+                  Diperbarui ({{ Number(previewSummary.updatedCount).toLocaleString('id-ID') }})
+                </button>
+              </div>
+            </div>
+
+            <!-- Empty State jika File 100% Sama dengan Database -->
+            <div v-if="ingestionTab === 'file' && previewSummary.newCount === 0 && previewSummary.updatedCount === 0" class="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-1 mb-4">
+              <div class="text-sm font-extrabold text-slate-800">Tidak Ada Penambahan atau Perubahan Data</div>
+              <p class="text-xs text-slate-500">
+                Seluruh <strong class="font-mono text-slate-800">{{ Number(previewSummary.dupCount || 0).toLocaleString('id-ID') }}</strong> baris pada file ini sudah sama persis dengan data di database MySQL.
+              </p>
+            </div>
+
+            <!-- Table Preview (Hanya Menampilkan Baris Baru & Diperbarui, Maks 100 Terbaru) -->
+            <div v-else class="clean-tw">
               <table class="clean-table">
                 <thead>
                   <tr>
+                    <th v-if="ingestionTab === 'file'" style="width:72px">Baris</th>
                     <th v-for="col in previewColumns" :key="col">{{ col }}</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr
-                    v-for="(row, rIdx) in previewRows"
+                    v-for="(row, rIdx) in filteredPreviewRows"
                     :key="rIdx"
                     :class="{ 'dp': row._status === 'dup', 'er': row._status === 'err' }"
                   >
+                    <td v-if="ingestionTab === 'file'" class="font-mono text-xs text-slate-500">#{{ row._sheetRow || '—' }}</td>
                     <td v-for="col in previewColumns" :key="col">{{ row[col] !== undefined ? row[col] : '—' }}</td>
                     <td>
                       <span v-if="row._status === 'new'" class="text-[var(--ok)] font-semibold">Baru</span>
+                      <div v-else-if="row._status === 'update'">
+                        <span class="text-blue-700 font-bold">Diperbarui</span>
+                        <div v-if="row._changesText" class="text-[10.5px] text-slate-500 font-mono mt-0.5 max-w-[260px] truncate" :title="row._changesText">{{ row._changesText }}</div>
+                      </div>
                       <span v-else-if="row._status === 'dup'" class="text-[var(--mu)] font-semibold">Duplikat</span>
                       <span v-else class="text-[var(--er)] font-semibold">{{ row._errMsg || 'Error' }}</span>
+                    </td>
+                  </tr>
+                  <tr v-if="filteredPreviewRows.length === 0">
+                    <td :colspan="previewColumns.length + (ingestionTab === 'file' ? 2 : 1)" class="text-center text-xs text-slate-400 py-6">
+                      Tidak ada baris pada filter ini.
                     </td>
                   </tr>
                 </tbody>
@@ -389,12 +442,18 @@
               </button>
               <button
                 class="clean-btn"
-                :disabled="!ingestionConfirmed || ingestionSubmitting || authRole !== 'admin'"
+                :disabled="!ingestionConfirmed || ingestionSubmitting || authRole !== 'admin' || (ingestionTab === 'file' && previewSummary.newCount === 0 && previewSummary.updatedCount === 0)"
                 @click="executeConfirmedIngestion"
                 :title="authRole !== 'admin' ? 'Aksi pengiriman data hanya diizinkan untuk Super Admin' : ''"
               >
                 <span v-if="ingestionSubmitting" class="spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full mr-1.5"></span>
-                <span>{{ authRole !== 'admin' ? 'Kirim Terkunci (Khusus Admin)' : 'Kirim ' + previewSummary.newCount + ' baris' }}</span>
+                <span>
+                  <template v-if="authRole !== 'admin'">Kirim Terkunci (Khusus Admin)</template>
+                  <template v-else-if="ingestionTab === 'file' && previewSummary.newCount === 0 && previewSummary.updatedCount === 0">Tidak Ada Perubahan</template>
+                  <template v-else-if="ingestionTab === 'file' && previewSummary.updatedCount > 0 && previewSummary.newCount > 0">Kirim {{ Number(previewSummary.newCount).toLocaleString('id-ID') }} baru &amp; {{ Number(previewSummary.updatedCount).toLocaleString('id-ID') }} update</template>
+                  <template v-else-if="ingestionTab === 'file' && previewSummary.updatedCount > 0">Perbarui {{ Number(previewSummary.updatedCount).toLocaleString('id-ID') }} baris</template>
+                  <template v-else>Kirim {{ Number(previewSummary.newCount).toLocaleString('id-ID') }} baris</template>
+                </span>
               </button>
             </div>
           </div>
@@ -406,8 +465,8 @@
             <div class="clean-tick">✓</div>
             <h2 style="font-size: 20px; font-weight: 700; color: var(--tx)">Data berhasil dikirim</h2>
             <p class="clean-sub" style="margin: 6px 0 20px">
-              {{ lastIngestionSuccess.newCount }} baris masuk ke <b>{{ lastIngestionSuccess.target }}</b>.
-              <span v-if="lastIngestionSuccess.dupCount > 0"> {{ lastIngestionSuccess.dupCount }} duplikat dilewati.</span>
+              <b>{{ Number(lastIngestionSuccess.newCount || 0).toLocaleString('id-ID') }}</b> baris baru<span v-if="lastIngestionSuccess.updatedCount > 0">, <b>{{ Number(lastIngestionSuccess.updatedCount).toLocaleString('id-ID') }}</b> baris diperbarui</span> pada <b>{{ lastIngestionSuccess.target }}</b>.
+              <span v-if="lastIngestionSuccess.dupCount > 0"> {{ Number(lastIngestionSuccess.dupCount).toLocaleString('id-ID') }} tidak berubah (dilewati).</span>
             </p>
 
             <!-- Rincian Hasil Ingestion per Tabel -->

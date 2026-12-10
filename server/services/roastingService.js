@@ -1,8 +1,10 @@
 const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { formatDT, uniqueJoin } = require('../utils/traceHelpers');
+const { filterConsistentBeanType } = require('../utils/roastingFilterHelper');
+const { computeMassBalance } = require('../utils/transferKopiHelper');
 
-async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, packingOutputKg, batch) {
+async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, packingOutputKg, batch, options = {}) {
   if (!siloNumbers || siloNumbers.length === 0 || !extractionStartStr) {
     return { roasting: { error: 'Tidak ada data silo degassing dari extraction untuk melacak roasting.' }, upbm: null, mass_balance: null };
   }
@@ -30,7 +32,7 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
         );
       }
       if (rows.length > 0) {
-        roastRows = rows;
+        roastRows = filterConsistentBeanType(rows);
         matchedMachine = t.machine;
         matchedTable = t.name;
         break;
@@ -39,10 +41,7 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
 
     if (roastRows.length === 0) {
       return {
-        roasting: {
-          error: `Tidak ada data roasting untuk silo [${siloNumbers.join(', ')}] sebelum ${extractionStartStr} di database MySQL.`,
-          columns: TABLE_COLUMNS_MAP['roasting_probat'] || [], raw_rows: [],
-        },
+        roasting: { error: `Tidak ada data roasting untuk silo [${siloNumbers.join(', ')}] sebelum ${extractionStartStr} di database MySQL.`, columns: TABLE_COLUMNS_MAP['roasting_probat'] || [], raw_rows: [] },
         upbm: null, mass_balance: null,
       };
     }
@@ -52,10 +51,7 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
     const modeGoreng = [...new Set(roastRows.map((r) => r['Mode Goreng']).filter(Boolean))];
     const jenisKopi = [...new Set(roastRows.map((r) => r['Jenis Kopi Mentah']).filter(Boolean))];
 
-    const siloCellCols = [
-      'SiloCell 1', 'SiloCell 2', 'SiloCell 3', 'SiloCell 4',
-      'SiloCell 5', 'SiloCell 6', 'SiloCell 7', 'SiloCell 8'
-    ];
+    const siloCellCols = ['SiloCell 1', 'SiloCell 2', 'SiloCell 3', 'SiloCell 4', 'SiloCell 5', 'SiloCell 6', 'SiloCell 7', 'SiloCell 8'];
     const usedSiloCells = [];
     let totalKopiMentah = 0, totalKopiMatang = 0;
     roastRows.forEach((r) => {
@@ -71,7 +67,6 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       if (!isNaN(v)) totalKopiMatang += v;
     });
 
-    const yieldRoastingNum = null, yieldRoastingStr = '';
     const siloCellDisplay = usedSiloCells.length > 1
       ? usedSiloCells.slice(0, -1).join(', ') + ' & ' + usedSiloCells[usedSiloCells.length - 1]
       : (usedSiloCells.length === 1 ? String(usedSiloCells[0]) : null);
@@ -89,17 +84,13 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
     };
 
     // UPBM data derived pure from MySQL tables (upbm_pengisian_silo)
-    let upbmInloadTime = null;
-    let upbmPalets = [];
-    let upbmRawRows = [];
+    let upbmInloadTime = null, upbmPalets = [], upbmRawRows = [];
     const paletShiftMap = {};
 
     if (usedSiloCells.length > 0) {
       try {
         const firstRoastDate = roastRows[0].Tanggal || roastRows[0].Stamp;
-        const lastRoastDate = roastRows[roastRows.length - 1].Tanggal || roastRows[roastRows.length - 1].Stamp;
         const firstRoastDateStr = String(firstRoastDate).split('T')[0].split(' ')[0];
-        const lastRoastDateStr = String(lastRoastDate).split('T')[0].split(' ')[0];
         const rawClean = (jenisKopi[0] || 'SK').replace(/\s+/g, '').replace(/^[0]+/, '').toUpperCase();
 
         const [psRows] = await pool.query(
@@ -181,16 +172,26 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       palets: upbmPalets, paletShiftMap, raw_rows: upbmRawRows,
     };
 
-    // Mass balance dikosongkan karena data transfer kopi matang belum ada di database
-    const mass_balance = null;
+    const mass_balance = await computeMassBalance({
+      siloNumbers, extractionStartStr,
+      extractionEndStr: options.extractionEndStr || extractionStartStr,
+      tower: options.tower,
+      totalKopiMentahRoasting: totalKopiMentah,
+      totalKopiMatangRoasting: totalKopiMatang,
+      packingOutputKg,
+    });
+    if (mass_balance) {
+      Object.assign(roasting, {
+        total_kopi_mentah_kg: mass_balance.total_kopi_mentah_kg,
+        total_kopi_matang_kg: mass_balance.total_kopi_goreng_transfer_kg,
+        yield_roasting: mass_balance.yield_roasting,
+        yield_roasting_num: mass_balance.yield_roasting_num,
+      });
+    }
 
     return { roasting, upbm, mass_balance };
   } catch (e) {
-    return {
-      roasting: { error: e.message, columns: [], raw_rows: [] },
-      upbm: null,
-      mass_balance: null,
-    };
+    return { roasting: { error: e.message, columns: [], raw_rows: [] }, upbm: null, mass_balance: null };
   }
 }
 

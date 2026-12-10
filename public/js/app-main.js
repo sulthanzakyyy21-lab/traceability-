@@ -1090,11 +1090,17 @@ createApp({
     }
 
     // Preview and Summary Data for Step 2
-    const previewSummary = reactive({ newCount: 0, dupCount: 0, errCount: 0 });
+    const previewSummary = reactive({ newCount: 0, updatedCount: 0, dupCount: 0, errCount: 0, totalChangesCount: 0, previewLimit: 100 });
+    const previewChangeFilter = ref('all');
     const previewColumns = ref([]);
     const previewRows = ref([]);
     const previewTargetInfo = ref('');
-    const lastIngestionSuccess = reactive({ newCount: 0, dupCount: 0, target: '', results: [] });
+    const lastIngestionSuccess = reactive({ newCount: 0, updatedCount: 0, dupCount: 0, target: '', results: [] });
+
+    const filteredPreviewRows = computed(() => {
+      if (previewChangeFilter.value === 'all') return previewRows.value;
+      return previewRows.value.filter((r) => r._status === previewChangeFilter.value);
+    });
 
     function setIngestionTab(tab) {
       ingestionTab.value = tab;
@@ -1109,19 +1115,33 @@ createApp({
       if (!inspectState.data) return;
       const t = inspectState.data.table;
       previewTargetInfo.value = `${t} (${inspectState.data.label || ''})`;
-      previewColumns.value = (inspectState.data.columns && inspectState.data.columns.length > 0)
-        ? inspectState.data.columns.slice(0, 8)
-        : ['No Batch', 'Tanggal', 'Parameter'];
-      const total = Number(inspectState.data.totalRows) || 1;
-      previewSummary.newCount = total;
-      previewSummary.dupCount = 0;
-      previewSummary.errCount = 0;
-      if (Array.isArray(inspectState.data.sampleRows) && inspectState.data.sampleRows.length > 0) {
-        previewRows.value = inspectState.data.sampleRows;
+      previewChangeFilter.value = 'all';
+
+      const diff = inspectState.data.uploadDiff;
+      if (diff) {
+        previewColumns.value = Array.isArray(diff.previewColumns) && diff.previewColumns.length > 0
+          ? diff.previewColumns
+          : (inspectState.data.columns || []).slice(0, 7);
+        previewSummary.newCount = Number(diff.newCount || 0);
+        previewSummary.updatedCount = Number(diff.updatedCount || 0);
+        previewSummary.dupCount = Number(diff.unchangedCount || 0);
+        previewSummary.errCount = 0;
+        previewSummary.totalChangesCount = Number(diff.totalChangesCount || 0);
+        previewSummary.previewLimit = Number(diff.previewLimit || 100);
+        previewRows.value = Array.isArray(diff.previewChanges) ? diff.previewChanges : [];
       } else {
-        previewRows.value = [
-          { 'Nama Tabel': inspectState.data.label || t, 'Baris Dideteksi': `${total} baris`, 'Kesesuaian': `${inspectState.data.matchPercentage || 100}%`, _status: 'new' }
-        ];
+        previewColumns.value = (inspectState.data.columns && inspectState.data.columns.length > 0)
+          ? inspectState.data.columns.slice(0, 8)
+          : ['No Batch', 'Tanggal', 'Parameter'];
+        const total = Number(inspectState.data.totalRows) || 1;
+        previewSummary.newCount = total;
+        previewSummary.updatedCount = 0;
+        previewSummary.dupCount = 0;
+        previewSummary.errCount = 0;
+        previewSummary.totalChangesCount = total;
+        previewRows.value = Array.isArray(inspectState.data.sampleRows) && inspectState.data.sampleRows.length > 0
+          ? inspectState.data.sampleRows
+          : [{ 'Nama Tabel': inspectState.data.label || t, 'Baris Dideteksi': `${total} baris`, 'Kesesuaian': `${inspectState.data.matchPercentage || 100}%`, _status: 'new' }];
       }
       ingestionConfirmed.value = false;
       ingestionStep.value = 2;
@@ -1154,8 +1174,10 @@ createApp({
           _status: 'new',
         }));
         previewSummary.newCount = targetList.length;
+        previewSummary.updatedCount = 0;
         previewSummary.dupCount = 0;
         previewSummary.errCount = 0;
+        previewChangeFilter.value = 'all';
       } else {
         const tObj = tables.find(t => t.key === liveSyncTarget.value);
         previewTargetInfo.value = `${liveSyncTarget.value} (${tObj?.label || ''})`;
@@ -1170,8 +1192,10 @@ createApp({
           }
         ];
         previewSummary.newCount = 1;
+        previewSummary.updatedCount = 0;
         previewSummary.dupCount = 0;
         previewSummary.errCount = 0;
+        previewChangeFilter.value = 'all';
       }
       ingestionConfirmed.value = false;
       ingestionStep.value = 2;
@@ -1191,8 +1215,10 @@ createApp({
       });
       previewRows.value = [rowObj];
       previewSummary.newCount = 1;
+      previewSummary.updatedCount = 0;
       previewSummary.dupCount = 0;
       previewSummary.errCount = 0;
+      previewChangeFilter.value = 'all';
       ingestionConfirmed.value = false;
       ingestionStep.value = 2;
     }
@@ -1208,12 +1234,14 @@ createApp({
         if (ingestionTab.value === 'file') {
           const importRes = await executeAutoImport();
           lastIngestionSuccess.newCount = importRes?.imported !== undefined ? importRes.imported : previewSummary.newCount;
+          lastIngestionSuccess.updatedCount = importRes?.updated !== undefined ? importRes.updated : previewSummary.updatedCount;
           lastIngestionSuccess.dupCount = importRes?.duplicates !== undefined ? importRes.duplicates : previewSummary.dupCount;
           lastIngestionSuccess.target = previewTargetInfo.value;
           lastIngestionSuccess.results = [{
             table: inspectState.data?.table || previewTargetInfo.value,
             label: inspectState.data?.label || previewTargetInfo.value,
             imported: lastIngestionSuccess.newCount,
+            updated: lastIngestionSuccess.updatedCount,
             duplicates: lastIngestionSuccess.dupCount,
             success: true,
             message: importRes?.message || 'Impor file Excel berhasil'
@@ -4982,6 +5010,7 @@ createApp({
       { key: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM',         sheetName: 'INPUT_TRANSAKSI_KELUAR',           flow: 'INCOMING BAHAN', pic: 'RMW', tower: 'Non-Tower', count: null },
       { key: 'upbm_data_kopi_mentah',label: 'Data Inload Kopi Mentah UPBM',sheetName: 'Cheklist Data Kopi Mentah',        flow: 'UPBM',           pic: 'RMW', tower: 'Non-Tower', count: null },
       { key: 'upbm_pengisian_silo',  label: 'Laporan Pengisian Silo UPBM', sheetName: 'Checklist Laporan Pengisian Silo', flow: 'UPBM',           pic: 'Produksi', tower: 'Non-Tower', count: null },
+      { key: 'transfer_kopi_tower',  label: 'Transfer Kopi Goreng ke Tower', sheetName: 'Sheet1',                        flow: 'ROASTING',       pic: 'Produksi', tower: 'Non-Tower', count: null },
       // FGW (Finished Goods Warehouse) (2 Tabel)
       { key: 'fgw_distribusi',       label: 'Distribusi Finished Goods (FGW)',           sheetName: 'DATABASE',           flow: 'DISTRIBUSI',           pic: 'FGW', tower: 'Non-Tower', count: null },
       { key: 'fgw_incoming_kemas',   label: 'Incoming & Pengeluaran Bahan Kemas (FGW)',  sheetName: 'DATA KEMAS PACKING', flow: 'INCOMING BAHAN KEMAS', pic: 'FGW', tower: 'Non-Tower', count: null },
@@ -5037,8 +5066,12 @@ createApp({
       const PROD_SHEETS = {
         dryer_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1848218522',
         packing_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1210746905',
+        pemakaian_kemasan_t1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1005377162',
+        proses_rework_t1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=594992676',
         dryer_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=930656929',
         packing_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=1114309754',
+        pemakaian_kemasan_t2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=937384317',
+        proses_rework_t2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=1592837047',
         extraction_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=109618920',
         evaporation_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=459520813',
         extraction_tower_2: 'https://docs.google.com/spreadsheets/d/1DILvtmlL4zIzOeMusV7AHAiIn5v2jckpuD4eLzdFFFM/edit#gid=109618920',
@@ -7068,6 +7101,8 @@ createApp({
       onSheetSingleTowerChange,
       onSheetSinglePicChange,
       previewSummary,
+      previewChangeFilter,
+      filteredPreviewRows,
       previewColumns,
       previewRows,
       previewTargetInfo,

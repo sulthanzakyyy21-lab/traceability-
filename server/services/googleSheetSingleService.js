@@ -85,8 +85,8 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   if (tableName === 'proses_rework_t1' || tableName === 'proses_rework_t2') {
     return require('./prosesReworkSyncService').syncProsesReworkTable(tableName, customSheetId);
   }
-  if (tableName === 'fgw_distribusi' || tableName === 'fgw_incoming_kemas') {
-    throw new Error(`Tabel FGW (${tableName}) tidak menggunakan Live Sync — silakan gunakan fitur Upload File.`);
+  if (tableName === 'fgw_distribusi' || tableName === 'fgw_incoming_kemas' || tableName === 'transfer_kopi_tower') {
+    throw new Error(`Tabel (${tableName}) tidak menggunakan Live Sync — silakan gunakan fitur Upload File.`);
   }
 
   // 4. Standar untuk tabel-tabel normal (Extraction, Evap, Dryer, Packing, QC, PA)

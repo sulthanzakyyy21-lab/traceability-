@@ -6,6 +6,7 @@ const { QC_TABLES_BY_TOWER, getSpreadsheetId, fetchGoogleSheetBuffer } = require
 const { TABLE_METADATA } = require('../tableConfig');
 const { reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
 const { getSpreadsheetFingerprint } = require('./sheetMetadataService');
+const { canSkipByModifiedTime, saveSheetModifiedTime } = require('./sheetSyncCacheService');
 
 async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = false, lastSyncTime = 0, cancelOpts = {}) {
   const { signal, isCancelled } = cancelOpts;
@@ -20,6 +21,17 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
       const [r] = await pool.query(`SELECT 1 FROM \`${tbl}\` LIMIT 1`);
       if (r.length === 0) { hasEmpty = true; break; }
     } catch {}
+  }
+
+  reportSyncTableStart(tables[0] || `qc_t${towerKey}`, `Memeriksa pembaruan QC Tower ${towerKey}...`, 'QC');
+  const driveCheck = await canSkipByModifiedTime(targetId, tables, { isQc: true, force, signal });
+  if (driveCheck.skip) {
+    const results = tables.map((tbl) => {
+      reportSyncTableStart(tbl, TABLE_METADATA[tbl]?.label || TABLE_METADATA[tbl]?.title || tbl, 'QC');
+      reportSyncTableDone(0, 0);
+      return { table: tbl, tower: `Tower ${towerKey}`, imported: 0, duplicates: 0, message: 'Data spreadsheet mutakhir (tidak ada perubahan).', success: true };
+    });
+    return { tower: towerKey, sheetId: targetId, results, imported: 0, duplicates: 0 };
   }
 
   reportSyncTableStart(tables[0] || `qc_t${towerKey}`, `Mengunduh Spreadsheet QC Tower ${towerKey}...`, 'QC');
@@ -80,6 +92,9 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
     }
   }
 
+  if (!isCancelled?.() && results.length > 0 && results.every((r) => r.success)) {
+    await saveSheetModifiedTime(targetId, driveCheck.modifiedTime);
+  }
   return { tower: towerKey, sheetId: targetId, results, imported, duplicates };
 }
 

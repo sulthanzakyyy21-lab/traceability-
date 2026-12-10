@@ -109,20 +109,27 @@ async function syncProsesReworkTable(tableName, customSheetId = null) {
   };
 }
 
-async function syncReworkForProduksi(activeTower, allResults) {
+async function syncReworkForProduksi(activeTower, allResults, sharedCtx = {}) {
   const { reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
   const list = [];
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '1') list.push('proses_rework_t1');
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '2') list.push('proses_rework_t2');
   let imported = 0, duplicates = 0;
   for (const tbl of list) {
-    reportSyncTableStart(tbl, REWORK_CFG[tbl].label, 'Produksi');
+    const cfg = REWORK_CFG[tbl];
+    reportSyncTableStart(tbl, cfg.label, 'Produksi');
     try {
-      const r = await syncProsesReworkTable(tbl);
+      if (sharedCtx.skipSheets?.has(cfg.sheetId)) {
+        allResults.push({ table: tbl, label: cfg.label, pic: 'Produksi', tower: cfg.tower, imported: 0, duplicates: 0, message: 'Data spreadsheet mutakhir (tidak ada perubahan).', success: true });
+        reportSyncTableDone(0, 0);
+        continue;
+      }
+      const existingBuf = sharedCtx.buffers?.[cfg.sheetId] || null;
+      const r = await syncProsesReworkTable(tbl, null, existingBuf);
       allResults.push(r); imported += r.imported || 0; duplicates += r.duplicates || 0;
       reportSyncTableDone(r.imported, r.duplicates);
     } catch (err) {
-      allResults.push({ table: tbl, label: REWORK_CFG[tbl].label, pic: 'Produksi', tower: REWORK_CFG[tbl].tower, imported: 0, duplicates: 0, message: err.message, success: false });
+      allResults.push({ table: tbl, label: cfg.label, pic: 'Produksi', tower: cfg.tower, imported: 0, duplicates: 0, message: err.message, success: false });
       reportSyncTableDone(0, 0);
     }
   }

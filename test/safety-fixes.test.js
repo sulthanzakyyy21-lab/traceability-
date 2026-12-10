@@ -365,4 +365,90 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     }
   });
 
+  test('FIX-10: filterConsistentBeanType membuang baris roasting dengan jenis biji mentah berbeda (kasus A462/26)', () => {
+    const { extractBeanTypeCodes, filterConsistentBeanType } = require('../server/utils/roastingFilterHelper');
+    assert.deepStrictEqual(extractBeanTypeCodes('019 VP'), ['19']);
+    assert.deepStrictEqual(extractBeanTypeCodes('019 VO & 019 VP'), ['19']);
+    assert.deepStrictEqual(extractBeanTypeCodes('018 IN'), ['18']);
+    assert.deepStrictEqual(extractBeanTypeCodes('18 LT'), ['18']);
+
+    const rows = [
+      { id: 1, 'Mode Goreng': 'TRC', 'Jenis Kopi Mentah': '019 VP' },
+      { id: 2, 'Mode Goreng': 'TRC', 'Jenis Kopi Mentah': '019 VO' },
+      { id: 3, 'Mode Goreng': 'TRC', 'Jenis Kopi Mentah': '019 VO & 019 VP' },
+      { id: 4, 'Mode Goreng': 'TIC 18 QC', 'Jenis Kopi Mentah': '018 IN' },
+    ];
+    const filtered = filterConsistentBeanType(rows);
+    assert.deepStrictEqual(filtered.map((r) => r.id), [1, 2, 3]);
+  });
+
+  test('FIX-11: sanitizeTransferKopiRow dan computeMassBalance menghitung konversi & Rasio IC sesuai rumus RND316', async () => {
+    const { sanitizeTransferKopiRow, computeMassBalance } = require('../server/utils/transferKopiHelper');
+    assert.deepStrictEqual(
+      sanitizeTransferKopiRow(['10/25/2026', '20:39:11', '4', '1', '151.2']),
+      ['2026-10-25', '20:39:11', 4, 1, 151.2]
+    );
+    assert.strictEqual(sanitizeTransferKopiRow(['', '20:39:11', '4', '1', '151.2']), null);
+
+    const origQuery = pool.query;
+    pool.query = async () => [[
+      { tanggal: '2026-10-25', jam: '20:39:11', sumber: 4, tujuan: 1, berat: '5098.300' },
+      { tanggal: '2026-10-26', jam: '11:03:36', sumber: 4, tujuan: 1, berat: '5000.000' },
+    ]];
+    try {
+      const mb = await computeMassBalance({
+        siloNumbers: [1, 4],
+        extractionStartStr: '2026-10-25 20:51:00',
+        extractionEndStr: '2026-10-26 12:43:59',
+        tower: '1',
+        totalKopiMentahRoasting: 11352.7,
+        totalKopiMatangRoasting: 10098.3,
+        packingOutputKg: 5160,
+      });
+      assert.strictEqual(mb.total_kopi_goreng_transfer_kg, 10098.3);
+      assert.strictEqual(mb.total_kopi_mentah_kg, 11352.7);
+      assert.strictEqual(mb.yield_roasting_num, 88.95);
+      assert.strictEqual(mb.icRatio, 2.2);
+      assert.strictEqual(mb.total_output_produk_kg, 5160);
+    } finally {
+      pool.query = origQuery;
+    }
+  });
+
+  test('FIX-12: canSkipByModifiedTime hanya skip jika bukan force, tabel terisi, dan modifiedTime sama', async () => {
+    const { canSkipByModifiedTime } = require('../server/services/sheetSyncCacheService');
+    const origQuery = pool.query;
+    const origFetch = global.fetch;
+
+    try {
+      // Case 1: force = true -> never skip
+      const forceRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: true });
+      assert.strictEqual(forceRes.skip, false);
+
+      // Case 2: empty table -> never skip
+      pool.query = async () => [[]];
+      const emptyRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: false });
+      assert.strictEqual(emptyRes.skip, false);
+
+      // Case 3: populated table + matching modifiedTime -> skip
+      global.fetch = async () => ({ ok: true, json: async () => ({ modifiedTime: '2026-12-10T08:00:00.000Z' }) });
+      pool.query = async (sql) => {
+        if (String(sql).includes('sync_sheet_meta')) return [[{ modified_time: '2026-12-10T08:00:00.000Z' }]];
+        return [[{ 1: 1 }]];
+      };
+      const skipRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: false });
+      assert.strictEqual(skipRes.skip, true);
+      assert.strictEqual(skipRes.modifiedTime, '2026-12-10T08:00:00.000Z');
+
+      // Case 4: modifiedTime changed -> do not skip, return new modifiedTime
+      global.fetch = async () => ({ ok: true, json: async () => ({ modifiedTime: '2026-12-10T09:00:00.000Z' }) });
+      const changedRes = await canSkipByModifiedTime('sheet_1', ['packing_tower_1'], { force: false });
+      assert.strictEqual(changedRes.skip, false);
+      assert.strictEqual(changedRes.modifiedTime, '2026-12-10T09:00:00.000Z');
+    } finally {
+      pool.query = origQuery;
+      global.fetch = origFetch;
+    }
+  });
+
 });

@@ -38,6 +38,9 @@ async function getExtractionFlow(batch, tahun, tower) {
     const pad = (n) => String(n).padStart(2, '0');
     const timeT = extractTime(first['Start Extraction']) || '00:00';
     const extractionStartStr = `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${timeT}:00`;
+    const endDateObj = new Date(new Date(last.Tanggal).getTime() + 30000);
+    const timeEnd = extractTime(last['Stop Extraction']) || '23:59';
+    const extractionEndStr = `${endDateObj.getFullYear()}-${pad(endDateObj.getMonth() + 1)}-${pad(endDateObj.getDate())} ${timeEnd}:59`;
 
     return {
       table: extTable,
@@ -54,6 +57,7 @@ async function getExtractionFlow(batch, tahun, tower) {
       raw_rows: rows,
       siloNumbers,
       extractionStartStr,
+      extractionEndStr,
     };
   } catch (e) {
     return { error: e.message, columns: [], raw_rows: [], siloNumbers: [], extractionStartStr: null };

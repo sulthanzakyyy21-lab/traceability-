@@ -4,6 +4,7 @@ const pool = require('../db');
 const { bulkInsertExcelData } = require('./excelService');
 const { DEFAULT_PA_SHEET_ID, PA_TABLE_METADATA, fetchGoogleSheetBuffer } = require('../config/sheetConfig');
 const { reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
+const { canSkipByModifiedTime, saveSheetModifiedTime } = require('./sheetSyncCacheService');
 
 async function syncAllPaTables(options = {}) {
   const { tower = 'all', force = false, customSheetId = null, signal, isCancelled } = options;
@@ -17,6 +18,18 @@ async function syncAllPaTables(options = {}) {
     if (tower === '2' && meta.tower === 'Tower 2') return true;
     return false;
   });
+
+  reportSyncTableStart(targetTables[0] || 'pa_tables', 'Memeriksa pembaruan Divisi PA...', 'PA');
+  const driveCheck = await canSkipByModifiedTime(targetId, targetTables, { isQc: true, force, signal });
+  if (driveCheck.skip) {
+    const results = targetTables.map((tbl) => {
+      const meta = PA_TABLE_METADATA[tbl];
+      reportSyncTableStart(tbl, meta.label || meta.title || tbl, 'PA');
+      reportSyncTableDone(0, 0);
+      return { table: tbl, label: meta.label, tower: meta.tower, sheetName: meta.sheetName, imported: 0, duplicates: 0, message: 'Data spreadsheet mutakhir (tidak ada perubahan).', success: true };
+    });
+    return { division: 'pa', sheetId: targetId, totalTables: targetTables.length, imported: 0, duplicates: 0, results, success: true };
+  }
 
   reportSyncTableStart(targetTables[0] || 'pa_tables', 'Mengunduh Spreadsheet Divisi PA...', 'PA');
   const buffer = await fetchGoogleSheetBuffer(targetId, { isQc: true, signal });
@@ -61,6 +74,9 @@ async function syncAllPaTables(options = {}) {
     }
   }
 
+  if (!isCancelled?.() && results.length > 0 && results.every((r) => r.success)) {
+    await saveSheetModifiedTime(targetId, driveCheck.modifiedTime);
+  }
   return {
     division: 'pa',
     sheetId: targetId,
