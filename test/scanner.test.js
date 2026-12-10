@@ -549,4 +549,45 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(scanner.animBarWidths.Produksi_error, 50);
   });
 
+  test('SCAN-18: Upload diff by sheet_row akurat untuk file identik (0 baru), edit kolom (update), dan baris baru', async () => {
+    const db = require('../server/db');
+    const origQuery = db.query;
+    const cols = ['tgl_kedatangan', 'nama_barang', 'sisa_saldo', 'tanggal_keluar'];
+    const mockExisting = [
+      { id: 101, sheet_row: 5, tgl_kedatangan: '2026-03-01', nama_barang: 'Plastik', sisa_saldo: '100.00', tanggal_keluar: null },
+      { id: 102, sheet_row: 6, tgl_kedatangan: '2026-03-02', nama_barang: 'Karton', sisa_saldo: '50.00', tanggal_keluar: null },
+    ];
+    db.query = async (sql) => {
+      if (/SHOW COLUMNS/i.test(sql) || /INFORMATION_SCHEMA/i.test(sql)) return [[{ COLUMN_NAME: 'sheet_row' }]];
+      return [mockExisting];
+    };
+    try {
+      const { computeUploadDiffBySheetRow } = require('../server/services/excelUploadDiffService');
+
+      // 1. File sama persis -> 0 baru, 0 update, 2 duplikat
+      const same = await computeUploadDiffBySheetRow('fgw_incoming_kemas', cols, [
+        ['2026-03-01', 'Plastik', 100, null],
+        ['2026-03-02', 'Karton', 50, null],
+      ], [5, 6]);
+      assert.strictEqual(same.toInsert.length, 0);
+      assert.strictEqual(same.toUpdateRows.length, 0);
+      assert.strictEqual(same.dbDuplicates, 2);
+
+      // 2. Edit baris #6 + tambah baris #7 -> 1 baru, 1 update (kolom sisa_saldo & tanggal_keluar), 1 tidak berubah
+      const mixed = await computeUploadDiffBySheetRow('fgw_incoming_kemas', cols, [
+        ['2026-03-01', 'Plastik', 100, null],
+        ['2026-03-02', 'Karton', 30, '2026-03-10'],
+        ['2026-03-11', 'Kabelties', 200, null],
+      ], [5, 6, 7]);
+      assert.strictEqual(mixed.dbDuplicates, 1);
+      assert.strictEqual(mixed.toUpdateRows.length, 1);
+      assert.strictEqual(mixed.toUpdateRows[0].id, 102);
+      assert.deepStrictEqual(mixed.toUpdateRows[0].changedCols.map((c) => c.col), ['sisa_saldo', 'tanggal_keluar']);
+      assert.strictEqual(mixed.toInsert.length, 1);
+      assert.strictEqual(mixed.toInsert[0].sheetRow, 7);
+    } finally {
+      db.query = origQuery;
+    }
+  });
+
 });

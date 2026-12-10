@@ -5,7 +5,8 @@ const xlsx = require('xlsx');
 const pool = require('../db');
 const { ALLOWED_TABLES, TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { TableNameParamSchema, PicRowsQuerySchema, InspectBodySchema } = require('../schemas/importSchema');
-const { inspectExcelWorkbook, bulkInsertExcelData } = require('../services/excelService');
+const { inspectExcelWorkbook, bulkInsertExcelData, sanitizePackingRow, excelCellToString } = require('../services/excelService');
+const { inspectExcelWithDiff } = require('../services/excelUploadDiffService');
 const { verifyToken, optionalToken, requireRole } = require('../middleware/auth');
 const { recordAuditLog } = require('../services/auditLogService');
 const { requireRecentBackup } = require('../services/backupService');
@@ -28,7 +29,7 @@ router.post('/inspect', verifyToken, requireRole('admin'), upload.single('file')
       return res.status(400).json({ error: 'File biner/teks tidak valid: bukan format arsip Excel atau CSV resmi (.xlsx/.xls/.csv).' });
     }
     const b = InspectBodySchema.safeParse(req.body);
-    res.json(inspectExcelWorkbook(req.file.buffer, b.success ? b.data.pic : null, b.success ? b.data.tower : null));
+    res.json(await inspectExcelWithDiff(req.file.buffer, b.success ? b.data.pic : null, b.success ? b.data.tower : null, { inspectExcelWorkbook, sanitizePackingRow, excelCellToString }));
   } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat inspeksi file.' }); }
 });
 
@@ -40,9 +41,7 @@ router.post('/:tableName', verifyToken, requireRole('admin'), upload.single('fil
     if (!validateSpreadsheetUpload(req.file.buffer, req.file.originalname)) {
       return res.status(400).json({ error: 'File biner/teks tidak valid: bukan format arsip Excel atau CSV resmi (.xlsx/.xls/.csv).' });
     }
-    const result = await bulkInsertExcelData(v.data.tableName, req.file.buffer, null, {
-      fullSheetSync: v.data.tableName === 'fgw_distribusi',
-    });
+    const result = await bulkInsertExcelData(v.data.tableName, req.file.buffer, null, { uploadUpdateBySheetRow: v.data.tableName !== 'transfer_kopi_tower' });
     await recordAuditLog({
       userId: req.user?.id, username: req.user?.username, role: req.user?.role,
       action: 'BULK_IMPORT', tableName: v.data.tableName, reason: `Upload ${req.file.originalname}`,

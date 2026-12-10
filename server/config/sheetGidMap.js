@@ -15,6 +15,10 @@ const PROD_GIDS = {
   roasting_probat: '278977620',
   roasting_scolari_1: '1951169402',
   roasting_scolari_2: '1556010409',
+  pemakaian_kemasan_t1: '1005377162',
+  pemakaian_kemasan_t2: '937384317',
+  proses_rework_t1: '594992676',
+  proses_rework_t2: '1592837047',
 };
 
 const QC_T1_GIDS = {

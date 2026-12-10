@@ -144,6 +144,15 @@ const TABLE_METADATA = {
     targetSheet: 'Checklist Proses Rework - T2',
     keywords: ['make up ke', 'total penimbangan bahan rework', 'no karton ke - 1'],
   },
+  transfer_kopi_tower: {
+    key: 'transfer_kopi_tower',
+    label: 'Transfer Kopi Goreng ke Tower',
+    flow: 'ROASTING',
+    pic: 'Produksi',
+    tower: 'Non-Tower',
+    sheetKeyword: 'sheet1',
+    keywords: ['tanggal', 'jam', 'sumber', 'tujuan', 'berat'],
+  },
 };
 
 module.exports = { TABLE_METADATA };

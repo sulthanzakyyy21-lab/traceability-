@@ -107,20 +107,27 @@ async function syncPemakaianKemasanTable(tableName, customSheetId = null, existi
   };
 }
 
-async function syncKemasanForProduksi(activeTower, allResults) {
+async function syncKemasanForProduksi(activeTower, allResults, sharedCtx = {}) {
   const { reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
   const list = [];
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '1') list.push('pemakaian_kemasan_t1');
   if (activeTower === 'all' || activeTower === 'both' || activeTower === '2') list.push('pemakaian_kemasan_t2');
   let imported = 0, duplicates = 0;
   for (const tbl of list) {
-    reportSyncTableStart(tbl, KEMAS_CFG[tbl].label, 'Produksi');
+    const cfg = KEMAS_CFG[tbl];
+    reportSyncTableStart(tbl, cfg.label, 'Produksi');
     try {
-      const r = await syncPemakaianKemasanTable(tbl);
+      if (sharedCtx.skipSheets?.has(cfg.sheetId)) {
+        allResults.push({ table: tbl, label: cfg.label, pic: 'Produksi', tower: cfg.tower, imported: 0, duplicates: 0, message: 'Data spreadsheet mutakhir (tidak ada perubahan).', success: true });
+        reportSyncTableDone(0, 0);
+        continue;
+      }
+      const existingBuf = sharedCtx.buffers?.[cfg.sheetId] || null;
+      const r = await syncPemakaianKemasanTable(tbl, null, existingBuf);
       allResults.push(r); imported += r.imported || 0; duplicates += r.duplicates || 0;
       reportSyncTableDone(r.imported, r.duplicates);
     } catch (err) {
-      allResults.push({ table: tbl, label: KEMAS_CFG[tbl].label, pic: 'Produksi', tower: KEMAS_CFG[tbl].tower, imported: 0, duplicates: 0, message: err.message, success: false });
+      allResults.push({ table: tbl, label: cfg.label, pic: 'Produksi', tower: cfg.tower, imported: 0, duplicates: 0, message: err.message, success: false });
       reportSyncTableDone(0, 0);
     }
   }

@@ -4,10 +4,12 @@ const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { excelValueToString, findSheetAndColMapping, inspectExcelWorkbook } = require('../utils/inspectHelper');
 const { buildSignature } = require('./excelDeduplication');
 const { computeExcelDiff, deleteStaleRows, applySheetRowUpdates, applyRowUpdates } = require('./excelDiffSync');
+const { computeUploadDiffBySheetRow, applyInPlaceUpdates } = require('./excelUploadDiffService');
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
 const { syncAndScanExcelTable } = require('./syncScannerBridge');
 const { sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow } = require('../utils/distribusiImportHelper');
+const { ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
 
 function sanitizePackingRow(rowVals) {
   const pb = parseInt(rowVals[6]);
@@ -50,6 +52,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const range = xlsx.utils.decode_range(sheet['!ref']);
   if (range.e.r <= headerRow) return { imported: 0, duplicates: 0, message: 'File hanya memiliki baris header tanpa data.' };
 
+  if (tableName === 'transfer_kopi_tower') await ensureTransferKopiTable();
   await ensureSheetRowColumn(tableName);
 
   const isPacking = tableName.startsWith('packing_');
@@ -57,10 +60,11 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const isEvap = tableName.startsWith('evaporation_');
   const isFgwDistribusi = tableName === 'fgw_distribusi';
   const isFgwIncomingKemas = tableName === 'fgw_incoming_kemas';
+  const isTransferKopi = tableName === 'transfer_kopi_tower';
 
   const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
     sheet, columns, colMapping, headerRow + 1, range.e.r,
-    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, excelCellToString }
+    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }
   );
 
   if (incomingRows.length === 0) {
@@ -82,20 +86,22 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
     return { imported: 0, duplicates: inBatchDuplicates, table: tableName, message: 'Tidak ada baris data unik untuk diproses. Database tidak diubah.' };
   }
 
+  const uploadUpdateBySheetRow = Boolean(options && options.uploadUpdateBySheetRow);
   const allowDelete = fullSheetSync && options.allowDelete !== false && rejectedRows.length === 0;
-  const { toInsert, toUpdateRows = [], toDeleteIds, sheetRowUpdates, dbDuplicates } = await computeExcelDiff(
-    tableName, columns, rowsToProcess, rowSheetNums,
-    { fullSheetSync, allowDelete, hasRejectedRows: rejectedRows.length > 0 }
-  );
+  const diffRes = uploadUpdateBySheetRow
+    ? await computeUploadDiffBySheetRow(tableName, columns, rowsToProcess, rowSheetNums)
+    : await computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums, { fullSheetSync, allowDelete, hasRejectedRows: rejectedRows.length > 0 });
+  const { toInsert, toUpdateRows = [], toDeleteIds = [], sheetRowUpdates = [], dbDuplicates = 0 } = diffRes;
 
   if (toInsert.length === 0 && toUpdateRows.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {
     await syncAndScanExcelTable(tableName, workbook, rejectedRows);
     return {
       imported: 0,
+      updated: 0,
       duplicates: inBatchDuplicates + dbDuplicates,
       rejected: rejectedRows.length,
       table: tableName,
-      message: `Semua data dari file sudah tersimpan di database ${tableName} (tidak ada baris baru yang perlu ditambahkan).`,
+      message: `Semua data dari file sudah tersimpan di database ${tableName} (0 baris baru, 0 diperbarui).`,
     };
   }
 
@@ -120,7 +126,9 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
       totalUpdated += Math.max(0, chunkUp);
     }
     await applySheetRowUpdates(conn, tableName, sheetRowUpdates);
-    totalUpdated += await applyRowUpdates(conn, tableName, columns, toUpdateRows);
+    totalUpdated += uploadUpdateBySheetRow
+      ? await applyInPlaceUpdates(conn, tableName, columns, toUpdateRows)
+      : await applyRowUpdates(conn, tableName, columns, toUpdateRows);
     await conn.commit();
 
     const parts = [];
@@ -133,7 +141,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
 
     await syncAndScanExcelTable(tableName, workbook, rejectedRows);
 
-    return { imported: totalInserted, updated: totalUpdated, deleted: totalDeleted, duplicates: inBatchDuplicates, rejected: rejectedRows.length, table: tableName, message: msg };
+    return { imported: totalInserted, updated: totalUpdated, deleted: totalDeleted, duplicates: inBatchDuplicates + dbDuplicates, rejected: rejectedRows.length, table: tableName, message: msg };
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -142,4 +150,4 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   }
 }
 
-module.exports = { excelValueToString, inspectExcelWorkbook, bulkInsertExcelData };
+module.exports = { excelValueToString, inspectExcelWorkbook, bulkInsertExcelData, sanitizePackingRow, excelCellToString };

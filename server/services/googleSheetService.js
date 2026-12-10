@@ -1,12 +1,8 @@
-const crypto = require('crypto');
-const xlsx = require('xlsx');
-const pool = require('../db');
-const { bulkInsertExcelData } = require('./excelService');
 const { syncTowerTables } = require('./googleSheetQcService');
 const { getSyncStatus, updateLiveSyncProgress, beginSyncSession, endSyncSession, isSyncCancelled } = require('./googleSheetStatusService');
-const { syncRoastingTableByName } = require('./roastingSyncService');
+const { syncProduksiDivision } = require('./googleSheetProduksiService');
 const { syncRmwDivision } = require('./googleSheetRmwService');
-const { DEFAULT_PROD_SHEETS, PROD_TABLE_MAP, QC_TABLES_BY_TOWER, getSpreadsheetId, getTableSheetUrl, fetchGoogleSheetBuffer } = require('../config/sheetConfig');
+const { DEFAULT_PROD_SHEETS, PROD_TABLE_MAP, QC_TABLES_BY_TOWER, getSpreadsheetId, getTableSheetUrl } = require('../config/sheetConfig');
 const { hasEmptyTablesInScope, computeExpectedSyncCount, reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
 
 let syncState = { lastSyncTime: null, isSyncing: false, lastSummary: null };
@@ -16,62 +12,15 @@ const SYNC_COOLDOWN_MS = 2 * 60 * 1000;
 const SYNC_FORCE_AFTER_MS = 30 * 60 * 1000;
 
 async function executeUnifiedSync({ division = 'all', tower = 'all', customSheetId = null, force = false } = {}) {
-  const startTime = Date.now(), now = startTime, signal = beginSyncSession();
+  const startTime = Date.now(), signal = beginSyncSession();
   let allResults = [], totalImported = 0, totalDuplicates = 0;
-  const workbookCache = {}, fingerprintCache = {};
   const expectedTotal = computeExpectedSyncCount(division, tower);
   updateLiveSyncProgress({ isSyncing: true, totalCount: expectedTotal, completedCount: 0, totalImported: 0, totalDuplicates: 0, startedAt: startTime, currentDivision: division });
   try {
     if (division === 'all' || division === 'produksi') {
-      const activeTower = String(tower).toLowerCase();
-      for (const [tblKey, config] of Object.entries(PROD_TABLE_MAP)) {
-        if (isSyncCancelled()) break;
-        if (activeTower === '1' && config.tower !== 'Tower 1') continue;
-        if (activeTower === '2' && config.tower !== 'Tower 2') continue;
-        if ((activeTower === 'non-tower' || activeTower === 'nontower') && config.tower !== 'Non-Tower') continue;
-
-        if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo') continue;
-        reportSyncTableStart(tblKey, config.title, 'Produksi');
-        try {
-          if (['roasting_probat', 'roasting_scolari_1', 'roasting_scolari_2'].includes(tblKey)) {
-            const rRes = await syncRoastingTableByName(tblKey, force);
-            allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: rRes.imported || 0, duplicates: rRes.updated || 0, message: rRes.message, success: true });
-            totalImported += rRes.imported || 0; totalDuplicates += rRes.updated || 0;
-            reportSyncTableDone(rRes.imported, rRes.updated);
-            continue;
-          }
-
-          const [cntRows] = await pool.query(`SELECT 1 FROM \`${tblKey}\` LIMIT 1`);
-          const isDbEmpty = cntRows.length === 0;
-          if (!workbookCache[config.sheetId]) {
-            for (const k of Object.keys(workbookCache)) delete workbookCache[k];
-            const buffer = await fetchGoogleSheetBuffer(config.sheetId, { signal });
-            const bufHash = crypto.createHash('md5').update(buffer).digest('hex');
-            fingerprintCache[config.sheetId] = bufHash;
-            workbookCache[config.sheetId] = xlsx.read(buffer, { type: 'buffer', cellDates: true, cellNF: true, cellText: true });
-          }
-          const cacheKey = `${config.sheetId}:${tblKey}`, bufHash = fingerprintCache[config.sheetId];
-          const forceByTime = (now - (lastSyncByScope[`${division}:${tower}`] || 0)) > SYNC_FORCE_AFTER_MS;
-          const unchanged = !force && !forceByTime && !isDbEmpty && Boolean(bufHash && sheetBufferHashes[cacheKey] === bufHash);
-          if (unchanged) {
-            allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: 0, duplicates: 0, message: 'Data spreadsheet mutakhir (tidak ada perubahan).', success: true });
-            reportSyncTableDone(0, 0);
-            continue;
-          }
-
-          const res = await bulkInsertExcelData(tblKey, workbookCache[config.sheetId], config.sheetName, { fullSheetSync: true });
-          if (bufHash) sheetBufferHashes[cacheKey] = bufHash;
-          allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: res.imported || 0, duplicates: res.duplicates || 0, message: res.message, success: true });
-          totalImported += res.imported || 0; totalDuplicates += res.duplicates || 0;
-          reportSyncTableDone(res.imported, res.duplicates);
-        } catch (err) {
-          if (isSyncCancelled() || err.name === 'AbortError') break;
-          allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: 0, duplicates: 0, message: err.message, success: false });
-          reportSyncTableDone(0, 0);
-        }
-      }
-      if (!isSyncCancelled()) { const kr = await require('./pemakaianKemasSyncService').syncKemasanForProduksi(activeTower, allResults); const rr = await require('./prosesReworkSyncService').syncReworkForProduksi(activeTower, allResults); totalImported += kr.imported + rr.imported; totalDuplicates += kr.duplicates + rr.duplicates; }
-      for (const k of Object.keys(workbookCache)) delete workbookCache[k];
+      const prodRes = await syncProduksiDivision({ tower, force, signal, allResults, sheetBufferHashes });
+      totalImported += prodRes.imported;
+      totalDuplicates += prodRes.duplicates;
     }
 
     if (!isSyncCancelled() && (division === 'all' || division === 'qc')) {

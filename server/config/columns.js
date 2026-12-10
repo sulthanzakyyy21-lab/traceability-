@@ -89,6 +89,8 @@ const TABLE_COLUMNS_MAP = {
     'Susut Goreng %', 'Keterangan', 'Nama Petugas',
   ],
 
+  transfer_kopi_tower: ['tanggal', 'jam', 'sumber', 'tujuan', 'berat'],
+
   packing_tower_1: [
     'stamp', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'batch', 'pin', 'nama_produk',
     'ok_box', 'hold_box', 'bo_box', 'bo_kg', 'waste_dust_collector_kg', 'waste_metal_separator_kg',

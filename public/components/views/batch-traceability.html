@@ -1150,29 +1150,22 @@
                   </div>
                 </div>
 
-                <!-- Petugas PIC (RMW & QC Terintegrasi) -->
+                <!-- Petugas PIC Operasional / Produksi (Hanya PIC milik blok ini) -->
                 <div
-                  v-if="formatMetricVal(flow.pic?.operasional) || formatMetricVal(flow.pic?.qc) || (getProdRole(flow) === 'PA' && formatMetricVal(flow.pic?.pa))"
+                  v-if="formatMetricVal(flow.pic?.operasional) || (getProdRole(flow) === 'PA' && formatMetricVal(flow.pic?.pa))"
                   class="slide-up-item mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
                   :class="getProdRole(flow) === 'PA' ? 'border-blue-200' : 'border-emerald-200'"
                   :style="{ animationDelay: (0.14 + Math.min((flow.fields?.length || flow.sections?.[0]?.fields?.length || 4), 6) * 0.055).toFixed(3) + 's' }">
                   <div class="flex flex-wrap items-center gap-3">
                     <div
-                      v-if="formatMetricVal(flow.pic?.operasional || flow.pic?.pa)"
+                      v-if="formatMetricVal(getProdRole(flow) === 'PA' ? (flow.pic?.pa || flow.pic?.operasional) : flow.pic?.operasional)"
                       class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white shadow-2xs border"
                       :class="getProdRole(flow) === 'PA' ? 'border-blue-300 text-blue-950' : 'border-emerald-300 text-emerald-950'">
                       <span class="w-2 h-2 rounded-full shrink-0" :class="getProdRole(flow) === 'PA' ? 'bg-blue-600' : 'bg-emerald-600'"></span>
                       <span class="text-[11px] font-bold uppercase tracking-wide" :class="getProdRole(flow) === 'PA' ? 'text-blue-900' : 'text-emerald-900'">Petugas {{
                         getProdRole(flow) }}:</span>
                       <strong class="font-black text-xs sm:text-sm tracking-tight break-words" :class="getProdRole(flow) === 'PA' ? 'text-blue-950' : 'text-emerald-950'">{{
-                        formatMetricVal(flow.pic?.operasional || flow.pic?.pa) }}</strong>
-                    </div>
-                    <div v-if="formatMetricVal(flow.pic?.qc)"
-                      class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-950 shadow-2xs">
-                      <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
-                      <span class="text-[11px] font-bold text-amber-900 uppercase tracking-wide">Petugas QC:</span>
-                      <strong class="font-black text-amber-950 text-xs sm:text-sm tracking-tight break-words">{{
-                        formatMetricVal(flow.pic.qc) }}</strong>
+                        formatMetricVal(getProdRole(flow) === 'PA' ? (flow.pic?.pa || flow.pic?.operasional) : flow.pic?.operasional) }}</strong>
                     </div>
                   </div>
                 </div>

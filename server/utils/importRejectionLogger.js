@@ -50,7 +50,7 @@ function isBadDateText(val) {
   return typeof val === 'string' && (/^\d{4}-00(-00)?/.test(val) || /-00-/.test(val) || val.endsWith('-00') || val.startsWith('0000-00-00'));
 }
 
-function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endRow, { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, excelCellToString }) {
+function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endRow, { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }) {
   const incomingRows = [], sheetRowNumbers = [], rejectedRows = [];
   const todayStr = getTodayWibDateString();
   const stampIdx = columns.findIndex((c) => c.toLowerCase().trim() === 'stamp');
@@ -159,6 +159,11 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
 
     if (isFgwIncomingKemas && typeof sanitizeFgwIncomingKemasRow === 'function') {
       rowVals = sanitizeFgwIncomingKemasRow(rowVals);
+      if (!rowVals) continue;
+    }
+
+    if (isTransferKopi && typeof sanitizeTransferKopiRow === 'function') {
+      rowVals = sanitizeTransferKopiRow(rowVals);
       if (!rowVals) continue;
     }
 

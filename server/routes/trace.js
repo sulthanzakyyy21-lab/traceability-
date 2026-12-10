@@ -137,12 +137,14 @@ router.get('/', async (req, res) => {
     result.extraction = extractionResult;
 
     // 4. Roasting, UPBM, and Mass Balance stage
+    const packingMassBalanceKg = (result.packing?.output_status?.startsWith('OK') ? Number(result.packing?.bo_kg || 0) : 0) + Number(result.packing?.total_output_kg || 0);
     const roastResult = await getRoastingFlow(
       extractionResult.siloNumbers,
       extractionResult.extractionStartStr,
       result.input.totalOutput,
-      result.packing?.total_output_kg,
-      batch
+      packingMassBalanceKg,
+      batch,
+      { tower: effectiveTower, extractionEndStr: extractionResult.extractionEndStr }
     );
     result.roasting = roastResult.roasting;
     result.upbm = roastResult.upbm;
