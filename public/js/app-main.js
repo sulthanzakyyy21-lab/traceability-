@@ -837,6 +837,7 @@ createApp({
     }
     const tracing = ref(false);
     const traceError = ref('');
+    const rescanningBlockedBatch = ref(false);
     const traceResult = ref(null);
     const dbConnected = ref(true);
 
@@ -1732,6 +1733,30 @@ createApp({
       inspectActiveCellValue.value = `${col}: ${formatted || '-'}`;
     }
 
+    function getLongestContiguousRowRange(rowNums) {
+      const sorted = [...new Set(rowNums.filter(n => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+      if (sorted.length === 0) return null;
+      let bestStart = sorted[0], bestEnd = sorted[0];
+      let curStart = sorted[0], curEnd = sorted[0];
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i] === curEnd + 1) {
+          curEnd = sorted[i];
+        } else {
+          if ((curEnd - curStart) > (bestEnd - bestStart)) {
+            bestStart = curStart;
+            bestEnd = curEnd;
+          }
+          curStart = sorted[i];
+          curEnd = sorted[i];
+        }
+      }
+      if ((curEnd - curStart) > (bestEnd - bestStart)) {
+        bestStart = curStart;
+        bestEnd = curEnd;
+      }
+      return { start: bestStart, end: bestEnd };
+    }
+
     const inspectSheetLink = computed(() => {
       const m = activeInspectModal.value;
       if (!m || !m.tableName) return { url: '', rowNum: null };
@@ -1747,13 +1772,13 @@ createApp({
           ? filteredInspectTableRows.value
           : m.rows;
       }
-      const candidates = rows
-        .map(r => Number(r?.sheet_row))
-        .filter(n => Number.isInteger(n) && n > 0);
-      const firstRow = candidates.length > 0 ? Math.min(...candidates) : null;
+      const range = getLongestContiguousRowRange(rows.map(r => Number(r?.sheet_row)));
+      if (!range) return { url: baseUrl, rowNum: null };
+      const rangeParam = `${range.start}:${range.end}`;
+      const rowLabel = range.start === range.end ? `${range.start}` : `${range.start}–${range.end}`;
       return {
-        url: firstRow ? `${baseUrl}&range=A${firstRow}` : baseUrl,
-        rowNum: firstRow,
+        url: `${baseUrl}&range=${rangeParam}`,
+        rowNum: rowLabel,
       };
     });
 
@@ -2740,6 +2765,51 @@ createApp({
       }
     }
 
+    async function rescanBlockedBatch(errorsList, onAfterClear) {
+      if (rescanningBlockedBatch.value) return;
+      const list = Array.isArray(errorsList) ? errorsList : [];
+      const tableNames = [...new Set(list.map((e) => e?.table_name).filter(Boolean))];
+      if (tableNames.length === 0) return;
+      rescanningBlockedBatch.value = true;
+      try {
+        const headers = {
+          'Content-Type': 'application/json',
+          ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}),
+        };
+        for (const tName of tableNames) {
+          if (isAdmin.value) {
+            const res = await fetch(`/api/gsheet/sync/${encodeURIComponent(tName)}`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ force: true }),
+            });
+            const syncJson = await res.json().catch(() => ({}));
+            if (!res.ok || syncJson.success === false) {
+              throw new Error(syncJson.error || `Gagal menarik & scan ulang tabel ${tName}`);
+            }
+          } else {
+            const res = await fetch('/api/scanner/run', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ tableName: tName }),
+            });
+            if (!res.ok) {
+              const errJson = await res.json().catch(() => ({}));
+              throw new Error(errJson.error || `Gagal scan ulang tabel ${tName}`);
+            }
+          }
+        }
+        if (scannerModule.loadScannerResults) await scannerModule.loadScannerResults();
+        if (isAdmin.value) refreshAllCounts().catch(() => {});
+        if (typeof onAfterClear === 'function') await onAfterClear();
+      } catch (err) {
+        copiedToast.value = err.message || 'Gagal menjalankan sinkronisasi/scan ulang tabel bermasalah.';
+        setTimeout(() => { copiedToast.value = ''; }, 3500);
+      } finally {
+        rescanningBlockedBatch.value = false;
+      }
+    }
+
     function backToWorkOrderList() {
       activeSessionId.value = null;
       fetchWorkOrdersFromDB();
@@ -2891,7 +2961,8 @@ createApp({
       return Boolean(
         draftFormattedBatch.value &&
         batchVerifyState.status === 'found' &&
-        batchVerifyState.key === currentBatchCheckKey.value
+        batchVerifyState.key === currentBatchCheckKey.value &&
+        !batchVerifyState.data?.hasAnomalies
       );
     });
 
@@ -2999,7 +3070,7 @@ createApp({
           batchVerifyState.status = 'found';
           batchVerifyState.data = data;
           batchVerifyState.message = '';
-          return true;
+          return !data.hasAnomalies;
         }
         batchVerifyState.status = res.ok ? 'not_found' : 'error';
         batchVerifyState.data = data;
@@ -3075,7 +3146,7 @@ createApp({
           newSessionStep.value = 2;
           return;
         }
-        const isReady = batchVerifyState.status === 'found' && batchVerifyState.key === currentBatchCheckKey.value;
+        const isReady = batchVerifyState.status === 'found' && batchVerifyState.key === currentBatchCheckKey.value && !batchVerifyState.data?.hasAnomalies;
         const ok = isReady ? true : await verifyDraftBatchNow();
         if (!ok) {
           newSessionStep.value = 2;
@@ -4965,6 +5036,8 @@ createApp({
       { key: 'packing_tower_2',    label: 'Packing Tower 2',              sheetName: 'Laporan Hasil Produksi - T2',             flow: 'PACKING',     pic: 'Produksi', tower: 'Tower 2', count: null },
       { key: 'pemakaian_kemasan_t1', label: 'Pemakaian Kemasan - Tower 1',sheetName: 'Laporan Pemakaian Kemasan -T1',           flow: 'PACKING',     pic: 'Produksi', tower: 'Tower 1', count: null },
       { key: 'pemakaian_kemasan_t2', label: 'Pemakaian Kemasan - Tower 2',sheetName: 'Laporan Pemakaian Kemasan -T2',           flow: 'PACKING',     pic: 'Produksi', tower: 'Tower 2', count: null },
+      { key: 'printer_label_t1',     label: 'Data Hasil Printer Label - T1',sheetName: 'Data Hasil Printer Label Untuk Hasil Produksi-T1', flow: 'PACKING', pic: 'Produksi', tower: 'Tower 1', count: null },
+      { key: 'printer_label_t2',     label: 'Data Hasil Printer Label - T2',sheetName: 'Data Hasil Printer Label Untuk Hasil Produksi - T2', flow: 'PACKING', pic: 'Produksi', tower: 'Tower 2', count: null },
       { key: 'proses_rework_t1',   label: 'Proses Rework - Tower 1',      sheetName: 'Checklist Proses Rework - T1',            flow: 'REWORK',      pic: 'Produksi', tower: 'Tower 1', count: null },
       { key: 'proses_rework_t2',   label: 'Proses Rework - Tower 2',      sheetName: 'Checklist Proses Rework - T2',            flow: 'REWORK',      pic: 'Produksi', tower: 'Tower 2', count: null },
       // QC Tower 1 (11 Tabel)
@@ -5062,10 +5135,12 @@ createApp({
         dryer_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1848218522',
         packing_tower_1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1210746905',
         pemakaian_kemasan_t1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=1005377162',
+        printer_label_t1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=139946967',
         proses_rework_t1: 'https://docs.google.com/spreadsheets/d/19J2qf2d4lKGfPZ4SeY6w7ZW1BIv4SoVC3MVS7WP1QCo/edit#gid=594992676',
         dryer_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=930656929',
         packing_tower_2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=1114309754',
         pemakaian_kemasan_t2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=937384317',
+        printer_label_t2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=1999680615',
         proses_rework_t2: 'https://docs.google.com/spreadsheets/d/1y0u7E1qLo9wuaDrtYOrl2skzMYfMVTAi7OtX44WiaAQ/edit#gid=1592837047',
         extraction_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=109618920',
         evaporation_tower_1: 'https://docs.google.com/spreadsheets/d/1JZGk5sPI0VnbVaU7c0xMDVx4DlX7WfsFS_rf292-Mk8/edit#gid=459520813',
@@ -7280,6 +7355,8 @@ createApp({
       selectPipelineTab,
       tracing,
       traceError,
+      rescanningBlockedBatch,
+      rescanBlockedBatch,
       traceResult,
       dbConnected,
       today,

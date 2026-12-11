@@ -1,6 +1,41 @@
 const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
+const { getTableSheetUrl } = require('../config/sheetConfig');
 const { formatDT, uniqueJoin } = require('../utils/traceHelpers');
+
+async function queryPrinterLabelWaktu(batch, tahun, tower) {
+  const labelTable = tower === '1' ? 'printer_label_t1' : 'printer_label_t2';
+  const batchInt = parseInt(String(batch || '').replace(/\D+/g, ''), 10);
+  if (!Number.isInteger(batchInt) || batchInt <= 0) {
+    return { table: labelTable, totalRows: 0, waktu_proses: 'Data tidak ditemukan', raw_rows: [] };
+  }
+  try {
+    const [labelRows] = await pool.execute(
+      `SELECT id, sheet_row, stamp, produk, shift, team, no_pallet, tanggal, batch_raw, no_karton, jam, status, keterangan
+       FROM \`${labelTable}\`
+       WHERE batch_num = ? AND YEAR(tanggal) = ?
+       ORDER BY tanggal ASC, jam ASC, sheet_row ASC`,
+      [batchInt, Number(tahun)]
+    );
+    if (!labelRows || labelRows.length === 0) {
+      return { table: labelTable, totalRows: 0, waktu_proses: 'Data tidak ditemukan', raw_rows: [] };
+    }
+    const pFirst = labelRows[0];
+    const pLast = labelRows[labelRows.length - 1];
+    const pStart = formatDT(pFirst.tanggal || pFirst.stamp, pFirst.jam);
+    const pEnd = formatDT(pLast.tanggal || pLast.stamp, pLast.jam);
+    const waktuProses = (pStart && pEnd && pStart !== pEnd) ? `${pStart} - ${pEnd}` : (pStart || 'Data tidak ditemukan');
+    return {
+      table: labelTable,
+      totalRows: labelRows.length,
+      waktu_proses: waktuProses,
+      sheetUrl: getTableSheetUrl(labelTable),
+      raw_rows: labelRows.slice(0, 500),
+    };
+  } catch {
+    return { table: labelTable, totalRows: 0, waktu_proses: 'Data tidak ditemukan', raw_rows: [] };
+  }
+}
 
 async function getPackingFlow(batch, tahun, tower) {
   const packingTable = tower === '1' ? 'packing_tower_1' : 'packing_tower_2';
@@ -80,14 +115,14 @@ async function getPackingFlow(batch, tahun, tower) {
     const dehumidifier = [...new Set(rows.map((r) => r.kondisi_dehumidifier).filter(Boolean))].join(', ') || null;
     const ketList = [...new Set(rows.map((r) => r.keterangan).filter((v) => v && v !== '-' && v !== 'null'))];
 
-    const startDate = first.stamp || first.tanggal;
-    const endDate = last.stamp || last.tanggal;
+    const labelInfo = await queryPrinterLabelWaktu(batch, tahun, tower);
 
     return {
       table: packingTable,
       totalRows: rows.length,
       tanggal: first.tanggal || first.stamp || null,
-      waktu_proses: `${formatDT(startDate, first.waktu)} - ${formatDT(endDate, last.waktu)}`,
+      waktu_proses: labelInfo.waktu_proses,
+      printer_label: labelInfo,
       shift: uniqueJoin(rows.map((r) => r.shift)) || '-',
       team: uniqueJoin(rows.map((r) => r.team)) || '-',
       operator_packing: uniqueJoin(rows.map((r) => r.nama)) || '-',

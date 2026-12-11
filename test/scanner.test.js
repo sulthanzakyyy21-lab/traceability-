@@ -12,8 +12,8 @@ const { TABLE_COLUMNS_MAP } = require('../server/tableConfig');
 
 describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
-  test('SCAN-1: Katalog mencakup tepat 51 tabel dalam 5 divisi (termasuk FGW) dengan PIC sesuai Data Explorer', () => {
-    assert.strictEqual(SCANNER_CATALOG.length, 51, 'Katalog harus mencakup tepat 51 tabel');
+  test('SCAN-1: Katalog mencakup tepat 53 tabel dalam 5 divisi (termasuk FGW & Printer Label) dengan PIC sesuai Data Explorer', () => {
+    assert.strictEqual(SCANNER_CATALOG.length, 53, 'Katalog harus mencakup tepat 53 tabel');
     assert.deepStrictEqual(DIVISIONS, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const byDiv = {};
@@ -24,7 +24,7 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
       }
     }
 
-    assert.strictEqual(byDiv.Produksi, 16);
+    assert.strictEqual(byDiv.Produksi, 18);
     assert.strictEqual(byDiv.QC, 22);
     assert.strictEqual(byDiv.PA, 8);
     assert.strictEqual(byDiv.RMW, 3);
@@ -34,6 +34,8 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(SCANNER_CATALOG_MAP.roasting_probat.pic, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.pemakaian_kemasan_t1.pic, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.proses_rework_t1.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.printer_label_t1.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.printer_label_t1.pipeline, 'printer_label');
     assert.strictEqual(SCANNER_CATALOG_MAP.upbm_pengisian_silo.pic, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.upbm_pengisian_silo.division, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.qc_dryer_t1.pic, 'QC');
@@ -44,10 +46,10 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(SCANNER_CATALOG_MAP.fgw_incoming_kemas.pic, 'FGW');
   });
 
-  test('SCAN-2: Resolve scope mendukung Semua (51), per divisi, dan per 1 tabel spesifik', () => {
-    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 51);
+  test('SCAN-2: Resolve scope mendukung Semua (53), per divisi, dan per 1 tabel spesifik', () => {
+    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 53);
     assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 22);
-    assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 16);
+    assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 18);
     assert.strictEqual(resolveTargetItems({ division: 'RMW' }).length, 3);
     assert.strictEqual(resolveTargetItems({ division: 'FGW' }).length, 2);
     const single = resolveTargetItems({ tableName: 'packing_tower_1' });
@@ -68,7 +70,7 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
       cols,
       makeRow('2024-12-01 08:00:00', '2024-12-01', '1', 'SIC 18', '', '100'),          // Row 2: 2024 -> harus diabaikan
       makeRow('2025-01-10 08:00:00', '2025-01-10', '1', 'SIC 18', '10', '100'),        // Row 3: 2025 valid
-      makeRow('2025-01-11 08:00:00', '2025-01-11', '1', 'SIC 18', '15', '120'),        // Row 4: Batch melompat 10 -> 15 (warning)
+      makeRow('2025-01-11 08:00:00', '2025-01-11', '1', 'SIC 18', '15', '120'),        // Row 4: Batch melompat 10 -> 15 (error - pabrik tidak skip batch)
       makeRow('2025-01-12 08:00:00', '2025-01-12', '1', 'SIC 18', '12', '120'),        // Row 5: Batch mundur 15 -> 12 (error)
       makeRow('2026-02-01 08:00:00', '1/0/00', '1', 'SIC 18', '', 'abc'),              // Row 6: Tanggal rusak + batch kosong + non-numeric okBox
       makeRow('#VALUE!', '2026-02-02', '1', 'SIC 18', '20', '100'),                    // Row 7: Formula error #VALUE!
@@ -81,7 +83,7 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     const res = scanExcelTable(SCANNER_CATALOG_MAP.packing_tower_1, wb);
     assert.strictEqual(res.totalRowsScanned, 5, 'Baris 2024 harus diabaikan, 5 baris >= 2025 dipindai');
     assert.ok(!res.issues.some((i) => i.excel_row === 2), 'Baris 2024 tidak boleh dilaporkan');
-    assert.ok(res.issues.some((i) => i.excel_row === 4 && i.severity === 'warning' && i.reason.includes('melompat')));
+    assert.ok(res.issues.some((i) => i.excel_row === 4 && i.severity === 'error' && i.reason.includes('melompat')));
     assert.ok(res.issues.some((i) => i.excel_row === 5 && i.severity === 'error' && i.reason.includes('mundur')));
     assert.ok(res.issues.some((i) => i.excel_row === 6 && i.severity === 'error' && i.reason.includes('tanggal')));
     assert.ok(res.issues.some((i) => i.excel_row === 6 && i.severity === 'error' && i.reason.includes('Batch kosong')));
@@ -349,8 +351,8 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
       mkDryer('2026-11-27', '517-C'),
     ]), 'DRYER T1');
     const resDryer = scanExcelTable(SCANNER_CATALOG_MAP.dryer_tower_1, wbDryer);
-    assert.ok(resDryer.issues.some((i) => i.excel_row === 3 && i.severity === 'warning' && i.reason.includes('melompat') && i.issue_year === 2026));
-    assert.ok(resDryer.issues.some((i) => i.excel_row === 5 && i.severity === 'error' && i.reason.includes('mundur') && i.issue_year === 2026));
+    assert.ok(resDryer.issues.some((i) => i.excel_row === 3 && i.severity === 'error' && i.reason.includes('melompat') && i.batch_context === '527,517' && i.issue_year === 2026));
+    assert.ok(resDryer.issues.some((i) => i.excel_row === 4 && i.severity === 'error' && i.batch_context === '527,517'));
 
     // QC Feed Tank T1: A064/26 A -> A064/26 B -> A065/26 A aman, lalu A065/26 A -> A068/26 A terdeteksi lompat
     const qCols = TABLE_COLUMNS_MAP.qc_feed_tank_t1;
@@ -433,7 +435,7 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
     assert.strictEqual((await req(null, '/catalog')).status, 401);
     const adminCat = await (await req(1, '/catalog')).json();
-    assert.strictEqual(adminCat.totalTables, 51);
+    assert.strictEqual(adminCat.totalTables, 53);
     assert.deepStrictEqual(adminCat.divisions, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const qcCat = await (await req(2, '/catalog')).json();
@@ -529,7 +531,7 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     vm.runInNewContext(src, sandbox);
     const scanner = sandbox.window.useDataScanner({});
     scanner.syncLiveDiagrams({
-      scannedTables: 51,
+      scannedTables: 53,
       problemTables: 10,
       totalErrors: 169,
       totalWarnings: 150,
@@ -588,6 +590,91 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     } finally {
       db.query = origQuery;
     }
+  });
+
+  test('SCAN-19: Deteksi t28, 339->341->340, & spike 517->527->517 tidak menyeret batch 518..526', () => {
+    const dCols = TABLE_COLUMNS_MAP.dryer_tower_1;
+    const mk = (tgl, batch) => {
+      const r = new Array(dCols.length).fill('');
+      r[0] = `${tgl} 08:00:00`; r[1] = tgl; r[2] = '08:00'; r[3] = 'Operator'; r[4] = 'Shift 1'; r[5] = 'Team A'; r[6] = batch;
+      return r;
+    };
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([
+      dCols,
+      mk('2026-08-11', '339'),
+      mk('2026-08-12', '341'), // Row 3: mendahului 340
+      mk('2026-08-12', '340'),
+      mk('2026-08-12', '341'),
+    ]), 'DRYER T1');
+    const res = scanExcelTable(SCANNER_CATALOG_MAP.dryer_tower_1, wb);
+    assert.strictEqual(res.issues.length, 1);
+    assert.strictEqual(res.issues[0].excel_row, 3);
+    assert.strictEqual(res.issues[0].severity, 'error');
+    assert.ok(res.issues[0].batch_context.includes('341') && res.issues[0].batch_context.includes('340'));
+
+    const wbSpike = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbSpike, xlsx.utils.aoa_to_sheet([
+      dCols,
+      mk('2026-11-27', '517-A'),
+      mk('2026-11-28', '527-A'), // Row 3: typo spike 527 di tengah 517
+      mk('2026-11-27', '517-C'),
+      mk('2026-11-27', '518-A'),
+    ]), 'DRYER T1');
+    const resSpike = scanExcelTable(SCANNER_CATALOG_MAP.dryer_tower_1, wbSpike);
+    assert.strictEqual(resSpike.issues.length, 1);
+    assert.strictEqual(resSpike.issues[0].batch_context, '527,517', 'Batch 518..526 tidak boleh ikut terseret ke batch_context');
+
+    const wbTypo = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbTypo, xlsx.utils.aoa_to_sheet([
+      dCols,
+      mk('2026-12-04', '528'),
+      mk('2026-12-05', 't28'), // Row 3: typo t28
+      mk('2026-12-05', '529'),
+    ]), 'DRYER T1');
+    const resTypo = scanExcelTable(SCANNER_CATALOG_MAP.dryer_tower_1, wbTypo);
+    assert.strictEqual(resTypo.issues.length, 1);
+    assert.strictEqual(resTypo.issues[0].raw_value, 't28');
+    assert.strictEqual(resTypo.issues[0].batch_context, '528');
+  });
+
+  test('SCAN-20: checkBatchErrorGate akurat per tower/tahun dan mengabaikan non-batch raw_value & warning', async () => {
+    const { checkBatchErrorGate } = require('../server/services/batchErrorGateService');
+    const mockDb = (rows) => ({ query: async () => [rows] });
+
+    const sampleRows = [
+      { id: 1, table_name: 'dryer_tower_1', division: 'Produksi', pic: 'Produksi', table_label: 'Dryer Tower 1', sheet_name: 'Dryer', sheet_url: 'https://sheet#gid=1&range=G2537', excel_row: 2537, issue_year: 2026, batch_context: '528', severity: 'error', column_name: 'Batch', raw_value: 't28', reason: 'Format invalid t28' },
+      { id: 2, table_name: 'qc_dryer_t1', division: 'QC', pic: 'QC', table_label: 'QC Dryer T1', sheet_name: 'QC', sheet_url: 'https://sheet#gid=2&range=D10', excel_row: 10, issue_year: 2026, batch_context: null, severity: 'error', column_name: 'Density', raw_value: '462', reason: 'Nilai density error (bukan kolom batch)' },
+      { id: 3, table_name: 'packing_tower_1', division: 'Produksi', pic: 'Produksi', table_label: 'Packing Tower 1', sheet_name: 'Packing', sheet_url: 'https://sheet#gid=3&range=G10', excel_row: 10, issue_year: 2026, batch_context: '700', severity: 'warning', column_name: 'OK Box', raw_value: 'abc', reason: 'Warning non-blocking' },
+    ];
+
+    const g528 = await checkBatchErrorGate(528, '1', 2026, mockDb(sampleRows));
+    const g462 = await checkBatchErrorGate(462, '1', 2026, mockDb(sampleRows));
+    const g700 = await checkBatchErrorGate(700, '1', 2026, mockDb(sampleRows));
+
+    assert.strictEqual(g528.blocked, true, 'Batch 528 harus terdeteksi anomali');
+    assert.strictEqual(g462.blocked, false, 'Nilai raw Density=462 tidak boleh memblokir Batch 462');
+    assert.strictEqual(g700.blocked, false, 'Warning saja tidak boleh mengunci batch');
+  });
+
+  test('SCAN-21: scanPrinterLabelRows mendeteksi batch kosong, batch rusak, tanggal invalid, #VALUE!, & abaikan template 1899', () => {
+    const { scanPrinterLabelRows } = require('../server/services/scannerPrinterLabelEngine');
+    const item = SCANNER_CATALOG_MAP.printer_label_t1;
+    const rows = [
+      ['26/10/2026 21:50:00', 'SIC 25 BR', 'Shift 2', 'Team B', '539', '26/10/2026', 'A462/26 : C01', '172', '30,00', '30,00', '21:50:00'], // valid
+      ['26/10/2026 21:55:00', 'SIC 25 BR', 'Shift 2', 'Team B', '539', '26/10/2026', '', '173', '30,00', '30,00', '21:55:00'],              // batch kosong
+      ['26/10/2026 22:00:00', 'SIC 25 BR', 'Shift 2', 'Team B', '539', '26/10/2026', 'abc', '174', '30,00', '30,00', '22:00:00'],           // batch format rusak
+      ['26/10/2026 22:05:00', 'SIC 25 BR', 'Shift 2', 'Team B', '539', '1/0/00', 'A462/26 : C01', '175', '30,00', '30,00', '22:05:00'],     // tanggal rusak
+      ['#VALUE!', 'SIC 25 BR', 'Shift 2', 'Team B', '539', '26/10/2026', 'A462/26 : C01', '176', '30,00', '30,00', '22:10:00'],             // formula #VALUE!
+      ['30/12/1899 0:00:00', '', '', '', '', '', '', '', '', '', ''],                                                                        // template 1899 -> skip
+    ];
+    const res = scanPrinterLabelRows(item, rows, 2, '2026-12-11');
+    assert.strictEqual(res.totalRowsScanned, 5);
+    assert.strictEqual(res.issues.length, 4);
+    assert.ok(res.issues.some((x) => x.excel_row === 3 && x.batch_context === null && x.reason.includes('Batch kosong')));
+    assert.ok(res.issues.some((x) => x.excel_row === 4 && x.batch_context === '462' && x.reason.includes('tidak valid')));
+    assert.ok(res.issues.some((x) => x.excel_row === 5 && x.batch_context === '462' && x.reason.includes('tanggal')));
+    assert.ok(res.issues.some((x) => x.excel_row === 6 && x.batch_context === '462' && x.reason.includes('#VALUE!')));
   });
 
 });

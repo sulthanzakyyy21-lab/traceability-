@@ -85,6 +85,9 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   if (tableName === 'proses_rework_t1' || tableName === 'proses_rework_t2') {
     return require('./prosesReworkSyncService').syncProsesReworkTable(tableName, customSheetId);
   }
+  if (tableName === 'printer_label_t1' || tableName === 'printer_label_t2') {
+    return require('./printerLabelSyncService').syncPrinterLabelTable(tableName, { forceFull: Boolean(force) });
+  }
   if (tableName === 'fgw_distribusi' || tableName === 'fgw_incoming_kemas' || tableName === 'transfer_kopi_tower') {
     throw new Error(`Tabel (${tableName}) tidak menggunakan Live Sync — silakan gunakan fitur Upload File.`);
   }

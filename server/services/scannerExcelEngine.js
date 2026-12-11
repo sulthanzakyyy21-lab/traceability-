@@ -4,10 +4,11 @@ const { SEQUENTIAL_BATCH_TABLES } = require('../config/scannerCatalog');
 const { excelValueToString, findSheetAndColMapping } = require('../utils/inspectHelper');
 const {
   MIN_SCAN_YEAR, isSpreadsheetFormulaError, isCorruptedDateString, extractYear,
-  extractYearHintFromBatch, parseBatchNumber, isRealNonEmptyValue, makeIssue,
-  getTodayWibDateString, isRowFromTodayOrFuture, parseNormalizedDate,
+  extractYearHintFromBatch, isRealNonEmptyValue, makeIssue,
+  getTodayWibDateString, parseNormalizedDate,
 } = require('./scannerHelpers');
 const { isPureTemplateRow } = require('../utils/rowValidator');
+const { parseStrictSequentialBatch, analyzeBatchSequence } = require('./batchAnomalyDetector');
 
 function readCellInfo(cell) {
   if (!cell) return { raw: null, parsed: null, formulaErr: false };
@@ -65,11 +66,10 @@ function scanExcelTable(item, workbook) {
   const checkBatchSeq = SEQUENTIAL_BATCH_TABLES.has(item.key) && batchColIdx !== -1;
 
   const issues = [];
+  const seqEntries = [];
   let totalRowsScanned = 0;
   let lastSeenYear = null;
   let lastSeenDate = null;
-  let prevBatch = null;
-  let prevBatchYear = null;
   const todayStr = getTodayWibDateString();
 
   for (let R = headerRow + 1; R <= range.e.r; R++) {
@@ -99,7 +99,7 @@ function scanExcelTable(item, workbook) {
     if (nonEmptyRaw === 0) continue;
     if (isPureTemplateRow(rawCells, columns)) continue;
 
-    const rowNormDate = dateColIdx !== -1 ? (parseNormalizedDate(rawCells[dateColIdx]) || parseNormalizedDate(parsedVals[dateColIdx])) : null;
+    const rowNormDate = dateColIdx !== -1 ? (parseNormalizedDate(parsedVals[dateColIdx]) || parseNormalizedDate(rawCells[dateColIdx])) : null;
     if (rowNormDate) lastSeenDate = rowNormDate;
     const effDate = rowNormDate || lastSeenDate;
 
@@ -123,8 +123,10 @@ function scanExcelTable(item, workbook) {
 
     if (meaningfulCount === 0 && formulaErrors.length === 0) continue;
     totalRowsScanned++;
-    const pushIssue = (sev, col, raw, msg, colLetter = null) =>
-      issues.push(makeIssue(item, actualSheetName, excelRow, sev, col, raw, msg, colLetter, effectiveYear));
+    const rowBatchStrict = checkBatchSeq ? parseStrictSequentialBatch(parsedVals[batchColIdx] || rawCells[batchColIdx]) : null;
+    const rowBatchCtx = rowBatchStrict && rowBatchStrict.num ? String(rowBatchStrict.num) : null;
+    const pushIssue = (sev, col, raw, msg, colLetter = null, ctxOverride = undefined) =>
+      issues.push(makeIssue(item, actualSheetName, excelRow, sev, col, raw, msg, colLetter, effectiveYear, ctxOverride !== undefined ? ctxOverride : rowBatchCtx));
 
     for (const fe of formulaErrors) {
       pushIssue('error', fe.col, fe.raw, `Kesalahan rumus spreadsheet (${fe.raw}) pada kolom "${fe.col}".`, fe.colLetter);
@@ -158,12 +160,6 @@ function scanExcelTable(item, workbook) {
     }
 
     if (isPacking) {
-      const rawBatch = rawCells[6];
-      const parsedBatch = parseInt(parsedVals[6], 10);
-      const bLetter = colMapping[6] !== -1 ? xlsx.utils.encode_col(colMapping[6]) : null;
-      if (isNaN(parsedBatch)) {
-        pushIssue('error', columns[6] || 'Batch', rawBatch, rawBatch ? `Nomor Batch bukan angka valid ("${rawBatch}") — baris gagal masuk database.` : 'Nomor Batch kosong — baris gagal masuk database.', bLetter);
-      }
       for (let c = 9; c <= 16; c++) {
         const rv = rawCells[c];
         if (rv && rv !== '-' && !isSpreadsheetFormulaError(rv)) {
@@ -177,20 +173,22 @@ function scanExcelTable(item, workbook) {
     }
 
     if (checkBatchSeq) {
-      const bNum = parseBatchNumber(parsedVals[batchColIdx] || rawCells[batchColIdx]);
-      if (bNum !== null) {
-        if (prevBatch !== null && prevBatchYear === effectiveYear) {
-          const bSeqLetter = colMapping[batchColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[batchColIdx]) : null;
-          if (bNum < prevBatch && (prevBatch - bNum) <= 30) {
-            pushIssue('error', columns[batchColIdx], rawCells[batchColIdx], `Urutan Batch mundur (Batch ${bNum} setelah Batch ${prevBatch}) — periksa salah ketik nomor batch.`, bSeqLetter);
-          } else if (bNum > prevBatch + 1 && (bNum - prevBatch) <= 15) {
-            pushIssue('warning', columns[batchColIdx], rawCells[batchColIdx], `Nomor Batch melompat dari ${prevBatch} ke ${bNum} (selisih ${bNum - prevBatch - 1} batch).`, bSeqLetter);
-          }
-        }
-        prevBatch = bNum;
-        prevBatchYear = effectiveYear;
-      }
+      const hasBatchFormulaErr = formulaErrors.some((fe) => fe.col === columns[batchColIdx]);
+      seqEntries.push({
+        excelRow,
+        rawBatch: rawCells[batchColIdx],
+        parsedBatch: parsedVals[batchColIdx],
+        effectiveYear,
+        meaningfulCount,
+        hasBatchFormulaErr,
+      });
     }
+  }
+
+  if (checkBatchSeq && seqEntries.length > 0) {
+    analyzeBatchSequence(seqEntries, columns, batchColIdx, colMapping, (entry, sev, col, raw, msg, colLetter, batchCtx) => {
+      issues.push(makeIssue(item, actualSheetName, entry.excelRow, sev, col, raw, msg, colLetter, entry.effectiveYear, batchCtx));
+    });
   }
 
   return { sheetName: actualSheetName, totalRowsScanned, issues };

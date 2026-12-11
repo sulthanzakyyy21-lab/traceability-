@@ -90,7 +90,7 @@ function truncateRaw(val, maxLen = 120) {
   return s.length > maxLen ? `${s.slice(0, maxLen - 3)}...` : s;
 }
 
-function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, reason, colLetter = null, issueYear = null) {
+function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, reason, colLetter = null, issueYear = null, batchContext = null) {
   let sheetUrl = item.sheetUrl || null;
   if (item.sheetId) {
     const gid = item.gid !== undefined && item.gid !== null ? item.gid : '0';
@@ -111,6 +111,7 @@ function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, re
     sheet_url: sheetUrl,
     excel_row: excelRow,
     issue_year: issueYear ? Number(issueYear) : null,
+    batch_context: batchContext ? String(batchContext).slice(0, 255) : null,
     severity,
     column_name: columnName || null,
     raw_value: truncateRaw(rawValue),

@@ -47,6 +47,8 @@ const PROD_TABLE_MAP = {
   pemakaian_kemasan_t2: { sheetId: DEFAULT_PROD_SHEETS.dryer_t2, title: 'Pemakaian Kemasan - Tower 2', sheetName: 'Laporan Pemakaian Kemasan -T2', tower: 'Tower 2', flow: 'PACKING' },
   proses_rework_t1: { sheetId: DEFAULT_PROD_SHEETS.dryer_t1, title: 'Proses Rework - Tower 1', sheetName: 'Checklist Proses Rework - T1', tower: 'Tower 1', flow: 'REWORK' },
   proses_rework_t2: { sheetId: DEFAULT_PROD_SHEETS.dryer_t2, title: 'Proses Rework - Tower 2', sheetName: 'Checklist Proses Rework - T2', tower: 'Tower 2', flow: 'REWORK' },
+  printer_label_t1: { sheetId: DEFAULT_PROD_SHEETS.dryer_t1, title: 'Data Hasil Printer Label - T1', sheetName: 'Data Hasil Printer Label Untuk Hasil Produksi-T1', tower: 'Tower 1', flow: 'PACKING' },
+  printer_label_t2: { sheetId: DEFAULT_PROD_SHEETS.dryer_t2, title: 'Data Hasil Printer Label - T2', sheetName: 'Data Hasil Printer Label Untuk Hasil Produksi - T2', tower: 'Tower 2', flow: 'PACKING' },
 };
 
 function getSpreadsheetId(tower = '1') {

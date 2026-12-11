@@ -128,6 +128,16 @@ const TABLE_COLUMNS_MAP = {
     'stamp', 'tanggal', 'waktu', 'nama', 'shift', 'team', 'batch', 'mode', 'produk', 'formula', 'make_up_ke',
     'no_karton', 'total_penimbangan_kg', 'waktu_start_proses', 'waktu_stop_proses', 'jumlah_masakan', 'transfer_ke',
   ],
+
+  printer_label_t1: [
+    'stamp', 'produk', 'shift', 'team', 'no_pallet', 'tanggal', 'batch_raw', 'batch_num', 'no_karton',
+    'setting_hopper', 'net_weight', 'jam', 'label_printing', 'sealing', 'status', 'keterangan',
+  ],
+
+  printer_label_t2: [
+    'stamp', 'produk', 'shift', 'team', 'no_pallet', 'tanggal', 'batch_raw', 'batch_num', 'no_karton',
+    'setting_hopper', 'net_weight', 'jam', 'label_printing', 'sealing', 'status', 'keterangan',
+  ],
 };
 
 module.exports = { TABLE_COLUMNS_MAP };

@@ -9,6 +9,7 @@ const { getExtractionFlow } = require('../services/extractionService');
 const { getRoastingFlow } = require('../services/roastingService');
 const { getQcFlow } = require('../services/qcService');
 const { formatQcTrace } = require('../services/qcFormatter');
+const { checkBatchErrorGate } = require('../services/batchErrorGateService');
 
 router.use('/', require('./traceBatchLookup'));
 
@@ -108,15 +109,8 @@ router.get('/', async (req, res) => {
         tglProduksi: tglProduksi || null,
         totalOutput: totalOutput ? parseFloat(totalOutput) : null,
       },
-      packing: null,
-      dryer: null,
-      evaporation: null,
-      extraction: null,
-      roasting: null,
-      upbm: null,
-      rmw: null,
-      distribusi: null,
-      mass_balance: null,
+      packing: null, dryer: null, evaporation: null, extraction: null,
+      roasting: null, upbm: null, rmw: null, distribusi: null, mass_balance: null,
     };
 
     // 0. Packing stage
@@ -173,9 +167,13 @@ router.get('/', async (req, res) => {
     if (packingPatch && result.packing) Object.assign(result.packing, packingPatch);
     result.fgw = fgw;
 
-    // 7. Manual Verifications from DB (Human-in-the-Loop)
+    // 7. Manual Verifications from DB & Non-blocking Scanner Anomaly Info
     const { getVerification } = require('../services/verificationService');
-    const verif = await getVerification(normalizedBatchFull, tahun, effectiveTower);
+    const [verif, gate] = await Promise.all([
+      getVerification(normalizedBatchFull, tahun, effectiveTower),
+      checkBatchErrorGate(batch, effectiveTower, tahun).catch(() => ({ blocked: false, errors: [] })),
+    ]);
+    result.anomalies = gate.errors || [];
     result.verification = verif;
     if (verif) {
       if (verif.helper_packing && result.packing) {

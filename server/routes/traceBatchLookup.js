@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { BatchLookupQuerySchema, BatchSuggestQuerySchema } = require('../schemas/traceSchema');
 const { checkBatchExists, getAvailableBatches } = require('../services/batchLookupService');
+const { checkBatchErrorGate } = require('../services/batchErrorGateService');
 
 router.get('/batch-check', async (req, res) => {
   const parsed = BatchLookupQuerySchema.safeParse(req.query);
@@ -13,8 +14,16 @@ router.get('/batch-check', async (req, res) => {
     });
   }
   try {
-    const result = await checkBatchExists(parsed.data);
-    res.json({ success: true, ...result });
+    const [result, gate] = await Promise.all([
+      checkBatchExists(parsed.data),
+      checkBatchErrorGate(parsed.data.batch, parsed.data.tower, parsed.data.tahun),
+    ]);
+    res.json({
+      success: true,
+      ...result,
+      hasAnomalies: gate.blocked,
+      anomalies: gate.errors,
+    });
   } catch (err) {
     res.status(500).json({ success: false, exists: false, error: err.message });
   }

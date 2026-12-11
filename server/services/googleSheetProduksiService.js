@@ -54,7 +54,7 @@ async function syncProduksiDivision({ tower = 'all', force = false, signal, allR
     if (activeTower === '1' && config.tower !== 'Tower 1') continue;
     if (activeTower === '2' && config.tower !== 'Tower 2') continue;
     if ((activeTower === 'non-tower' || activeTower === 'nontower') && config.tower !== 'Non-Tower') continue;
-    if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo') continue;
+    if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo' || tblKey === 'printer_label_t1' || tblKey === 'printer_label_t2') continue;
 
     reportSyncTableStart(tblKey, config.title, 'Produksi');
     try {
@@ -98,8 +98,14 @@ async function syncProduksiDivision({ tower = 'all', force = false, signal, allR
     const sharedCtx = { buffers: sharedBuffers, skipSheets };
     const kr = await require('./pemakaianKemasSyncService').syncKemasanForProduksi(activeTower, allResults, sharedCtx);
     const rr = await require('./prosesReworkSyncService').syncReworkForProduksi(activeTower, allResults, sharedCtx);
-    totalImported += kr.imported + rr.imported;
-    totalDuplicates += kr.duplicates + rr.duplicates;
+    const pr = await require('./printerLabelSyncService').syncPrinterLabelForProduksi(activeTower, allResults, sharedCtx);
+    totalImported += kr.imported + rr.imported + pr.imported;
+    totalDuplicates += kr.duplicates + rr.duplicates + pr.duplicates;
+    for (const r of allResults) {
+      if (r && r.success === false && PROD_TABLE_MAP[r.table]?.sheetId) {
+        sheetHasError.add(PROD_TABLE_MAP[r.table].sheetId);
+      }
+    }
     for (const [sId, chk] of driveChecks.entries()) {
       if (!chk.skip && chk.modifiedTime && !sheetHasError.has(sId)) {
         await saveSheetModifiedTime(sId, chk.modifiedTime);

@@ -451,4 +451,51 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     }
   });
 
+  test('FIX-13: extractPrinterBatchNum, parseDmyToIsoDate, & getPackingFlow mengambil waktu_proses dari Data Hasil Printer Label', async () => {
+    const { extractPrinterBatchNum, parseDmyToIsoDate } = require('../server/services/printerLabelSyncService');
+    assert.strictEqual(extractPrinterBatchNum('A462/26 : C01'), 462);
+    assert.strictEqual(extractPrinterBatchNum('B348/25 C200'), 348);
+    assert.strictEqual(extractPrinterBatchNum('B607/26, C0300'), 607);
+    assert.strictEqual(extractPrinterBatchNum('26/10/2026'), null);
+    assert.strictEqual(parseDmyToIsoDate('26/10/2026'), '2026-10-26');
+    assert.strictEqual(parseDmyToIsoDate('30/12/1899 0:00:00'), null);
+
+    const pool = require('../server/db');
+    const { getPackingFlow } = require('../server/services/packingService');
+    const origExec = pool.execute;
+    try {
+      pool.execute = async (sql) => {
+        if (sql.includes('packing_tower_1')) {
+          return [[{
+            tanggal: '2026-10-26', waktu: '22:00:00', shift: 'Shift 2', team: 'Team B',
+            nama: 'Supandi', nama_produk: 'SIC 25 BR', ok_box: 164, hold_box: 0, bo_box: 8, bo_kg: 0,
+            temp_ruang_packing: 28, rh_ruang_packing: 50, kondisi_dehumidifier: 'OK',
+          }]];
+        }
+        if (sql.includes('printer_label_t1')) {
+          return [[
+            { sheet_row: 118952, tanggal: '2026-10-26', stamp: '26/10/2026 21:50:00', jam: '21:50:00' },
+            { sheet_row: 119123, tanggal: '2026-10-27', stamp: '27/10/2026 11:50:00', jam: '11:50:00' },
+          ]];
+        }
+        return [[]];
+      };
+      const withLabel = await getPackingFlow(462, 2026, '1');
+      assert.strictEqual(withLabel.waktu_proses, '26/10/2026 21:50 - 27/10/2026 11:50');
+      assert.strictEqual(withLabel.printer_label.totalRows, 2);
+
+      // Jika belum ada baris di printer_label -> wajib 'Data tidak ditemukan' (anti-halusinasi)
+      pool.execute = async (sql) => {
+        if (sql.includes('packing_tower_1')) {
+          return [[{ tanggal: '2026-10-26', waktu: '22:00:00', ok_box: 10, hold_box: 0, bo_box: 0 }]];
+        }
+        return [[]];
+      };
+      const noLabel = await getPackingFlow(462, 2026, '1');
+      assert.strictEqual(noLabel.waktu_proses, 'Data tidak ditemukan');
+    } finally {
+      pool.execute = origExec;
+    }
+  });
+
 });
