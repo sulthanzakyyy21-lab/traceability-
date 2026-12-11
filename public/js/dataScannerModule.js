@@ -86,12 +86,13 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
   async function loadScannerResults() {
     try {
-      const res = await fetch('/api/scanner/results', { headers: getAuthHeaders() });
+      const res = await fetch('/api/scanner/results', { cache: 'no-store', headers: getAuthHeaders() });
       if (!res.ok) return;
       const json = await res.json();
       if (json.success && json.data) {
         scanData.value = json.data;
         syncExpandedDefaults(json.data);
+        syncLiveDiagrams(yearFilteredScanData.value, false);
         triggerDashboardEntranceAnimations();
       }
       if (json.success && json.progress && json.progress.isScanning) {
@@ -108,7 +109,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     stopProgressPolling();
     progressTimer = setInterval(async () => {
       try {
-        const res = await fetch('/api/scanner/progress', { headers: getAuthHeaders() });
+        const res = await fetch('/api/scanner/progress', { cache: 'no-store', headers: getAuthHeaders() });
         if (!res.ok) return;
         const json = await res.json();
         if (json.success && json.progress) {
@@ -234,6 +235,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         for (const k of Object.keys(scanExpandedTables)) delete scanExpandedTables[k];
         syncExpandedDefaults(json.data);
       }
+      syncLiveDiagrams(yearFilteredScanData.value, false);
 
       if (json.cancelled) {
         showToast(`Pemindaian dibatalkan (${json.scannedTableCount || 0} tabel sempat dipindai & disimpan).`, 4000);
