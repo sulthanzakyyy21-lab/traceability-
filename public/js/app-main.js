@@ -2730,6 +2730,9 @@ createApp({
 
       if (s.traceResult && isMatch && (s.status === 'running' || s.status === 'completed')) {
         traceResult.value = s.traceResult;
+        if (s.traceResult.anomalies?.length > 0) {
+          refreshActiveTraceAnomalies(true);
+        }
       } else {
         s.traceResult = null;
         traceResult.value = null;
@@ -2762,6 +2765,50 @@ createApp({
       activeTab.value = 'report';
       if (forcedMode) {
         reportViewMode.value = forcedMode;
+      }
+    }
+
+    async function refreshActiveTraceAnomalies(refetchTraceOnClear = false) {
+      const cur = traceResult.value;
+      if (!cur) return false;
+      const batchInt = extractBatchNum(cur.input?.batch || cur.input?.noBatchFull || traceForm.noBatch);
+      if (!batchInt) return false;
+      const tower = String(cur.input?.tower || traceForm.tower || '1');
+      const tahun = Number(cur.input?.tahun || traceForm.tahun || 2026);
+      try {
+        const params = new URLSearchParams({
+          tower,
+          tahun: String(tahun),
+          batch: String(batchInt),
+          _t: String(Date.now()),
+        });
+        const res = await fetch(`/api/trace/batch-check?${params.toString()}`, { cache: 'no-store' });
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || !ct.includes('application/json')) return false;
+        const data = await res.json();
+        const latest = traceResult.value;
+        if (!latest) return false;
+        const latestBatch = extractBatchNum(latest.input?.batch || latest.input?.noBatchFull || traceForm.noBatch);
+        if (latestBatch !== batchInt) return false;
+
+        const prevCount = Array.isArray(latest.anomalies) ? latest.anomalies.length : 0;
+        const freshAnomalies = Array.isArray(data.anomalies) ? data.anomalies : [];
+        latest.anomalies = freshAnomalies;
+        if (activeSession.value?.traceResult) {
+          activeSession.value.traceResult.anomalies = freshAnomalies;
+        }
+        const matchedSession = traceabilitySessions.find(
+          (sess) => sess.traceResult && extractBatchNum(sess.noBatch) === batchInt && Number(sess.tahun || 2026) === tahun && String(sess.tower || '1') === tower
+        );
+        if (matchedSession?.traceResult) {
+          matchedSession.traceResult.anomalies = freshAnomalies;
+        }
+        if (prevCount > 0 && freshAnomalies.length === 0 && refetchTraceOnClear && !tracing.value && !rescanningBlockedBatch.value) {
+          await doTrace(false);
+        }
+        return freshAnomalies.length === 0;
+      } catch {
+        return false;
       }
     }
 
@@ -2802,6 +2849,12 @@ createApp({
         if (scannerModule.loadScannerResults) await scannerModule.loadScannerResults();
         if (isAdmin.value) refreshAllCounts().catch(() => {});
         if (typeof onAfterClear === 'function') await onAfterClear();
+        if (showNewSessionModal.value && draftSession.jenis === 'Backward' && canSearchDraftBatch.value && draftBatchDigits.value && onAfterClear !== verifyDraftBatchNow) {
+          await verifyDraftBatchNow();
+        }
+        if (traceResult.value?.anomalies?.length > 0 && onAfterClear === verifyDraftBatchNow) {
+          await refreshActiveTraceAnomalies(false);
+        }
       } catch (err) {
         copiedToast.value = err.message || 'Gagal menjalankan sinkronisasi/scan ulang tabel bermasalah.';
         setTimeout(() => { copiedToast.value = ''; }, 3500);
@@ -3058,8 +3111,8 @@ createApp({
       batchVerifyState.status = 'checking';
       batchVerifyState.key = key;
       try {
-        const params = new URLSearchParams({ tower, tahun: String(tahun), batch: String(batchInt) });
-        const res = await fetch(`/api/trace/batch-check?${params.toString()}`);
+        const params = new URLSearchParams({ tower, tahun: String(tahun), batch: String(batchInt), _t: String(Date.now()) });
+        const res = await fetch(`/api/trace/batch-check?${params.toString()}`, { cache: 'no-store' });
         const ct = res.headers.get('content-type') || '';
         if (!ct.includes('application/json')) {
           throw new Error('Endpoint verifikasi batch belum aktif pada server. Silakan restart server terlebih dahulu.');
@@ -4812,10 +4865,17 @@ createApp({
       if (newTab === 'pipeline' && oldTab !== 'pipeline') {
         triggerChipAnimation();
       }
+      if ((newTab === 'pipeline' || newTab === 'report') && traceResult.value?.anomalies?.length > 0) {
+        refreshActiveTraceAnomalies(newTab === 'pipeline');
+      }
       if (newTab === 'dashboard') {
-        if ((isAdmin.value || userDashboardArea.value) && scannerModule.loadScannerResults && !scannerModule.scanData?.value) {
-          if (scannerModule.setScanDivision) scannerModule.setScanDivision(userDashboardArea.value || 'all');
-          if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
+        if ((isAdmin.value || userDashboardArea.value) && scannerModule.loadScannerResults && !scannerModule.scanLoading?.value) {
+          if (scannerModule.setScanDivision && !scannerModule.scanData?.value) {
+            scannerModule.setScanDivision(userDashboardArea.value || 'all');
+          }
+          if (scannerModule.loadScannerCatalog && !scannerModule.scanCatalogGrouped?.value?.length) {
+            scannerModule.loadScannerCatalog();
+          }
           scannerModule.loadScannerResults();
         }
         nextTick(() => {
@@ -4827,6 +4887,22 @@ createApp({
         });
       }
     });
+
+    watch(
+      () => [scannerModule.scanLoading?.value, scannerModule.scanData?.value],
+      ([isLoading, scanObj], prev) => {
+        const wasLoading = prev ? prev[0] : false;
+        const prevObj = prev ? prev[1] : null;
+        const scanJustFinished = (wasLoading && !isLoading) || Boolean(scanObj && prevObj && scanObj !== prevObj);
+        if (!scanJustFinished || isLoading) return;
+        if (showNewSessionModal.value && draftSession.jenis === 'Backward' && canSearchDraftBatch.value && draftBatchDigits.value) {
+          verifyDraftBatchNow();
+        }
+        if (traceResult.value?.anomalies?.length > 0) {
+          refreshActiveTraceAnomalies(activeTab.value === 'pipeline');
+        }
+      }
+    );
 
     function updateFlowStagePill() {
       nextTick(() => {
@@ -6279,8 +6355,9 @@ createApp({
           noBatchFull: traceForm.noBatch,
           tower: traceForm.tower,
           tahun: String(traceForm.tahun || 2026),
+          _t: String(Date.now()),
         });
-        const res = await fetch(`/api/trace?${p.toString()}`);
+        const res = await fetch(`/api/trace?${p.toString()}`, { cache: 'no-store' });
         const data = await res.json();
         if (!res.ok) {
           traceError.value = data.error || 'Terjadi kesalahan pada server.';
@@ -6725,6 +6802,24 @@ createApp({
 
       // Real-Time Global Audit Session Synchronization (Lintas Tab & Multi-Device)
       await syncActiveAuditSession();
+      let _lastFocusRevalidateAt = 0;
+      const revalidateOnReturn = () => {
+        if (document.hidden) return;
+        const nowTs = Date.now();
+        if (nowTs - _lastFocusRevalidateAt < 1500) return;
+        _lastFocusRevalidateAt = nowTs;
+        if (showNewSessionModal.value && draftSession.jenis === 'Backward' && batchVerifyState.data?.hasAnomalies) {
+          verifyDraftBatchNow();
+        }
+        if (traceResult.value?.anomalies?.length > 0) {
+          refreshActiveTraceAnomalies(activeTab.value === 'pipeline');
+        }
+        if (activeTab.value === 'dashboard' && (isAdmin.value || userDashboardArea.value) && scannerModule.loadScannerResults && !scannerModule.scanLoading?.value) {
+          scannerModule.loadScannerResults();
+        }
+      };
+      window.addEventListener('focus', revalidateOnReturn);
+      document.addEventListener('visibilitychange', revalidateOnReturn);
       setInterval(() => { if (isAdmin.value) syncActiveAuditSession(); }, 1500);
       setInterval(() => {
         const now = Date.now();
