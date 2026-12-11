@@ -121,7 +121,7 @@
                     <span class="w-2 h-2 rounded-full bg-[#0f5c55]"></span>
                     Semua Divisi
                   </span>
-                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">51 Tabel</span>
+                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">53 Tabel</span>
                 </button>
                 <button
                   type="button"
@@ -591,7 +591,7 @@
 
                 <div class="bento-ring-center">
                   <div class="bento-ring-val">
-                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || (isAdmin ? 51 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
+                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || (isAdmin ? 53 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
                   </div>
                   <div class="bento-ring-sub">
                     {{ animRingStats.percentText || (animRingStats.percent + '%') }} bermasalah
@@ -667,7 +667,7 @@
                 class="bento-select-pill pr-8 appearance-none"
                 aria-label="Filter Divisi"
               >
-                <option value="all">Semua Divisi (51 Tabel)</option>
+                <option value="all">Semua Divisi (53 Tabel)</option>
                 <option value="Produksi">Divisi Produksi (16 Tabel)</option>
                 <option value="QC">Divisi QC (22 Tabel)</option>
                 <option value="PA">Divisi PA (8 Tabel)</option>
@@ -751,7 +751,7 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </div>
-            <h3 class="text-sm font-bold text-slate-900">Siap Memindai {{ scanData?.totalTables || (isAdmin ? 51 : (scanDivisionCards[0]?.totalTables || 0)) }} Tabel Google Sheets &amp; FGW</h3>
+            <h3 class="text-sm font-bold text-slate-900">Siap Memindai {{ scanData?.totalTables || (isAdmin ? 53 : (scanDivisionCards[0]?.totalTables || 0)) }} Tabel Google Sheets &amp; FGW</h3>
             <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
               Pilih cakupan di atas lalu klik <strong>Scan Data Error</strong> untuk mendeteksi baris bermasalah.
             </p>
@@ -870,7 +870,7 @@
         <!-- Card Footer -->
         <div class="mt-4 pt-3 border-t border-[#e1e7e5] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#637572]">
           <span v-if="scanHasAnyScanned">
-            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ yearFilteredScanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ yearFilteredScanData?.scannedTables || 51 }} tabel{{ scanActiveYear !== 'all' ? ' • Tahun ' + scanActiveYear : '' }})
+            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ yearFilteredScanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ yearFilteredScanData?.scannedTables || 53 }} tabel{{ scanActiveYear !== 'all' ? ' • Tahun ' + scanActiveYear : '' }})
           </span>
           <span v-else>Belum ada data pemindaian tersimpan</span>
           <span>Database MySQL: <strong class="text-[#13201e]">Active</strong> &bull; Mode Read-Only</span>

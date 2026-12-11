@@ -190,7 +190,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
     scanProgress.isScanning = true;
     scanProgress.completedCount = 0;
-    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 51);
+    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 53);
     scanProgress.currentLabel = customTableName ? customTableName : 'Menghubungkan ke Google Sheets...';
     if (!customTableName && (!payload.division || payload.division === 'all')) {
       const resetData = {
@@ -198,7 +198,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         totalWarnings: 0,
         scannedTables: 0,
         problemTables: 0,
-        totalTables: 51,
+        totalTables: 53,
         divisionSummary: ALL_DIVISIONS.map((d) => ({
           division: d,
           errorCount: 0,

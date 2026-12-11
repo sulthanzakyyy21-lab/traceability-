@@ -9,6 +9,7 @@ const { scanExcelTable } = require('./scannerExcelEngine');
 const { scanFgwFromWorkbook } = require('./scannerFgwEngine');
 const { scanGbbTable } = require('./scannerGbbEngine');
 const { scanRoastingTable, scanUpbmTable } = require('./scannerRoastingUpbmEngine');
+const { scanPrinterLabelTable } = require('./scannerPrinterLabelEngine');
 const { saveTableScanResult } = require('./scannerStorageService');
 const { writeImportRejections } = require('../utils/importRejectionLogger');
 
@@ -73,8 +74,20 @@ async function syncAndScanRoastingOrUpbm(tableName, token) {
   }
 }
 
+async function syncAndScanPrinterLabel(tableName, token) {
+  const catItem = SCANNER_CATALOG_MAP[tableName];
+  if (!catItem || !token) return;
+  try {
+    const scanRes = await scanPrinterLabelTable(catItem, token);
+    if (scanRes) await saveTableScanResult(catItem, scanRes);
+  } catch (err) {
+    console.warn(`[SyncScannerBridge] Gagal auto-scan Printer Label ${tableName}:`, err.message);
+  }
+}
+
 module.exports = {
   syncAndScanExcelTable,
   syncAndScanGbbTable,
   syncAndScanRoastingOrUpbm,
+  syncAndScanPrinterLabel,
 };

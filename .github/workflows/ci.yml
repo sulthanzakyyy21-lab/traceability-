@@ -61,6 +61,7 @@ jobs:
           node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
           node server/db/migrations/createGbbTables.js
           node server/db/migrations/createFgwDistribusiTable.js
+          node server/db/migrations/createPrinterLabelTables.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
@@ -205,6 +206,7 @@ jobs:
           node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
           node server/db/migrations/createGbbTables.js
           node server/db/migrations/createFgwDistribusiTable.js
+          node server/db/migrations/createPrinterLabelTables.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json
@@ -278,6 +280,7 @@ jobs:
           node -e "Promise.all([require('./server/services/sessionInit').initSessionTable(), require('./server/services/workOrderInit').initWorkOrderTable()]).then(()=>process.exit(0))"
           node server/db/migrations/createGbbTables.js
           node server/db/migrations/createFgwDistribusiTable.js
+          node server/db/migrations/createPrinterLabelTables.js
           node server/db/migrations/seedPaBaseline.js
           mkdir -p file_penghubung
           echo '{"client_email":"checklist-qc@traceability-512303.iam.gserviceaccount.com"}' > file_penghubung/qc.json

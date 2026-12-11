@@ -19,6 +19,8 @@ const PROD_GIDS = {
   pemakaian_kemasan_t2: '937384317',
   proses_rework_t1: '594992676',
   proses_rework_t2: '1592837047',
+  printer_label_t1: '139946967',
+  printer_label_t2: '1999680615',
 };
 
 const QC_T1_GIDS = {

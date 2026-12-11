@@ -1432,7 +1432,7 @@
                     <span class="w-2 h-2 rounded-full bg-[#0f5c55]"></span>
                     Semua Divisi
                   </span>
-                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">51 Tabel</span>
+                  <span class="text-[11px] font-mono text-[#637572] bg-slate-100 px-2 py-0.5 rounded-full">53 Tabel</span>
                 </button>
                 <button
                   type="button"
@@ -1902,7 +1902,7 @@
 
                 <div class="bento-ring-center">
                   <div class="bento-ring-val">
-                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || (isAdmin ? 51 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
+                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || (isAdmin ? 53 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
                   </div>
                   <div class="bento-ring-sub">
                     {{ animRingStats.percentText || (animRingStats.percent + '%') }} bermasalah
@@ -1978,7 +1978,7 @@
                 class="bento-select-pill pr-8 appearance-none"
                 aria-label="Filter Divisi"
               >
-                <option value="all">Semua Divisi (51 Tabel)</option>
+                <option value="all">Semua Divisi (53 Tabel)</option>
                 <option value="Produksi">Divisi Produksi (16 Tabel)</option>
                 <option value="QC">Divisi QC (22 Tabel)</option>
                 <option value="PA">Divisi PA (8 Tabel)</option>
@@ -2062,7 +2062,7 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </div>
-            <h3 class="text-sm font-bold text-slate-900">Siap Memindai {{ scanData?.totalTables || (isAdmin ? 51 : (scanDivisionCards[0]?.totalTables || 0)) }} Tabel Google Sheets &amp; FGW</h3>
+            <h3 class="text-sm font-bold text-slate-900">Siap Memindai {{ scanData?.totalTables || (isAdmin ? 53 : (scanDivisionCards[0]?.totalTables || 0)) }} Tabel Google Sheets &amp; FGW</h3>
             <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
               Pilih cakupan di atas lalu klik <strong>Scan Data Error</strong> untuk mendeteksi baris bermasalah.
             </p>
@@ -2181,7 +2181,7 @@
         <!-- Card Footer -->
         <div class="mt-4 pt-3 border-t border-[#e1e7e5] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#637572]">
           <span v-if="scanHasAnyScanned">
-            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ yearFilteredScanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ yearFilteredScanData?.scannedTables || 51 }} tabel{{ scanActiveYear !== 'all' ? ' • Tahun ' + scanActiveYear : '' }})
+            Menampilkan <strong class="text-[#13201e] font-mono">{{ scanFilteredGroups.reduce((acc, g) => acc + g.tables.length, 0) }}</strong> tabel dari <strong class="text-[#13201e] font-mono">{{ yearFilteredScanData?.problemTables || 0 }}</strong> tabel bermasalah (total {{ yearFilteredScanData?.scannedTables || 53 }} tabel{{ scanActiveYear !== 'all' ? ' • Tahun ' + scanActiveYear : '' }})
           </span>
           <span v-else>Belum ada data pemindaian tersimpan</span>
           <span>Database MySQL: <strong class="text-[#13201e]">Active</strong> &bull; Mode Read-Only</span>
@@ -2756,6 +2756,50 @@
           </svg>
           <span>Sesi WO Baru</span>
         </button>
+      </div>
+    </div>
+
+    <!-- ── PERINGATAN ANOMALI BATCH (NON-BLOCKING DI PELACAKAN) ── -->
+    <div
+      v-if="traceResult?.anomalies?.length > 0"
+      class="bg-rose-50 border border-rose-300 rounded-2xl p-4 space-y-2.5 shadow-2xs no-print"
+    >
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-start gap-2">
+          <span class="mt-0.5 w-5 h-5 rounded-lg bg-rose-600 text-white font-black text-xs flex items-center justify-center shrink-0">!</span>
+          <div>
+            <div class="text-xs font-extrabold text-rose-950">
+              Batch ini terdeteksi sistem anomali ({{ traceResult.anomalies.length }} temuan) — harap perbaiki di Google Sheets
+            </div>
+            <div class="text-[11px] text-rose-800">
+              Data tetap ditampilkan, namun harap koreksi baris berikut lalu klik Scan Ulang agar pelacakan 100% akurat.
+            </div>
+          </div>
+        </div>
+        <button
+          v-if="isAdmin || userDashboardArea"
+          type="button"
+          @click="rescanBlockedBatch(traceResult.anomalies, () => doTrace(false))"
+          :disabled="rescanningBlockedBatch"
+          class="px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+        >
+          {{ rescanningBlockedBatch ? (isAdmin ? 'Menarik & Scan...' : 'Memindai...') : (isAdmin ? 'Tarik & Scan Ulang' : 'Scan Ulang Tabel') }}
+        </button>
+      </div>
+      <div class="space-y-1.5">
+        <div v-for="(anom, idx) in traceResult.anomalies" :key="idx"
+          class="bg-white border border-rose-200 rounded-xl px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div>
+            <strong class="text-slate-900">{{ anom.table_label }}</strong>
+            <span class="mx-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10.5px] font-bold text-slate-700">Baris #{{ anom.excel_row }}</span>
+            <span v-if="anom.raw_value" class="mr-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-900 font-mono text-[10.5px] font-bold">"{{ anom.raw_value }}"</span>
+            <span class="text-slate-700">— {{ anom.reason }}</span>
+          </div>
+          <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
+            class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[11px] no-underline shrink-0">
+            Buka Sheet #{{ anom.excel_row }}
+          </a>
+        </div>
       </div>
     </div>
 
@@ -8771,6 +8815,46 @@
             <div v-else-if="batchVerifyState.status === 'error'"
               class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
               {{ batchVerifyState.message || 'Gagal menghubungi server untuk memverifikasi batch di MySQL.' }}
+            </div>
+
+            <!-- Peringatan Anomali Batch di Buka WO Baru -->
+            <div v-if="(batchVerifyState.status === 'found' || batchVerifyState.status === 'not_found') && batchVerifyState.data?.hasAnomalies && batchVerifyState.data?.anomalies?.length"
+              class="px-3.5 py-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-950 text-[11px] space-y-2 shadow-2xs">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-start gap-2">
+                  <span class="mt-0.5 w-4 h-4 rounded bg-rose-600 text-white font-black text-[10px] flex items-center justify-center shrink-0">!</span>
+                  <div>
+                    <div class="font-extrabold text-rose-950">Batch ini terdeteksi sistem anomali — perbaiki terlebih dahulu</div>
+                    <div class="text-[10.5px] text-rose-800">Tombol simpan dikunci hingga anomali pada tabel berikut diperbaiki di Google Sheets dan ditarik &amp; scan ulang.</div>
+                  </div>
+                </div>
+                <button
+                  v-if="isAdmin || userDashboardArea"
+                  type="button"
+                  @click="rescanBlockedBatch(batchVerifyState.data.anomalies, verifyDraftBatchNow)"
+                  :disabled="rescanningBlockedBatch"
+                  class="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {{ rescanningBlockedBatch ? (isAdmin ? 'Menarik & Scan...' : 'Memindai...') : (isAdmin ? 'Tarik & Scan Ulang' : 'Scan Ulang') }}
+                </button>
+              </div>
+              <div class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                <div v-for="(anom, idx) in batchVerifyState.data.anomalies" :key="idx"
+                  class="bg-white border border-rose-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 text-[10.5px]">
+                  <div class="space-y-0.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <strong class="text-slate-900">{{ anom.table_label }}</strong>
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] font-bold text-slate-700">Baris #{{ anom.excel_row }}</span>
+                      <span v-if="anom.raw_value" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-900 font-mono text-[10px] font-bold">Nilai: "{{ anom.raw_value }}"</span>
+                    </div>
+                    <div class="text-slate-700">{{ anom.reason }}</div>
+                  </div>
+                  <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
+                    class="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold no-underline shrink-0">
+                    Buka Sheet #{{ anom.excel_row }}
+                  </a>
+                </div>
+              </div>
             </div>
 
             <div v-if="duplicateDraftSession" class="text-[11px] text-amber-700 font-semibold">

@@ -5,6 +5,7 @@ const { fetchGbbSheetBuffer } = require('./gbbGoogleAuthService');
 const { SCANNER_CATALOG, SCANNER_CATALOG_MAP } = require('../config/scannerCatalog');
 const { scanExcelTable } = require('./scannerExcelEngine');
 const { scanRoastingTable, scanUpbmTable } = require('./scannerRoastingUpbmEngine');
+const { scanPrinterLabelTable } = require('./scannerPrinterLabelEngine');
 const { scanGbbTable } = require('./scannerGbbEngine');
 const { scanFgwFromDatabase } = require('./scannerFgwEngine');
 const {
@@ -120,6 +121,9 @@ async function runDataErrorScan(options = {}) {
         } else if (item.pipeline === 'upbm') {
           if (!prodToken) prodToken = await getProdAccessToken();
           res = await scanUpbmTable(item, prodToken);
+        } else if (item.pipeline === 'printer_label') {
+          if (!prodToken) prodToken = await getProdAccessToken();
+          res = await scanPrinterLabelTable(item, prodToken);
         } else if (item.pipeline === 'gbb') {
           if (!gbbWbCache) {
             const buf = await fetchGbbSheetBuffer(item.sheetId, { signal });

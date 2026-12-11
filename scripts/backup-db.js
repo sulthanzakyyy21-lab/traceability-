@@ -81,11 +81,7 @@ async function createBackup() {
     throw new Error(`Backup dibatalkan karena gagal membaca database (${dump.failedTables.length} tabel gagal; ${detail}).`);
   }
 
-  const dumpContent = JSON.stringify(dump, null, 2);
-  fs.writeFileSync(backupPath, dumpContent, 'utf8');
-
-  // Compute SHA-256
-  const hash = crypto.createHash('sha256').update(dumpContent).digest('hex');
+  const hash = writeDumpStreaming(backupPath, dump);
   fs.writeFileSync(sha256Path, `${hash}  ${backupFilename}\n`, 'utf8');
 
   console.log(`✅ Backup berhasil dibuat: ${backupFilename}`);
@@ -111,4 +107,31 @@ if (require.main === module) {
     });
 }
 
-module.exports = { createBackup };
+function writeDumpStreaming(backupPath, dump) {
+  const fd = fs.openSync(backupPath, 'w');
+  const hasher = crypto.createHash('sha256');
+  const emit = (chunk) => {
+    fs.writeSync(fd, chunk, null, 'utf8');
+    hasher.update(chunk, 'utf8');
+  };
+  try {
+    emit(`{"version":${JSON.stringify(dump.version)},"createdAt":${JSON.stringify(dump.createdAt)},"system":${JSON.stringify(dump.system)},"tables":{`);
+    const entries = Object.entries(dump.tables);
+    for (let i = 0; i < entries.length; i++) {
+      const [tbl, rows] = entries[i];
+      if (i > 0) emit(',');
+      emit(`${JSON.stringify(tbl)}:[`);
+      for (let j = 0; j < rows.length; j++) {
+        if (j > 0) emit(',');
+        emit(JSON.stringify(rows[j]));
+      }
+      emit(']');
+    }
+    emit(`},"tableStatus":${JSON.stringify(dump.tableStatus)},"failedTables":${JSON.stringify(dump.failedTables)},"summary":${JSON.stringify(dump.summary)}}`);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hasher.digest('hex');
+}
+
+module.exports = { createBackup, writeDumpStreaming };

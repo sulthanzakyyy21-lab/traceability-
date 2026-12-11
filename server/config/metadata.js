@@ -153,6 +153,26 @@ const TABLE_METADATA = {
     sheetKeyword: 'sheet1',
     keywords: ['tanggal', 'jam', 'sumber', 'tujuan', 'berat'],
   },
+  printer_label_t1: {
+    key: 'printer_label_t1',
+    label: 'Data Hasil Printer Label - T1',
+    flow: 'PACKING',
+    pic: 'Produksi',
+    tower: 'Tower 1',
+    sheetKeyword: 'printer label',
+    targetSheet: 'Data Hasil Printer Label Untuk Hasil Produksi-T1',
+    keywords: ['no karton', 'batch / final tank', 'setting weighing hopper'],
+  },
+  printer_label_t2: {
+    key: 'printer_label_t2',
+    label: 'Data Hasil Printer Label - T2',
+    flow: 'PACKING',
+    pic: 'Produksi',
+    tower: 'Tower 2',
+    sheetKeyword: 'printer label',
+    targetSheet: 'Data Hasil Printer Label Untuk Hasil Produksi - T2',
+    keywords: ['no karton', 'batch / final tank', 'setting weighing hopper'],
+  },
 };
 
 module.exports = { TABLE_METADATA };

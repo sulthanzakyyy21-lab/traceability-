@@ -18,7 +18,7 @@ const PROD_NON_ROAST_KEYS = [
   'evaporation_tower_1', 'evaporation_tower_2',
   'packing_tower_1', 'packing_tower_2',
   'pemakaian_kemasan_t1', 'pemakaian_kemasan_t2',
-  'proses_rework_t1', 'proses_rework_t2',
+  'proses_rework_t1', 'proses_rework_t2', 'printer_label_t1', 'printer_label_t2',
 ];
 
 const ROASTING_KEYS = [
@@ -78,7 +78,7 @@ function buildCatalog() {
       division: 'Produksi',
       pic: 'Produksi',
       tower: cfg.tower,
-      pipeline: 'excel',
+      pipeline: key.startsWith('printer_label_') ? 'printer_label' : 'excel',
       sheetId: cfg.sheetId,
       sheetName: cfg.sheetName,
       gid,
