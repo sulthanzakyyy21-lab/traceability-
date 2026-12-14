@@ -1,11 +1,6 @@
 /**
- * excelDiffSync.js
- * Rekonsiliasi cerdas (Smart Diff Sync) antara Google Sheets penuh vs MySQL:
- * - Memperbarui sheet_row agar nomor baris Data Explorer identik dengan Google Sheets.
- * - Menghapus baris usang yang diedit/dihapus di Sheet (hanya dalam rentang tanggal Sheet & dengan guard anti-data-loss).
- * Standar SJA-PRAS v1.0: < 200 baris.
+ * excelDiffSync.js — Smart Diff Sync Google Sheets vs MySQL (< 200 baris).
  */
-
 const pool = require('../db');
 const { buildSignature } = require('./excelDeduplication');
 const { parseNormalizedDate } = require('./scannerHelpers');
@@ -28,24 +23,12 @@ function extractRowDate(rowOrObj, columns, dateIndices, isObj) {
   return null;
 }
 
-async function computeExcelDiff(
-  tableName,
-  columns,
-  rowsToProcess,
-  rowSheetNums,
-  { fullSheetSync = false, allowDelete = true, hasRejectedRows = false } = {}
-) {
+async function computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums, { fullSheetSync = false, allowDelete = true, hasRejectedRows = false } = {}) {
   const escapedCols = columns.map((c) => `\`${c}\``).join(', ');
   const [existingRows] = await pool.query(`SELECT id, sheet_row, ${escapedCols} FROM \`${tableName}\``);
 
   if (!existingRows || existingRows.length === 0) {
-    return {
-      toInsert: rowsToProcess.map((values, i) => ({ values, sheetRow: rowSheetNums[i] })),
-      toUpdateRows: [],
-      toDeleteIds: [],
-      sheetRowUpdates: [],
-      dbDuplicates: 0,
-    };
+    return { toInsert: rowsToProcess.map((values, i) => ({ values, sheetRow: rowSheetNums[i] })), toUpdateRows: [], toDeleteIds: [], sheetRowUpdates: [], dbDuplicates: 0 };
   }
 
   const sigBuckets = new Map();
@@ -184,10 +167,20 @@ async function applySheetRowUpdates(conn, tableName, updates) {
 async function applyRowUpdates(conn, tableName, columns, updates) {
   if (!updates || updates.length === 0) return 0;
   const setClause = [...columns.map((c) => `\`${c}\` = ?`), '`sheet_row` = ?'].join(', ');
+  const insCols = [...columns.map((c) => `\`${c}\``), '`sheet_row`'].join(', ');
+  const ph = [...columns, 'sheet_row'].map(() => '?').join(', ');
+  const dupUpd = [...columns.map((c) => `\`${c}\` = VALUES(\`${c}\`)`), '`sheet_row` = VALUES(`sheet_row`)'].join(', ');
   let updated = 0;
   for (const u of updates) {
-    const [res] = await conn.execute(`UPDATE \`${tableName}\` SET ${setClause} WHERE id = ?`, [...u.values, u.sheetRow, u.id]);
-    updated += res.affectedRows || 0;
+    try {
+      const [res] = await conn.execute(`UPDATE \`${tableName}\` SET ${setClause} WHERE id = ?`, [...u.values, u.sheetRow, u.id]);
+      updated += res.affectedRows || 0;
+    } catch (err) {
+      if (err.code !== 'ER_DUP_ENTRY' && err.errno !== 1062) throw err;
+      await conn.execute(`INSERT INTO \`${tableName}\` (${insCols}) VALUES (${ph}) ON DUPLICATE KEY UPDATE ${dupUpd}`, [...u.values, u.sheetRow]);
+      await conn.execute(`DELETE FROM \`${tableName}\` WHERE id = ?`, [u.id]);
+      updated += 1;
+    }
   }
   return updated;
 }

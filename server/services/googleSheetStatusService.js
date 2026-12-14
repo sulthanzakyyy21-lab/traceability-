@@ -165,6 +165,7 @@ function getSyncStatus(syncState = {}) {
     syncProgress: getLiveSyncProgress(),
     lastSyncTime: syncState.lastSyncTime || null,
     lastSummary: syncState.lastSummary || null,
+    dailyAutoSync: require('./dailyAutoSyncScheduler').getDailySyncScheduleState(),
   };
 }
 
