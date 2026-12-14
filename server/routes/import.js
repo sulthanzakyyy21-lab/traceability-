@@ -11,6 +11,7 @@ const { verifyToken, optionalToken, requireRole } = require('../middleware/auth'
 const { recordAuditLog } = require('../services/auditLogService');
 const { requireRecentBackup } = require('../services/backupService');
 const { getTableEquipments, getTableRows } = require('../services/importQueryService');
+const { isTransferKopiTable } = require('../utils/transferKopiHelper');
 const { validateSpreadsheetUpload } = require('../utils/excelMagic');
 
 const upload = multer({
@@ -41,7 +42,7 @@ router.post('/:tableName', verifyToken, requireRole('admin'), upload.single('fil
     if (!validateSpreadsheetUpload(req.file.buffer, req.file.originalname)) {
       return res.status(400).json({ error: 'File biner/teks tidak valid: bukan format arsip Excel atau CSV resmi (.xlsx/.xls/.csv).' });
     }
-    const result = await bulkInsertExcelData(v.data.tableName, req.file.buffer, null, { uploadUpdateBySheetRow: v.data.tableName !== 'transfer_kopi_tower' });
+    const result = await bulkInsertExcelData(v.data.tableName, req.file.buffer, null, { uploadUpdateBySheetRow: !isTransferKopiTable(v.data.tableName) });
     await recordAuditLog({
       userId: req.user?.id, username: req.user?.username, role: req.user?.role,
       action: 'BULK_IMPORT', tableName: v.data.tableName, reason: `Upload ${req.file.originalname}`,

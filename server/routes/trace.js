@@ -153,9 +153,11 @@ router.get('/', async (req, res) => {
     const { getPaFlow } = require('../services/paService');
     result.pa = await getPaFlow(batch, tahun, effectiveTower, extractionResult?.extractionStartStr, result.packing?.tanggal, result.dryer?.tanggal);
 
-    // 6.5. Incoming Raw Material stage (RMW / GBB)
+    // 6.5. Incoming Raw Material stage (RMW / GBB) & UPBM BSTB linking
     const { getGbbFlow } = require('../services/gbbService');
-    result.rmw = await getGbbFlow(batch, tahun, result.roasting?.jenis_biji_mentah, extractionResult?.extractionStartStr, result.upbm?.palets, result.upbm?.paletShiftMap);
+    const gbbRes = await getGbbFlow(batch, tahun, result.roasting?.jenis_biji_mentah, extractionResult?.extractionStartStr, result.upbm?.palets, result.upbm?.paletShiftMap, result.upbm?.raw_rows);
+    if (result.upbm && gbbRes?.bstb_list?.length > 0) result.upbm.bstb = result.upbm.nomor_bstb = gbbRes.bstb_list.join(', ');
+    result.rmw = gbbRes?.raw_rows?.length ? gbbRes : null;
 
     // 6.6. Finished Goods Distribution stage (FGW)
     const { getDistribusiFlow } = require('../services/distribusiService');

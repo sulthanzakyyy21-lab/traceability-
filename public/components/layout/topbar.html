@@ -163,67 +163,61 @@
 
       <!-- ISLAND 3 (KANAN): Rolling Odometer Clock + User Profile Pill -->
       <div class="topbar-status-island flex items-center gap-2 text-xs flex-shrink-0">
-        <!-- Real-Time Rolling Odometer Clock (DAYS : HOURS : MINUTES : SECONDS) -->
+        <!-- Tanggal & Jam Real-Time (Opsi 1: Tanggal Teks | Jam Rolling Odometer WIB) -->
         <div
-          class="topbar-telemetry-chip hidden md:flex items-center px-3 py-1 rounded-full border border-slate-200/90 bg-slate-50 select-none"
+          class="topbar-telemetry-chip hidden md:flex items-center gap-2.5 px-3 py-1 rounded-full border border-slate-200/90 bg-slate-50 select-none"
           :title="currentDateStr"
         >
-          <div id="odoClock" class="odo-clock">
+          <span class="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-slate-700 whitespace-nowrap">
+            <svg class="w-3.5 h-3.5 text-[#0f625c] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span>{{ currentDateStr }}</span>
+          </span>
+          <span class="h-3.5 w-px bg-slate-300/90 shrink-0" aria-hidden="true"></span>
+          <div id="odoClock" class="odo-clock items-center">
             <div class="odo-unit">
               <div class="odo-digits">
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[0].rolling }">
-                  <span class="odo-cur">{{ clockSlots[0].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[0].next }}</span>
+                <div class="odo-digit" data-odo-idx="2">
+                  <span class="odo-cur">0</span>
+                  <span class="odo-in">0</span>
                 </div>
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[1].rolling }">
-                  <span class="odo-cur">{{ clockSlots[1].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[1].next }}</span>
+                <div class="odo-digit" data-odo-idx="3">
+                  <span class="odo-cur">0</span>
+                  <span class="odo-in">0</span>
                 </div>
               </div>
-              <span class="odo-label">DAYS</span>
             </div>
             <span class="odo-colon" aria-hidden="true"><i></i><i></i></span>
             <div class="odo-unit">
               <div class="odo-digits">
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[2].rolling }">
-                  <span class="odo-cur">{{ clockSlots[2].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[2].next }}</span>
+                <div class="odo-digit" data-odo-idx="4">
+                  <span class="odo-cur">0</span>
+                  <span class="odo-in">0</span>
                 </div>
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[3].rolling }">
-                  <span class="odo-cur">{{ clockSlots[3].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[3].next }}</span>
+                <div class="odo-digit" data-odo-idx="5">
+                  <span class="odo-cur">0</span>
+                  <span class="odo-in">0</span>
                 </div>
               </div>
-              <span class="odo-label">HOURS</span>
             </div>
             <span class="odo-colon" aria-hidden="true"><i></i><i></i></span>
             <div class="odo-unit">
               <div class="odo-digits">
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[4].rolling }">
-                  <span class="odo-cur">{{ clockSlots[4].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[4].next }}</span>
+                <div class="odo-digit" data-odo-idx="6">
+                  <span class="odo-cur">0</span>
+                  <span class="odo-in">0</span>
                 </div>
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[5].rolling }">
-                  <span class="odo-cur">{{ clockSlots[5].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[5].next }}</span>
-                </div>
-              </div>
-              <span class="odo-label">MINUTES</span>
-            </div>
-            <span class="odo-colon" aria-hidden="true"><i></i><i></i></span>
-            <div class="odo-unit">
-              <div class="odo-digits">
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[6].rolling }">
-                  <span class="odo-cur">{{ clockSlots[6].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[6].next }}</span>
-                </div>
-                <div class="odo-digit" :class="{ 'is-rolling': clockSlots[7].rolling }">
-                  <span class="odo-cur">{{ clockSlots[7].cur }}</span>
-                  <span class="odo-in">{{ clockSlots[7].next }}</span>
+                <div class="odo-digit" data-odo-idx="7">
+                  <span class="odo-cur">0</span>
+                  <span class="odo-in">0</span>
                 </div>
               </div>
-              <span class="odo-label">SECONDS</span>
             </div>
+            <span class="ml-1 text-[10px] font-extrabold tracking-wider text-[#0f625c]">WIB</span>
           </div>
         </div>
 

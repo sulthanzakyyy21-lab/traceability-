@@ -34,6 +34,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   const scanDrawerTableKey = ref('');
   const scanDrawerSearch = ref('');
   const scanDrawerLvl = ref('all'); // 'all' | 'error' | 'warning'
+  const scanDrawerVisibleLimit = ref(60);
 
   // ── Scan Division Picker Dropdown State ──
   const scanDropdownOpen = ref(false);
@@ -912,6 +913,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     scanDrawerTableKey.value = tbl.table_name;
     scanDrawerSearch.value = '';
     scanDrawerLvl.value = 'all';
+    scanDrawerVisibleLimit.value = 60;
     scanDrawerOpen.value = true;
     if (typeof document !== 'undefined') {
       document.body.style.overflow = 'hidden';
@@ -927,6 +929,11 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
   function setScanDrawerLvl(lvl) {
     scanDrawerLvl.value = lvl;
+    scanDrawerVisibleLimit.value = 60;
+  }
+
+  function showMoreScanDrawerIssues(showAll = false) {
+    scanDrawerVisibleLimit.value = showAll ? Math.max(scanDrawerIssues.value.length, 60) : (scanDrawerVisibleLimit.value + 60);
   }
 
   const scanDrawerIssues = computed(() => {
@@ -953,6 +960,8 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
       );
     }).sort((a, b) => (Number(b.excel_row || 0) - Number(a.excel_row || 0)) || (Number(b.id || 0) - Number(a.id || 0)));
   });
+
+  const scanDrawerVisibleIssues = computed(() => scanDrawerIssues.value.slice(0, scanDrawerVisibleLimit.value));
 
   function copyScanAnomalyInfo(tblLabel, iss) {
     const text = `[PT. SJA Traceability - Anomali Data]\nTabel: ${tblLabel || '-'}\nLokasi: Baris ${iss.excel_row || '-'} (Kolom: ${iss.column_name || '-'})\nTingkat: ${iss.severity === 'error' ? 'Error' : 'Peringatan'}\nMasalah: ${iss.reason || '-'}\nNilai Mentah: ${iss.raw_value || '-'}`;
@@ -1079,6 +1088,9 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     scanDrawerSearch,
     scanDrawerLvl,
     scanDrawerIssues,
+    scanDrawerVisibleIssues,
+    scanDrawerVisibleLimit,
+    showMoreScanDrawerIssues,
     openScanDrawer,
     closeScanDrawer,
     setScanDrawerLvl,

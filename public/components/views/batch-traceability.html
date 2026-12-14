@@ -773,7 +773,7 @@
             <!-- Notice Banner jika data PIC belum tersedia di database -->
             <div v-if="flow.isAvailable === false"
               class="slide-up-box slide-up-box-1 m-5 sm:m-6 p-5 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3.5"
-              :style="{ animationDelay: (flowIdx * 0.18 + 0.04).toFixed(3) + 's' }">
+              :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.02).toFixed(3) + 's' }">
               <div
                 class="w-8 h-8 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-700 flex items-center justify-center shrink-0 mt-0.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -792,31 +792,31 @@
 
             <!-- Body Kartu: Data Operasional & Uji Mutu (Hanya jika data tersedia) -->
             <div v-if="flow.isAvailable !== false" class="p-5 sm:p-6 space-y-5 min-w-0">
-              <!-- ── CONTAINER 1: OPERASIONAL UTAMA (Produksi / PA Air / RMW) ── -->
+              <!-- ── CONTAINER 1: OPERASIONAL UTAMA (Produksi / PA Air / RMW / FGW) ── -->
               <div class="slide-up-box slide-up-box-1 rounded-2xl p-4 sm:p-5 shadow-2xs border min-w-0"
-                :class="getProdRole(flow) === 'PA' ? 'border-blue-300 bg-blue-50/50' : 'border-emerald-300 bg-emerald-50/50'"
-                :style="{ animationDelay: (flowIdx * 0.18 + 0.04).toFixed(3) + 's' }">
+                :class="getProdTheme(flow).box"
+                :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.02).toFixed(3) + 's' }">
                 <div class="slide-up-item slide-up-header flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b"
-                  :class="getProdRole(flow) === 'PA' ? 'border-blue-200' : 'border-emerald-200'">
+                  :class="getProdTheme(flow).border">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="w-2.5 h-2.5 rounded-full ring-2 shrink-0"
-                      :class="getProdRole(flow) === 'PA' ? 'bg-blue-600 ring-blue-100' : 'bg-emerald-600 ring-emerald-100'"></span>
+                      :class="getProdTheme(flow).dot"></span>
                     <h5
                       class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 flex-wrap">
                       <span>{{ cleanSectionTitle(flow.operationalTitle) }}</span>
                       <span
                         class="px-2 py-0.5 rounded-md text-[11px] font-black uppercase normal-case tracking-normal shadow-2xs border"
-                        :class="getProdRole(flow) === 'PA' ? 'bg-blue-100 text-blue-950 border-blue-300' : 'bg-emerald-100 text-emerald-950 border-emerald-300'">({{
+                        :class="getProdTheme(flow).badge">({{
                         getProdRole(flow) }})</span>
                     </h5>
                   </div>
-                  <!-- Tombol Raw Data MySQL Produksi / PA -->
+                  <!-- Tombol Raw Data MySQL Produksi / PA / RMW / FGW -->
                   <button v-if="flow.prodTable && flow.prodTable.rows?.length > 0" type="button"
                     @click="openInspectProd(flow)"
                     class="btn-secondary-action inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97 border"
-                    :class="getProdRole(flow) === 'PA' ? 'hover:bg-blue-50 text-blue-950 border-blue-300' : 'hover:bg-emerald-50 text-emerald-950 border-emerald-300'"
+                    :class="getProdTheme(flow).btn"
                     :title="flow.prodTable.buttonLabel ? ('Buka ' + flow.prodTable.buttonLabel + ' di pop-up modal') : ('Inspect data ' + getProdRole(flow) + ' di pop-up modal')">
-                    <svg class="w-3.5 h-3.5" :class="getProdRole(flow) === 'PA' ? 'text-blue-700' : 'text-emerald-700'" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                    <svg class="w-3.5 h-3.5" :class="getProdTheme(flow).btnIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24"
                       stroke-width="2">
                       <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                       <line x1="3" y1="9" x2="21" y2="9"></line>
@@ -824,24 +824,24 @@
                     </svg>
                     <span>{{ flow.prodTable.buttonLabel || ('Inspect Data (' + getProdRole(flow) + ')') }}</span>
                     <span class="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold border"
-                      :class="getProdRole(flow) === 'PA' ? 'bg-blue-100 text-blue-950 border-blue-200' : 'bg-emerald-100 text-emerald-950 border-emerald-200'">
+                      :class="getProdTheme(flow).btnCount">
                       {{ flow.prodTable.rows.length }} Baris
                     </span>
                     <span class="text-[9.5px] font-mono px-1.5 py-0.2 rounded text-white font-bold"
-                      :class="getProdRole(flow) === 'PA' ? 'bg-blue-600' : 'bg-emerald-600'">
+                      :class="getProdTheme(flow).btnTag">
                       Pop-up
                     </span>
                   </button>
                 </div>
 
-                <!-- ── RENDER MODULAR SUB-SEKSI OPERASIONAL / PA (Fisika Kimia, Mikrobiologi, dll) ── -->
+                <!-- ── RENDER MODULAR SUB-SEKSI OPERASIONAL / PA / RMW / FGW ── -->
                 <template v-if="flow.sections && flow.sections.length > 0">
                   <div v-for="(sec, sIdx) in flow.sections" :key="sIdx"
-                    :class="sIdx > 0 ? (getProdRole(flow) === 'PA' ? 'pt-4 mt-4 border-t border-blue-200' : 'pt-4 mt-4 border-t border-emerald-200') : ''">
+                    :class="sIdx > 0 ? ['pt-4 mt-4 border-t', getProdTheme(flow).border] : ''">
                     <div class="slide-up-item flex flex-wrap items-center justify-between gap-2 mb-2.5"
-                      :style="{ animationDelay: (0.10 + sIdx * 0.05).toFixed(3) + 's' }">
+                      :style="{ animationDelay: (0.03 + Math.min(sIdx, 4) * 0.02).toFixed(3) + 's' }">
                       <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full" :class="sec.dotColor || (getProdRole(flow) === 'PA' ? 'bg-blue-600' : 'bg-emerald-600')"></span>
+                        <span class="w-2 h-2 rounded-full" :class="sec.dotColor || getProdTheme(flow).dotSolid"></span>
                         <h6 class="text-xs font-bold text-slate-800 uppercase tracking-wider">
                           {{ cleanSectionTitle(sec.title) }}
                         </h6>
@@ -849,28 +849,29 @@
                       <div class="flex items-center gap-1.5 flex-wrap">
                         <span v-if="sec.refForm"
                           class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border"
-                          :class="getProdRole(flow) === 'PA' ? 'bg-blue-100/70 text-blue-950 border-blue-300' : 'bg-emerald-100/70 text-emerald-950 border-emerald-300'">
+                          :class="getProdTheme(flow).secRef">
                           {{ sec.refForm }}
                         </span>
                         <span v-if="sec.badge"
                           class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border"
-                          :class="getProdRole(flow) === 'PA' ? 'bg-blue-100/40 text-blue-900 border-blue-200' : 'bg-emerald-100/40 text-emerald-900 border-emerald-200'">
+                          :class="getProdTheme(flow).secBadge">
                           {{ sec.badge }}
                         </span>
                         <button v-if="sec.prodTable && sec.prodTable.rows?.length > 0" type="button"
                           @click="openInspectProd(sec)"
-                          class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-white rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97 border hover:bg-emerald-50 text-emerald-950 border-emerald-300"
+                          class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-white rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97 border"
+                          :class="getProdTheme(flow).btn"
                           :title="'Inspect ' + sec.title + ' di pop-up modal'">
-                          <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                          <svg class="w-3.5 h-3.5" :class="getProdTheme(flow).btnIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                             <line x1="3" y1="9" x2="21" y2="9"></line>
                             <line x1="9" y1="21" x2="9" y2="9"></line>
                           </svg>
                           <span>{{ sec.prodTable.buttonLabel || ('Inspect ' + sec.title) }}</span>
-                          <span class="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold border bg-emerald-100 text-emerald-950 border-emerald-200">
+                          <span class="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold border" :class="getProdTheme(flow).btnCount">
                             {{ sec.prodTable.rows.length }} Baris
                           </span>
-                          <span class="text-[9.5px] font-mono px-1.5 py-0.2 rounded text-white font-bold bg-emerald-600">
+                          <span class="text-[9.5px] font-mono px-1.5 py-0.2 rounded text-white font-bold" :class="getProdTheme(flow).btnTag">
                             Pop-up
                           </span>
                         </button>
@@ -881,7 +882,7 @@
                     <div v-if="sec.fields && sec.fields.length > 0" class="dynamic-param-grid">
                       <div v-for="(f, fIdx) in sec.fields" :key="fIdx"
                         class="slide-up-item param-metric-card flex flex-col justify-between" :class="f.colSpan || ''"
-                        :style="{ animationDelay: (0.14 + fIdx * 0.055).toFixed(3) + 's' }">
+                        :style="{ animationDelay: (0.04 + Math.min(fIdx, 6) * 0.015).toFixed(3) + 's' }">
                         <div class="flex items-start justify-between gap-1 mb-1 min-w-0">
                           <span class="param-metric-label" :title="f.label">{{ f.label }}</span>
                           <span v-if="f.badge"
@@ -1082,7 +1083,7 @@
                 <div v-else-if="flow.fields && flow.fields.length > 0" class="dynamic-param-grid">
                   <div v-for="(f, fIdx) in flow.fields" :key="fIdx"
                     class="slide-up-item param-metric-card flex flex-col justify-between" :class="f.colSpan || ''"
-                    :style="{ animationDelay: (0.14 + fIdx * 0.055).toFixed(3) + 's' }">
+                    :style="{ animationDelay: (0.04 + Math.min(fIdx, 6) * 0.015).toFixed(3) + 's' }">
                     <div class="flex items-start justify-between gap-1 mb-1 min-w-0">
                       <span class="param-metric-label" :title="f.label">{{ f.label }}</span>
                       <span v-if="f.badge"
@@ -1148,21 +1149,21 @@
 
                 <!-- ── PEMISAHAN BO / REWORK KE PRODUKSI (TERSTRUKTUR PER BARIS) ── -->
                 <div v-if="flow.distribusiRework && flow.distribusiRework.rows.length > 0"
-                  class="slide-up-item mt-4 bg-white rounded-xl border border-amber-200/90 shadow-2xs overflow-hidden"
+                  class="slide-up-item mt-4 bg-white rounded-xl border border-[#C8A890] shadow-2xs overflow-hidden"
                   :style="{ animationDelay: '0.24s' }">
-                  <div class="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="px-4 py-2.5 bg-[#5C3A21] border-b border-[#4A2C1D] flex flex-wrap items-center justify-between gap-2 text-xs text-white">
                     <div class="flex items-center gap-2">
-                      <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Pemisahan BO / Rework ke Produksi</span>
-                      <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-100 text-amber-900 border border-amber-300/70">DIPISAH</span>
+                      <span class="font-bold text-white uppercase tracking-wider text-[11px]">Pemisahan BO / Rework ke Produksi</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-white/15 text-white border border-white/30">DIPISAH</span>
                     </div>
-                    <span class="font-mono text-[11px] font-bold text-amber-900">
+                    <span class="font-mono text-[11px] font-bold text-[#F3E8DF]">
                       {{ flow.distribusiRework.totalBox }} Box &bull; {{ flow.distribusiRework.rows.length }} Baris
                     </span>
                   </div>
                   <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr class="border-b border-slate-200 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider bg-white">
+                        <tr class="border-b border-[#E6CFC0] text-[10.5px] font-bold text-[#5C3A21] uppercase tracking-wider bg-[#FBF7F4]">
                           <th class="py-2.5 px-3 text-center w-10">NO</th>
                           <th class="py-2.5 px-3 whitespace-nowrap">TGL KELUAR</th>
                           <th class="py-2.5 px-3 whitespace-nowrap">NO. SURAT JALAN</th>
@@ -1174,10 +1175,10 @@
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-slate-100 text-slate-800">
-                        <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no" class="hover:bg-amber-50/40">
+                        <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no" class="hover:bg-[#FBF7F4]">
                           <td class="py-2.5 px-3 text-center font-mono text-slate-400">{{ rw.no }}</td>
                           <td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">{{ rw.tanggal_keluar }}</td>
-                          <td class="py-2.5 px-3 font-mono font-bold text-amber-900 whitespace-nowrap">{{ rw.no_sj }}</td>
+                          <td class="py-2.5 px-3 font-mono font-bold text-[#5C3A21] whitespace-nowrap">{{ rw.no_sj }}</td>
                           <td class="py-2.5 px-3 whitespace-nowrap">
                             <span class="font-semibold text-slate-800">{{ rw.tujuan }}</span>
                             <span v-if="rw.kode_bo" class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">{{ rw.kode_bo }}</span>
@@ -1194,21 +1195,21 @@
                   </div>
                 </div>
 
-                <!-- Petugas PIC Operasional / Produksi (Hanya PIC milik blok ini) -->
+                <!-- Petugas PIC Operasional / Produksi / RMW / FGW -->
                 <div
                   v-if="formatMetricVal(flow.pic?.operasional) || (getProdRole(flow) === 'PA' && formatMetricVal(flow.pic?.pa))"
                   class="slide-up-item mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
-                  :class="getProdRole(flow) === 'PA' ? 'border-blue-200' : 'border-emerald-200'"
+                  :class="getProdTheme(flow).border"
                   :style="{ animationDelay: (0.14 + Math.min((flow.fields?.length || flow.sections?.[0]?.fields?.length || 4), 6) * 0.055).toFixed(3) + 's' }">
                   <div class="flex flex-wrap items-center gap-3">
                     <div
                       v-if="formatMetricVal(getProdRole(flow) === 'PA' ? (flow.pic?.pa || flow.pic?.operasional) : flow.pic?.operasional)"
                       class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white shadow-2xs border"
-                      :class="getProdRole(flow) === 'PA' ? 'border-blue-300 text-blue-950' : 'border-emerald-300 text-emerald-950'">
-                      <span class="w-2 h-2 rounded-full shrink-0" :class="getProdRole(flow) === 'PA' ? 'bg-blue-600' : 'bg-emerald-600'"></span>
-                      <span class="text-[11px] font-bold uppercase tracking-wide" :class="getProdRole(flow) === 'PA' ? 'text-blue-900' : 'text-emerald-900'">Petugas {{
+                      :class="getProdTheme(flow).picBox">
+                      <span class="w-2 h-2 rounded-full shrink-0" :class="getProdTheme(flow).dotSolid"></span>
+                      <span class="text-[11px] font-bold uppercase tracking-wide" :class="getProdTheme(flow).picLabel">Petugas {{
                         getProdRole(flow) }}:</span>
-                      <strong class="font-black text-xs sm:text-sm tracking-tight break-words" :class="getProdRole(flow) === 'PA' ? 'text-blue-950' : 'text-emerald-950'">{{
+                      <strong class="font-black text-xs sm:text-sm tracking-tight break-words" :class="getProdTheme(flow).picValue">{{
                         formatMetricVal(getProdRole(flow) === 'PA' ? (flow.pic?.pa || flow.pic?.operasional) : flow.pic?.operasional) }}</strong>
                     </div>
                   </div>
@@ -1219,7 +1220,7 @@
               <div
                 v-if="(flow.paSections && flow.paSections.length > 0) || (flow.paFields && flow.paFields.length > 0) || flow.paTable"
                 class="slide-up-box border border-blue-300 bg-blue-50/50 rounded-2xl p-4 sm:p-5 shadow-2xs"
-                :style="{ animationDelay: (flowIdx * 0.18 + 0.12).toFixed(3) + 's' }">
+                :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.05).toFixed(3) + 's' }">
                 <div class="slide-up-item slide-up-header flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-blue-200">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="w-2.5 h-2.5 rounded-full bg-blue-600 ring-2 ring-blue-100 shrink-0"></span>
@@ -1278,7 +1279,7 @@
                   <div v-for="(sec, sIdx) in flow.paSections" :key="sIdx"
                     :class="sIdx > 0 ? 'pt-4 mt-4 border-t border-blue-200' : ''">
                     <div class="slide-up-item flex flex-wrap items-center justify-between gap-2 mb-2.5"
-                      :style="{ animationDelay: (0.10 + sIdx * 0.05).toFixed(3) + 's' }">
+                      :style="{ animationDelay: (0.03 + Math.min(sIdx, 4) * 0.02).toFixed(3) + 's' }">
                       <div class="flex items-center gap-2">
                         <span class="w-2 h-2 rounded-full" :class="sec.dotColor || 'bg-blue-600'"></span>
                         <h6 class="text-xs font-bold text-slate-800 uppercase tracking-wider">
@@ -1420,7 +1421,7 @@
               <div
                 v-if="(flow.qcSections && flow.qcSections.length > 0) || (flow.qcMetrics && flow.qcMetrics.length > 0) || (flow.cuptestMetrics && flow.cuptestMetrics.length > 0) || flow.qcTable || (flow.extraQcBlocks && flow.extraQcBlocks.length > 0) || flow.qcNotice"
                 class="slide-up-box slide-up-box-2 border border-amber-300 bg-amber-50/50 rounded-2xl p-4 sm:p-5 shadow-2xs"
-                :style="{ animationDelay: (flowIdx * 0.18 + (((flow.paSections && flow.paSections.length > 0) || (flow.paFields && flow.paFields.length > 0) || flow.paTable) ? 0.24 : 0.20)).toFixed(3) + 's' }">
+                :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.08).toFixed(3) + 's' }">
                 <div class="slide-up-item slide-up-header flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-amber-200">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-amber-100 shrink-0"></span>
@@ -1473,7 +1474,7 @@
                   <div v-for="(sec, sIdx) in flow.qcSections" :key="sIdx"
                     :class="sIdx > 0 ? 'pt-4 mt-4 border-t border-amber-200' : ''">
                     <div class="slide-up-item flex flex-wrap items-center justify-between gap-2 mb-2.5"
-                      :style="{ animationDelay: (0.10 + sIdx * 0.05).toFixed(3) + 's' }">
+                      :style="{ animationDelay: (0.03 + Math.min(sIdx, 4) * 0.02).toFixed(3) + 's' }">
                       <div class="flex items-center gap-2">
                         <span class="w-2 h-2 rounded-full" :class="sec.dotColor || 'bg-amber-500'"></span>
                         <h6 class="text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -1705,7 +1706,7 @@
             <!-- Footer Signature & Verifikasi Digital Mutu Terintegrasi -->
             <div
               class="slide-up-item bg-slate-50/90 border-t border-slate-200/80 px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-              :style="{ animationDelay: (flowIdx * 0.18 + 0.35).toFixed(3) + 's' }">
+              :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.10).toFixed(3) + 's' }">
               <div class="flex items-center gap-2 text-slate-500 font-medium">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                 <span class="font-mono text-[11px] text-slate-600">Dokumen Mutu Terintegrasi: <span

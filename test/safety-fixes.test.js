@@ -382,11 +382,29 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     assert.deepStrictEqual(filtered.map((r) => r.id), [1, 2, 3]);
   });
 
-  test('FIX-11: sanitizeTransferKopiRow dan computeMassBalance menghitung konversi & Rasio IC sesuai rumus RND316', async () => {
+  test('FIX-11: sanitizeTransferKopiRow, auto-detect tujuan Tower 1/2, dan computeMassBalance menghitung Rasio IC', async () => {
+    const xlsx = require('xlsx');
     const { sanitizeTransferKopiRow, computeMassBalance } = require('../server/utils/transferKopiHelper');
+    const { inspectExcelWorkbook } = require('../server/utils/inspectHelper');
+    const makeBuf = (tujuanVal) => {
+      const wb = xlsx.utils.book_new();
+      const ws = xlsx.utils.aoa_to_sheet([
+        ['tanggal', 'jam', 'sumber', 'tujuan', 'berat'],
+        ['10/25/2026', '20:39:11', 4, tujuanVal, 151.2],
+      ]);
+      xlsx.utils.book_append_sheet(wb, ws, 'Sheet1');
+      return xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    };
+    assert.strictEqual(inspectExcelWorkbook(makeBuf(1)).table, 'transfer_kopi_t1');
+    assert.strictEqual(inspectExcelWorkbook(makeBuf(2)).table, 'transfer_kopi_t2');
     assert.deepStrictEqual(
       sanitizeTransferKopiRow(['10/25/2026', '20:39:11', '4', '1', '151.2']),
       ['2026-10-25', '20:39:11', 4, 1, 151.2]
+    );
+    // Format rekap harian November (4 kolom tanpa jam) tetap valid dengan jam = null
+    assert.deepStrictEqual(
+      sanitizeTransferKopiRow(['11/30/2026', null, '3', '1', '9741.3']),
+      ['2026-11-30', null, 3, 1, 9741.3]
     );
     assert.strictEqual(sanitizeTransferKopiRow(['', '20:39:11', '4', '1', '151.2']), null);
 
@@ -614,6 +632,76 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     assert.ok(calls[1].sql.includes('ON DUPLICATE KEY UPDATE'));
     assert.ok(calls[2].sql.startsWith('DELETE FROM `evaporation_tower_1` WHERE id = ?'));
     assert.deepStrictEqual(calls[2].params, [5418]);
+  });
+
+  test('FIX-16: UPBM -> GBB Keluar (Opsi A palet priority + H-1 fallback + anti-halusinasi) -> GBB Penerimaan (id_lot & BSTB)', async () => {
+    const { extractUpbmProcessKeys, queryOutboundByUpbmKeys } = require('../server/services/gbbQueryHelper');
+    const { getGbbFlow } = require('../server/services/gbbService');
+
+    const upbmRows = [
+      { tanggal_inload: '2026-12-14', shift: 'Shift 1', jenis_kopi: '019 LT', no_palet: '16014' },
+    ];
+    const { keys } = extractUpbmProcessKeys(upbmRows);
+    assert.deepStrictEqual(keys, [{ tanggal: '2026-12-14', shift: 'SHIFT 1', coffeeCode: '19LT' }]);
+
+    // 1) Opsi A: prioritaskan baris yang no_palet-nya cocok di dalam (tanggal, shift, jenis_kopi)
+    const mockDbExact = {
+      query: async (_sql, dates) => {
+        if (dates.includes('2026-12-14')) {
+          return [[
+            { tgl_iso: '2026-12-14', tgl_keluar: '14/12/2026', shift_keluar: 'SHIFT 1', jenis_kopi: '19LT', no_palet: '16014', id_permintaan: 'REQ-20261214-001', id_lot: 'LOT-A' },
+            { tgl_iso: '2026-12-14', tgl_keluar: '14/12/2026', shift_keluar: 'SHIFT 1', jenis_kopi: '19LT', no_palet: '99999', id_permintaan: 'REQ-20261214-002', id_lot: 'LOT-B' },
+          ]];
+        }
+        return [[]];
+      },
+    };
+    const exactPalet = await queryOutboundByUpbmKeys(keys, ['16014'], mockDbExact);
+    assert.strictEqual(exactPalet.matchStrategy, 'upbm_key_exact_palet');
+    assert.strictEqual(exactPalet.outboundRows.length, 1);
+    assert.strictEqual(exactPalet.outboundRows[0].id_permintaan, 'REQ-20261214-001');
+
+    // Jika no_palet tidak ada yang cocok -> ambil semua baris pada (tanggal, shift, jenis_kopi)
+    const exactAll = await queryOutboundByUpbmKeys(keys, ['PALET-LAIN'], mockDbExact);
+    assert.strictEqual(exactAll.matchStrategy, 'upbm_key_exact');
+    assert.strictEqual(exactAll.outboundRows.length, 2);
+
+    // 2) Fallback H-1 bila tanggal persis tidak ketemu
+    const mockDbH1 = {
+      query: async (_sql, dates) => {
+        if (dates.includes('2026-12-13')) {
+          return [[
+            { tgl_iso: '2026-12-13', tgl_keluar: '13/12/2026', shift_keluar: 'SHIFT 3', jenis_kopi: '19LT', no_palet: '16014', id_permintaan: 'REQ-20261213-003', id_lot: 'LOT-H1' },
+          ]];
+        }
+        return [[]];
+      },
+    };
+    const h1Res = await queryOutboundByUpbmKeys(keys, ['16014'], mockDbH1);
+    assert.strictEqual(h1Res.matchStrategy, 'upbm_key_h1_palet');
+    assert.strictEqual(h1Res.outboundRows[0].id_lot, 'LOT-H1');
+
+    // 3) Anti-halusinasi: bila gbb_transaksi_keluar kosong (mis. sebelum Juni 2026) -> wajib null
+    const emptyFlow = await getGbbFlow(100, 2026, '019 LT', '2026-03-10', ['16014'], {}, upbmRows, {
+      queryOutboundByUpbmKeys: async () => ({ outboundRows: [], matchStrategy: 'none' }),
+    });
+    assert.strictEqual(emptyFlow, null);
+
+    // 4) Integrasi BSTB & Supplier via id_lot
+    const fullFlow = await getGbbFlow(462, 2026, '019 LT', '2026-12-14', ['16014'], {}, upbmRows, {
+      queryOutboundByUpbmKeys: async () => exactPalet,
+      queryInboundByLotIds: async (lots) => {
+        assert.deepStrictEqual(lots, ['LOT-A']);
+        return [{
+          surat_jalan: 'SJ-001', tgl: '28/01/2026', supplier: 'LOUIS DREYFUS COMPANY',
+          no_pol: 'L8096UE', jenis_kopi: '19LT', total_kg: 2097, status_mutu: '100%',
+          kadar_air: '12.04', matched_lots: 'LOT-A', palets_in_truck: '16014', pic: null,
+        }];
+      },
+    });
+    assert.deepStrictEqual(fullFlow.bstb_list, ['REQ-20261214-001']);
+    assert.strictEqual(fullFlow.supplier, 'LOUIS DREYFUS COMPANY');
+    assert.strictEqual(fullFlow.tgl_serah_terima_upbm, '14/12/2026 SHIFT 1');
   });
 
 });
