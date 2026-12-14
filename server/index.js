@@ -151,29 +151,8 @@ const server = app.listen(PORT, () => {
   console.log(`📡 Server running at http://localhost:${PORT}`);
   console.log(`📊 Database: db_traceability_sja @ localhost\n`);
 
-  const isAutoSyncEnabled = process.env.AUTO_SYNC_ENABLED === 'true';
-  const intervalMinutes = parseInt(process.env.AUTO_SYNC_INTERVAL_MINUTES, 10) || 5;
-
-  if (isAutoSyncEnabled) {
-    const { syncUnifiedTables } = require('./services/googleSheetService');
-    const AUTO_SYNC_INTERVAL_MS = intervalMinutes * 60 * 1000;
-
-    async function runAutoSync() {
-      try {
-        console.log('[AutoSync] Memulai sinkronisasi otomatis...', new Date().toISOString());
-        const result = await syncUnifiedTables({ division: 'all', tower: 'all', force: false });
-        console.log(`[AutoSync] Selesai: ${result.totalImported} baris baru dari ${result.totalTables} tabel dalam ${result.durationSeconds}`);
-      } catch (e) {
-        console.error('[AutoSync] Error:', e.message);
-      }
-    }
-
-    setTimeout(runAutoSync, 10000);
-    setInterval(runAutoSync, AUTO_SYNC_INTERVAL_MS);
-    console.log(`🔄 Auto-sync aktif setiap ${intervalMinutes} menit`);
-  } else {
-    console.log(`⏸️ Auto-sync otomatis dinonaktifkan (AUTO_SYNC_ENABLED=false). Sinkronisasi dapat dilakukan manual.`);
-  }
+  const { startDailyAutoSyncScheduler } = require('./services/dailyAutoSyncScheduler');
+  startDailyAutoSyncScheduler();
 }).on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
     console.error(`[ERROR] Port ${PORT} sudah digunakan. Coba port lain atau hentikan proses yang memakai port tersebut.`);

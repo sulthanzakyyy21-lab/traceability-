@@ -4982,6 +4982,7 @@ createApp({
       if (!sidebarOpen.value) {
         if (newTab !== 'pipeline' && newTab !== 'report') batchTraceMenuOpen.value = false;
         if (newTab !== 'pic') dataExplorerMenuOpen.value = false;
+        if (newTab !== 'users' && newTab !== 'backup') settingsMenuOpen.value = false;
       }
     });
 
@@ -5083,7 +5084,7 @@ createApp({
       if (!isAdmin.value) return;
       const target = kind === 'backup' ? 'backup' : 'users';
       activeTab.value = target;
-      settingsMenuOpen.value = Boolean(sidebarOpen.value);
+      settingsMenuOpen.value = true;
       if (target === 'users') {
         userMsg.value = '';
         userErr.value = '';

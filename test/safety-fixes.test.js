@@ -498,4 +498,122 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     }
   });
 
+  test('FIX-14: computeNextDailyRun, executeScheduledDailySync, dan catch-up saat server mati di jam 00:00 bekerja akurat', async () => {
+    const {
+      parseDailySyncTime,
+      getActiveCycleDate,
+      computeNextDailyRun,
+      executeScheduledDailySync,
+      runMissedDailySyncIfNeeded,
+      startDailyAutoSyncScheduler,
+      stopDailyAutoSyncScheduler,
+      getDailySyncScheduleState,
+    } = require('../server/services/dailyAutoSyncScheduler');
+
+    assert.deepStrictEqual(parseDailySyncTime('00:00'), { hour: 0, minute: 0, label: '00:00' });
+    assert.deepStrictEqual(parseDailySyncTime('invalid'), { hour: 0, minute: 0, label: '00:00' });
+
+    // Siang 14:30 WIB (07:30 UTC) -> target 00:00 WIB hari berikutnya (17:00 UTC)
+    const midday = new Date('2026-12-14T07:30:00.000Z');
+    const r1 = computeNextDailyRun(midday, { hour: 0, minute: 0, timeZone: 'Asia/Jakarta' });
+    assert.strictEqual(r1.nextRunAt.toISOString(), '2026-12-14T17:00:00.000Z');
+    assert.strictEqual(r1.delayMs, 9.5 * 3600 * 1000);
+
+    // 23:59:59.700 WIB -> target 00:00:00.000 WIB (300ms kemudian)
+    const almostMidnight = new Date('2026-12-14T16:59:59.700Z');
+    const r2 = computeNextDailyRun(almostMidnight, { hour: 0, minute: 0, timeZone: 'Asia/Jakarta' });
+    assert.strictEqual(r2.nextRunAt.toISOString(), '2026-12-14T17:00:00.000Z');
+    assert.strictEqual(r2.delayMs, 300);
+
+    // Pas jam 00:00:00 WIB -> target pindah ke besok 00:00:00 WIB (+24 jam)
+    const exactMidnight = new Date('2026-12-14T17:00:00.000Z');
+    const r3 = computeNextDailyRun(exactMidnight, { hour: 0, minute: 0, timeZone: 'Asia/Jakarta' });
+    assert.strictEqual(r3.nextRunAt.toISOString(), '2026-12-15T17:00:00.000Z');
+    assert.strictEqual(r3.delayMs, 24 * 3600 * 1000);
+
+    // Pergantian tahun 31 Des 23:30 WIB -> 1 Jan 00:00 WIB
+    const newYearsEve = new Date('2026-12-31T16:30:00.000Z');
+    const r4 = computeNextDailyRun(newYearsEve, { hour: 0, minute: 0, timeZone: 'Asia/Jakarta' });
+    assert.strictEqual(r4.nextRunAt.toISOString(), '2026-12-31T17:00:00.000Z');
+
+    // Cycle date saat server hidup jam 06:00 WIB (23:00 UTC tgl 13 Des) = 2026-12-14
+    const morning06 = new Date('2026-12-13T23:00:00.000Z');
+    assert.strictEqual(getActiveCycleDate(morning06, { hour: 0, minute: 0, timeZone: 'Asia/Jakarta' }), '2026-12-14');
+
+    // Simulasi state aktif (tanpa timer nyata) untuk uji catch-up jam 06:00 pagi
+    const origNodeEnv = process.env.NODE_ENV;
+    const origDbName = process.env.DB_NAME;
+    process.env.NODE_ENV = 'development';
+    process.env.DB_NAME = 'db_traceability_sja';
+    try {
+      startDailyAutoSyncScheduler({ enabled: true, catchUpDelayMs: 99999999 });
+      let syncCalls = 0;
+      const completedCycles = new Set();
+      let audited = null;
+      const mockDeps = {
+        now: morning06,
+        hasCycleCompletedFn: async (d) => completedCycles.has(d),
+        syncFn: async (opts) => {
+          syncCalls += 1;
+          assert.deepStrictEqual(opts, { division: 'all', tower: 'all', force: false });
+          return { success: true, totalTables: 47, totalImported: 12, totalDuplicates: 3, durationSeconds: '2.1s' };
+        },
+        auditFn: async (entry) => {
+          audited = entry;
+          if (entry.action === 'DAILY_AUTO_SYNC' && entry.recordId) completedCycles.add(entry.recordId);
+        },
+      };
+
+      // 1) Server nyala jam 06:00 & belum tarik -> otomatis jalankan catch-up
+      const catch1 = await runMissedDailySyncIfNeeded(mockDeps);
+      assert.strictEqual(catch1.ran, true);
+      assert.strictEqual(catch1.cycleDate, '2026-12-14');
+      assert.strictEqual(syncCalls, 1);
+      assert.strictEqual(audited.action, 'DAILY_AUTO_SYNC');
+      assert.strictEqual(audited.recordId, '2026-12-14');
+      assert.strictEqual(getDailySyncScheduleState().lastTrigger, 'catchup');
+
+      // 2) Restart lagi jam 10:00 hari sama -> tidak tarik ulang karena 2026-12-14 sudah selesai
+      const morning10 = new Date('2026-12-14T03:00:00.000Z');
+      const catch2 = await runMissedDailySyncIfNeeded({ ...mockDeps, now: morning10 });
+      assert.strictEqual(catch2.ran, false);
+      assert.strictEqual(catch2.reason, 'already_completed');
+      assert.strictEqual(syncCalls, 1);
+
+      // 3) Scheduled run normal
+      await executeScheduledDailySync({ ...mockDeps, trigger: 'scheduled', now: morning10 });
+      assert.strictEqual(syncCalls, 2);
+      assert.strictEqual(getDailySyncScheduleState().lastTrigger, 'scheduled');
+    } finally {
+      stopDailyAutoSyncScheduler();
+      if (origNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = origNodeEnv;
+      if (origDbName === undefined) delete process.env.DB_NAME; else process.env.DB_NAME = origDbName;
+    }
+  });
+
+  test('FIX-15: applyRowUpdates memulihkan tabrakan ER_DUP_ENTRY via UPSERT + hapus baris orphan', async () => {
+    const { applyRowUpdates } = require('../server/services/excelDiffSync');
+    const calls = [];
+    const mockConn = {
+      execute: async (sql, params) => {
+        calls.push({ sql, params });
+        if (sql.startsWith('UPDATE ')) {
+          const err = new Error("Duplicate entry '2026-12-09-536-14:00:00' for key 'uq_evap1'");
+          err.code = 'ER_DUP_ENTRY';
+          err.errno = 1062;
+          throw err;
+        }
+        return [{ affectedRows: 1 }];
+      },
+    };
+    const updated = await applyRowUpdates(mockConn, 'evaporation_tower_1', ['Tanggal', 'Batch', 'Start Tank'], [
+      { id: 5418, values: ['2026-12-09', '536', '14:00:00'], sheetRow: 5391 },
+    ]);
+    assert.strictEqual(updated, 1);
+    assert.strictEqual(calls.length, 3);
+    assert.ok(calls[1].sql.includes('ON DUPLICATE KEY UPDATE'));
+    assert.ok(calls[2].sql.startsWith('DELETE FROM `evaporation_tower_1` WHERE id = ?'));
+    assert.deepStrictEqual(calls[2].params, [5418]);
+  });
+
 });
