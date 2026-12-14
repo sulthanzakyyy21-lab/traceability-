@@ -1,127 +1,142 @@
 const pool = require('../db');
 
-const SELECT_GBB_SQL = `SELECT 
-  p.surat_jalan, DATE_FORMAT(p.tanggal_masuk, '%d/%m/%Y') as tgl,
-  p.supplier, p.no_pol, p.jenis_kopi, ROUND(SUM(p.berat_netto), 1) as total_kg,
-  MAX(p.status_mutu) as status_mutu, MAX(p.kadar_air) as kadar_air,
-  MAX(DATE_FORMAT(p.tanggal_serah_terima, '%d/%m/%Y')) as tgl_serah_terima_db,
-  GROUP_CONCAT(DISTINCT p.no_palet) as palets_in_truck,
-  MAX(p.pic_rmw) as pic
-FROM gbb_penerimaan p`;
-
-async function queryKeluarMap(coffeeCodes, targetDate) {
-  const placeholders = coffeeCodes.map(() => '?').join(', ');
-  const keluarBySj = new Map();
-  const sjSet = new Set();
-  const serahSet = new Set();
-  try {
-    const [keluarRows] = await pool.query(
-      `SELECT p.surat_jalan, DATE_FORMAT(k.tanggal_keluar, '%d/%m/%Y') as tgl_keluar, k.shift_keluar
-       FROM gbb_transaksi_keluar k
-       INNER JOIN gbb_penerimaan p ON k.id_lot = p.id_lot
-       WHERE REPLACE(UPPER(p.jenis_kopi), ' ', '') IN (${placeholders})
-         AND (k.tujuan IS NULL OR k.tujuan = '' OR UPPER(TRIM(k.tujuan)) = 'UPBM')
-         AND k.tanggal_keluar <= DATE(?) AND k.tanggal_keluar >= DATE_SUB(DATE(?), INTERVAL 14 DAY)
-       ORDER BY k.tanggal_keluar DESC, k.shift_keluar DESC`,
-      [...coffeeCodes, targetDate, targetDate]
-    );
-    for (const kr of keluarRows || []) {
-      const serahStr = kr.tgl_keluar ? `${kr.tgl_keluar} ${kr.shift_keluar || ''}`.trim() : '';
-      if (kr.surat_jalan) {
-        sjSet.add(kr.surat_jalan);
-        if (serahStr && !keluarBySj.has(kr.surat_jalan)) keluarBySj.set(kr.surat_jalan, serahStr);
-      }
-      if (serahStr) serahSet.add(serahStr);
-    }
-  } catch (_) {}
-  return {
-    sjList: Array.from(sjSet).slice(0, 25),
-    keluarSummary: serahSet.size > 0 ? Array.from(serahSet).slice(0, 4).join(' & ') : null,
-    keluarBySj,
-  };
+function normalizeCoffeeKey(raw) {
+  return String(raw || '').replace(/\s+/g, '').replace(/^0+/, '').toUpperCase();
 }
 
-async function queryExactOutboundByPalets(upbmPalets, coffeeCodes, targetDate) {
-  const paletPh = upbmPalets.map(() => '?').join(', ');
-  const codePh = coffeeCodes.map(() => '?').join(', ');
-  const [rows] = await pool.query(
-    `SELECT 
+function normalizeShiftKey(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
+function normalizePaletKey(raw) {
+  return String(raw || '').trim().toUpperCase();
+}
+
+function prevDayIso(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) - 1));
+  return d.toISOString().slice(0, 10);
+}
+
+function extractUpbmProcessKeys(upbmRawRows = [], fallbackCoffeeCodes = []) {
+  const keyMap = new Map();
+  const paletSet = new Set();
+  for (const r of Array.isArray(upbmRawRows) ? upbmRawRows : []) {
+    const tgl = String(r?.tanggal_inload || '').split('T')[0].split(' ')[0].trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) continue;
+    const shift = normalizeShiftKey(r?.shift);
+    const coffee = normalizeCoffeeKey(r?.jenis_kopi) || normalizeCoffeeKey(fallbackCoffeeCodes[0]);
+    if (!coffee) continue;
+    const palet = normalizePaletKey(r?.no_palet);
+    if (palet) paletSet.add(palet);
+    const k = `${tgl}|${shift}|${coffee}`;
+    if (!keyMap.has(k)) keyMap.set(k, { tanggal: tgl, shift, coffeeCode: coffee });
+  }
+  return { keys: Array.from(keyMap.values()), paletSet };
+}
+
+async function fetchOutboundForDates(dates, dbPool = pool) {
+  if (!dates || dates.length === 0) return [];
+  const ph = dates.map(() => '?').join(', ');
+  const [rows] = await dbPool.query(
+    `SELECT id, sheet_row, id_keluar, id_permintaan,
+            DATE_FORMAT(tanggal_keluar, '%Y-%m-%d') AS tgl_iso,
+            DATE_FORMAT(tanggal_keluar, '%d/%m/%Y') AS tgl_keluar,
+            shift_keluar, id_lot, no_palet, jenis_kopi, karung_keluar, kg_keluar, tujuan
+     FROM gbb_transaksi_keluar
+     WHERE tanggal_keluar IN (${ph})
+       AND (tujuan IS NULL OR tujuan = '' OR UPPER(TRIM(tujuan)) = 'UPBM')
+     ORDER BY tanggal_keluar DESC, id ASC`,
+    dates
+  );
+  return rows || [];
+}
+
+async function queryOutboundByUpbmKeys(upbmKeys, upbmPalets = [], dbPool = pool) {
+  if (!Array.isArray(upbmKeys) || upbmKeys.length === 0) {
+    return { outboundRows: [], matchStrategy: 'none' };
+  }
+  const paletSet = new Set((upbmPalets || []).map(normalizePaletKey).filter(Boolean));
+  const exactDates = [...new Set(upbmKeys.map((k) => k.tanggal))];
+  const exactSet = new Set(upbmKeys.map((k) => `${k.tanggal}|${k.shift}|${k.coffeeCode}`));
+
+  const pass1Raw = await fetchOutboundForDates(exactDates, dbPool);
+  const exactMatches = pass1Raw.filter((r) => {
+    const k = `${r.tgl_iso}|${normalizeShiftKey(r.shift_keluar)}|${normalizeCoffeeKey(r.jenis_kopi)}`;
+    return exactSet.has(k);
+  });
+
+  if (exactMatches.length > 0) {
+    const paletHits = paletSet.size > 0
+      ? exactMatches.filter((r) => paletSet.has(normalizePaletKey(r.no_palet)))
+      : [];
+    return paletHits.length > 0
+      ? { outboundRows: paletHits, matchStrategy: 'upbm_key_exact_palet' }
+      : { outboundRows: exactMatches, matchStrategy: 'upbm_key_exact' };
+  }
+
+  // Fallback H-1 (tanggal_inload - 1 hari) bila tanggal & shift persis tidak ditemukan
+  const h1Dates = [...new Set(upbmKeys.map((k) => prevDayIso(k.tanggal)).filter(Boolean))];
+  const h1CoffeeSet = new Set(upbmKeys.map((k) => `${prevDayIso(k.tanggal)}|${k.coffeeCode}`));
+  const h1ShiftSet = new Set(upbmKeys.map((k) => `${prevDayIso(k.tanggal)}|${k.shift}|${k.coffeeCode}`));
+
+  const pass2Raw = await fetchOutboundForDates(h1Dates, dbPool);
+  const h1Matches = pass2Raw.filter((r) => h1CoffeeSet.has(`${r.tgl_iso}|${normalizeCoffeeKey(r.jenis_kopi)}`));
+  if (h1Matches.length === 0) return { outboundRows: [], matchStrategy: 'none' };
+
+  const h1PaletHits = paletSet.size > 0
+    ? h1Matches.filter((r) => paletSet.has(normalizePaletKey(r.no_palet)))
+    : [];
+  if (h1PaletHits.length > 0) return { outboundRows: h1PaletHits, matchStrategy: 'upbm_key_h1_palet' };
+
+  const h1ShiftHits = h1Matches.filter((r) => h1ShiftSet.has(`${r.tgl_iso}|${normalizeShiftKey(r.shift_keluar)}|${normalizeCoffeeKey(r.jenis_kopi)}`));
+  if (h1ShiftHits.length > 0) return { outboundRows: h1ShiftHits, matchStrategy: 'upbm_key_h1_shift' };
+
+  return { outboundRows: h1Matches, matchStrategy: 'upbm_key_h1' };
+}
+
+function extractCoreLotKey(idLot) {
+  const s = String(idLot || '').trim();
+  const idx = s.indexOf('-');
+  if (idx === -1) return '';
+  return s.slice(idx + 1).replace(/\s+/g, '').toUpperCase();
+}
+
+async function queryInboundByLotIds(lotIds, dbPool = pool) {
+  const cleanLots = [...new Set((lotIds || []).map((l) => String(l || '').trim()).filter(Boolean))];
+  if (cleanLots.length === 0) return [];
+  const coreKeys = [...new Set(cleanLots.map(extractCoreLotKey).filter(Boolean))];
+  const lotPh = cleanLots.map(() => '?').join(', ');
+  const whereClause = coreKeys.length > 0
+    ? `TRIM(p.id_lot) IN (${lotPh}) OR UPPER(REPLACE(CONCAT(TRIM(COALESCE(p.no_lot, '')), '-', TRIM(COALESCE(p.no_palet, ''))), ' ', '')) IN (${coreKeys.map(() => '?').join(', ')})`
+    : `TRIM(p.id_lot) IN (${lotPh})`;
+  const params = coreKeys.length > 0 ? [...cleanLots, ...coreKeys] : cleanLots;
+  const [rows] = await dbPool.query(
+    `SELECT
        p.surat_jalan, DATE_FORMAT(p.tanggal_masuk, '%d/%m/%Y') as tgl,
        p.supplier, p.no_pol, p.jenis_kopi, ROUND(SUM(p.berat_netto), 1) as total_kg,
        MAX(p.status_mutu) as status_mutu, MAX(p.kadar_air) as kadar_air,
        MAX(DATE_FORMAT(p.tanggal_serah_terima, '%d/%m/%Y')) as tgl_serah_terima_db,
        GROUP_CONCAT(DISTINCT p.no_palet) as palets_in_truck,
-       MAX(p.pic_rmw) as pic,
-       GROUP_CONCAT(DISTINCT CONCAT(DATE_FORMAT(k.tanggal_keluar, '%d/%m/%Y'),
-         IF(k.shift_keluar IS NOT NULL AND k.shift_keluar != '', CONCAT(' ', k.shift_keluar), ''))
-         ORDER BY k.tanggal_keluar DESC SEPARATOR ' & ') as tgl_keluar_exact
-     FROM (
-       SELECT DISTINCT id_lot, tanggal_keluar, shift_keluar
-       FROM gbb_transaksi_keluar
-       WHERE no_palet IN (${paletPh})
-         AND (tujuan IS NULL OR tujuan = '' OR UPPER(TRIM(tujuan)) = 'UPBM')
-         AND tanggal_keluar <= DATE(?) AND tanggal_keluar >= DATE_SUB(DATE(?), INTERVAL 21 DAY)
-     ) k
-     INNER JOIN gbb_penerimaan p ON k.id_lot = p.id_lot
-     WHERE REPLACE(UPPER(p.jenis_kopi), ' ', '') IN (${codePh})
+       GROUP_CONCAT(DISTINCT TRIM(p.id_lot)) as matched_lots,
+       MAX(p.pic_rmw) as pic
+     FROM gbb_penerimaan p
+     WHERE ${whereClause}
      GROUP BY p.surat_jalan, p.tanggal_masuk, p.supplier, p.no_pol, p.jenis_kopi
      ORDER BY p.tanggal_masuk DESC LIMIT 50`,
-    [...upbmPalets, targetDate, targetDate, ...coffeeCodes]
-  );
-  return rows || [];
-}
-
-async function queryLatestInboundByPalets(upbmPalets, coffeeCodes, targetDate) {
-  const paletPh = upbmPalets.map(() => '?').join(', ');
-  const codePh = coffeeCodes.map(() => '?').join(', ');
-  const [rows] = await pool.query(
-    `${SELECT_GBB_SQL}
-     INNER JOIN (
-       SELECT no_palet, MAX(tanggal_masuk) AS max_tgl
-       FROM gbb_penerimaan
-       WHERE no_palet IN (${paletPh})
-         AND REPLACE(UPPER(jenis_kopi), ' ', '') IN (${codePh})
-         AND tanggal_masuk <= DATE(?) AND tanggal_masuk >= DATE_SUB(DATE(?), INTERVAL 120 DAY)
-       GROUP BY no_palet
-     ) latest ON p.no_palet = latest.no_palet AND p.tanggal_masuk = latest.max_tgl
-     WHERE REPLACE(UPPER(p.jenis_kopi), ' ', '') IN (${codePh})
-     GROUP BY p.surat_jalan, p.tanggal_masuk, p.supplier, p.no_pol, p.jenis_kopi
-     ORDER BY p.tanggal_masuk DESC LIMIT 50`,
-    [...upbmPalets, ...coffeeCodes, targetDate, targetDate, ...coffeeCodes]
-  );
-  return rows || [];
-}
-
-async function queryBySuratJalan(sjList, coffeeCodes, targetDate) {
-  const sjPh = sjList.map(() => '?').join(', ');
-  const codePh = coffeeCodes.map(() => '?').join(', ');
-  const [rows] = await pool.query(
-    `${SELECT_GBB_SQL} WHERE p.surat_jalan IN (${sjPh})
-       AND REPLACE(UPPER(p.jenis_kopi), ' ', '') IN (${codePh})
-       AND p.tanggal_masuk <= DATE(?)
-     GROUP BY p.surat_jalan, p.tanggal_masuk, p.supplier, p.no_pol, p.jenis_kopi
-     ORDER BY p.tanggal_masuk DESC LIMIT 25`,
-    [...sjList, ...coffeeCodes, targetDate]
-  );
-  return rows || [];
-}
-
-async function queryByCoffeeFallback(coffeeCodes, targetDate) {
-  const codePh = coffeeCodes.map(() => '?').join(', ');
-  const [rows] = await pool.query(
-    `${SELECT_GBB_SQL} WHERE REPLACE(UPPER(p.jenis_kopi), ' ', '') IN (${codePh})
-       AND p.tanggal_masuk <= DATE(?) AND p.tanggal_masuk >= DATE_SUB(DATE(?), INTERVAL 120 DAY)
-     GROUP BY p.surat_jalan, p.tanggal_masuk, p.supplier, p.no_pol, p.jenis_kopi
-     ORDER BY p.tanggal_masuk DESC LIMIT 10`,
-    [...coffeeCodes, targetDate, targetDate]
+    params
   );
   return rows || [];
 }
 
 module.exports = {
-  queryKeluarMap,
-  queryExactOutboundByPalets,
-  queryLatestInboundByPalets,
-  queryBySuratJalan,
-  queryByCoffeeFallback,
+  normalizeCoffeeKey,
+  normalizeShiftKey,
+  normalizePaletKey,
+  extractCoreLotKey,
+  prevDayIso,
+  extractUpbmProcessKeys,
+  queryOutboundByUpbmKeys,
+  queryInboundByLotIds,
 };

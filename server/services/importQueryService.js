@@ -158,7 +158,9 @@ async function getTableRows(tableName, queryParams) {
     }
   }
 
-  let orderClause = 'ORDER BY (sheet_row IS NULL) ASC, sheet_row ASC, id ASC';
+  let orderClause = (tableName === 'transfer_kopi_t1' || tableName === 'transfer_kopi_t2')
+    ? 'ORDER BY tanggal ASC, (jam IS NULL) ASC, jam ASC, id ASC'
+    : 'ORDER BY (sheet_row IS NULL) ASC, sheet_row ASC, id ASC';
   if (hasEquipmentFilter || isCipOrPaSearch || startDate || endDate) {
     if (stampCol && dateCol) {
       orderClause = `ORDER BY COALESCE(\`${stampCol}\`, \`${dateCol}\`) DESC, id DESC`;

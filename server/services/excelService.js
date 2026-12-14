@@ -9,7 +9,7 @@ const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
 const { syncAndScanExcelTable } = require('./syncScannerBridge');
 const { sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow } = require('../utils/distribusiImportHelper');
-const { ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
+const { isTransferKopiTable, ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
 
 function sanitizePackingRow(rowVals) {
   const pb = parseInt(rowVals[6]);
@@ -52,7 +52,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const range = xlsx.utils.decode_range(sheet['!ref']);
   if (range.e.r <= headerRow) return { imported: 0, duplicates: 0, message: 'File hanya memiliki baris header tanpa data.' };
 
-  if (tableName === 'transfer_kopi_tower') await ensureTransferKopiTable();
+  if (isTransferKopiTable(tableName)) await ensureTransferKopiTable(tableName);
   await ensureSheetRowColumn(tableName);
 
   const isPacking = tableName.startsWith('packing_');
@@ -60,7 +60,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const isEvap = tableName.startsWith('evaporation_');
   const isFgwDistribusi = tableName === 'fgw_distribusi';
   const isFgwIncomingKemas = tableName === 'fgw_incoming_kemas';
-  const isTransferKopi = tableName === 'transfer_kopi_tower';
+  const isTransferKopi = isTransferKopiTable(tableName);
 
   const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
     sheet, columns, colMapping, headerRow + 1, range.e.r,

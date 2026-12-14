@@ -122,6 +122,7 @@ require('./db/migrations/createFgwIncomingKemas').createFgwIncomingKemasTable().
 require('./db/migrations/createPemakaianKemasTables').createPemakaianKemasTables().catch(e => console.error('[KemasMigration] Error:', e.message));
 require('./db/migrations/createProsesReworkTables').createProsesReworkTables().catch(e => console.error('[ReworkMigration] Error:', e.message));
 require('./db/migrations/createPrinterLabelTables').ensurePrinterLabelTables().catch(e => console.error('[PrinterLabelMigration] Error:', e.message));
+require('./utils/transferKopiHelper').ensureTransferKopiTables().catch(e => console.error('[TransferKopiMigration] Error:', e.message));
 
 // Health check (liveness at /api/health, MySQL readiness at /api/health/db)
 app.use('/api/health', require('./routes/health'));

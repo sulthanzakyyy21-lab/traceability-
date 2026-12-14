@@ -773,30 +773,36 @@ createApp({
     const topbarHidden = ref(false);
     let lastScrollY = 0;
     const isScrolledPastHeader = ref(typeof window !== 'undefined' ? (window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0) >= 56 : false);
-    function handleScrollHeader() {
-      const mainEl = document.querySelector('main');
-      const mainScroll = (mainEl && mainEl.scrollTop) || 0;
+    let _scrollHeaderRaf = 0;
+    let _cachedMainEl = null;
+    let _cachedTopbarEl = null;
+    function applyScrollHeader() {
+      _scrollHeaderRaf = 0;
+      if (!_cachedMainEl || !_cachedMainEl.isConnected) _cachedMainEl = document.querySelector('main');
+      if (!_cachedTopbarEl || !_cachedTopbarEl.isConnected) _cachedTopbarEl = document.getElementById('app-topbar');
+      const mainScroll = (_cachedMainEl && _cachedMainEl.scrollTop) || 0;
       const windowScroll = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
       const scrollY = Math.max(mainScroll, windowScroll);
-      isScrolledPastHeader.value = scrollY >= 56;
+      const nextPast = scrollY >= 56;
+      if (isScrolledPastHeader.value !== nextPast) isScrolledPastHeader.value = nextPast;
       const delta = scrollY - lastScrollY;
+      let nextHidden = topbarHidden.value;
       if (scrollY <= 32) {
-        topbarHidden.value = false;
+        nextHidden = false;
       } else if (delta > 6 && scrollY > 72) {
-        topbarHidden.value = true;
+        nextHidden = true;
       } else if (delta < -6) {
-        topbarHidden.value = false;
+        nextHidden = false;
       }
+      if (topbarHidden.value !== nextHidden) topbarHidden.value = nextHidden;
       lastScrollY = scrollY;
-      // Sticky topbar shadow on scroll
-      const topbar = document.getElementById('app-topbar');
-      if (topbar) {
-        if (scrollY > 10) {
-          topbar.classList.add('is-scrolled');
-        } else {
-          topbar.classList.remove('is-scrolled');
-        }
+      if (_cachedTopbarEl) {
+        _cachedTopbarEl.classList.toggle('is-scrolled', scrollY > 10);
       }
+    }
+    function handleScrollHeader() {
+      if (_scrollHeaderRaf) return;
+      _scrollHeaderRaf = requestAnimationFrame(applyScrollHeader);
     }
     const validTabs = ['dashboard', 'pipeline', 'report', 'review', 'sync', 'pic', 'users', 'backup'];
     const ADMIN_ONLY_TABS = ['sync', 'pic', 'users', 'backup'];
@@ -873,47 +879,64 @@ createApp({
       }
     });
 
+    let _odoDigitNodes = null;
+    function getOdoDigitNode(idx) {
+      if (!_odoDigitNodes) {
+        const container = document.getElementById('odoClock');
+        if (!container) return null;
+        _odoDigitNodes = {};
+        container.querySelectorAll('[data-odo-idx]').forEach((el) => {
+          const i = Number(el.getAttribute('data-odo-idx'));
+          _odoDigitNodes[i] = { el, curEl: el.querySelector('.odo-cur'), inEl: el.querySelector('.odo-in') };
+        });
+      }
+      const cached = _odoDigitNodes[idx];
+      if (cached && cached.el && cached.el.isConnected) return cached;
+      _odoDigitNodes = null;
+      return null;
+    }
+
     function updateClock(immediate = false) {
+      if (!immediate && typeof document !== 'undefined' && document.hidden) return;
       const now = new Date();
       const pad = (n) => String(n).padStart(2, '0');
-      currentTimeStr.value = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      const digits = `${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      if (!immediate && digits === lastClockDigits) return;
 
       const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      currentDateStr.value = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+      const nextDateStr = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+      if (currentDateStr.value !== nextDateStr) currentDateStr.value = nextDateStr;
 
-      const digits = `${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      if (digits === lastClockDigits) return;
-
-      for (let idx = 0; idx < 8; idx++) {
+      for (let idx = 2; idx < 8; idx++) {
         const nextVal = digits[idx] || '0';
         const curVal = lastClockDigits[idx];
-        const slot = clockSlots.value[idx];
-        if (!slot) continue;
+        const node = getOdoDigitNode(idx);
+        if (!node || !node.curEl || !node.inEl) continue;
 
         if (immediate || !curVal || curVal === nextVal) {
           clearTimeout(slotRollTimers[idx]);
           cancelAnimationFrame(slotRaf1[idx]);
           cancelAnimationFrame(slotRaf2[idx]);
-          slot.rolling = false;
-          slot.cur = nextVal;
-          slot.next = nextVal;
+          node.el.classList.remove('is-rolling');
+          if (node.curEl.textContent !== nextVal) node.curEl.textContent = nextVal;
+          if (node.inEl.textContent !== nextVal) node.inEl.textContent = nextVal;
           continue;
         }
 
         clearTimeout(slotRollTimers[idx]);
         cancelAnimationFrame(slotRaf1[idx]);
         cancelAnimationFrame(slotRaf2[idx]);
-        slot.rolling = false;
-        slot.cur = curVal;
-        slot.next = nextVal;
+        node.el.classList.remove('is-rolling');
+        node.curEl.textContent = curVal;
+        node.inEl.textContent = nextVal;
 
         slotRaf1[idx] = requestAnimationFrame(() => {
           slotRaf2[idx] = requestAnimationFrame(() => {
-            slot.rolling = true;
+            node.el.classList.add('is-rolling');
             slotRollTimers[idx] = setTimeout(() => {
-              slot.cur = nextVal;
-              slot.rolling = false;
+              node.curEl.textContent = nextVal;
+              node.el.classList.remove('is-rolling');
             }, 370);
           });
         });
@@ -2297,6 +2320,78 @@ createApp({
       if (flow?.prodRole) return flow.prodRole;
       if (flow?.pic?.pa && !flow?.pic?.operasional) return 'PA';
       return 'Produksi';
+    }
+
+    const PROD_CONTAINER_THEMES = {
+      PA: {
+        box: 'border-blue-300 bg-blue-50/50',
+        border: 'border-blue-200',
+        dot: 'bg-blue-600 ring-blue-100',
+        dotSolid: 'bg-blue-600',
+        badge: 'bg-blue-100 text-blue-950 border-blue-300',
+        btn: 'hover:bg-blue-50 text-blue-950 border-blue-300',
+        btnIcon: 'text-blue-700',
+        btnCount: 'bg-blue-100 text-blue-950 border-blue-200',
+        btnTag: 'bg-blue-600',
+        secRef: 'bg-blue-100/70 text-blue-950 border-blue-300',
+        secBadge: 'bg-blue-100/40 text-blue-900 border-blue-200',
+        picBox: 'border-blue-300 text-blue-950',
+        picLabel: 'text-blue-900',
+        picValue: 'text-blue-950',
+      },
+      FGW: {
+        box: 'border-[#D6B8A3] bg-[#FBF7F4]',
+        border: 'border-[#E6CFC0]',
+        dot: 'bg-[#5C3A21] ring-[#EFE2D8]',
+        dotSolid: 'bg-[#5C3A21]',
+        badge: 'bg-[#F3E8DF] text-[#3E2412] border-[#D6B8A3]',
+        btn: 'hover:bg-[#F7EFE8] text-[#3E2412] border-[#D6B8A3]',
+        btnIcon: 'text-[#5C3A21]',
+        btnCount: 'bg-[#F3E8DF] text-[#3E2412] border-[#DFC7B5]',
+        btnTag: 'bg-[#5C3A21]',
+        secRef: 'bg-[#F3E8DF]/80 text-[#3E2412] border-[#D6B8A3]',
+        secBadge: 'bg-[#F3E8DF]/50 text-[#5C3A21] border-[#E6CFC0]',
+        picBox: 'border-[#D6B8A3] text-[#3E2412]',
+        picLabel: 'text-[#5C3A21]',
+        picValue: 'text-[#3E2412]',
+      },
+      RMW: {
+        box: 'border-violet-300 bg-violet-50/50',
+        border: 'border-violet-200',
+        dot: 'bg-violet-600 ring-violet-100',
+        dotSolid: 'bg-violet-600',
+        badge: 'bg-violet-100 text-violet-950 border-violet-300',
+        btn: 'hover:bg-violet-50 text-violet-950 border-violet-300',
+        btnIcon: 'text-violet-700',
+        btnCount: 'bg-violet-100 text-violet-950 border-violet-200',
+        btnTag: 'bg-violet-600',
+        secRef: 'bg-violet-100/70 text-violet-950 border-violet-300',
+        secBadge: 'bg-violet-100/40 text-violet-900 border-violet-200',
+        picBox: 'border-violet-300 text-violet-950',
+        picLabel: 'text-violet-900',
+        picValue: 'text-violet-950',
+      },
+      Produksi: {
+        box: 'border-emerald-300 bg-emerald-50/50',
+        border: 'border-emerald-200',
+        dot: 'bg-emerald-600 ring-emerald-100',
+        dotSolid: 'bg-emerald-600',
+        badge: 'bg-emerald-100 text-emerald-950 border-emerald-300',
+        btn: 'hover:bg-emerald-50 text-emerald-950 border-emerald-300',
+        btnIcon: 'text-emerald-700',
+        btnCount: 'bg-emerald-100 text-emerald-950 border-emerald-200',
+        btnTag: 'bg-emerald-600',
+        secRef: 'bg-emerald-100/70 text-emerald-950 border-emerald-300',
+        secBadge: 'bg-emerald-100/40 text-emerald-900 border-emerald-200',
+        picBox: 'border-emerald-300 text-emerald-950',
+        picLabel: 'text-emerald-900',
+        picValue: 'text-emerald-950',
+      },
+    };
+
+    function getProdTheme(flow) {
+      const role = getProdRole(flow);
+      return PROD_CONTAINER_THEMES[role] || PROD_CONTAINER_THEMES.Produksi;
     }
 
     function getQcRole(flow) {
@@ -4940,7 +5035,10 @@ createApp({
       });
     }
 
-    function updateAllPills() {
+    let _pillsRaf = 0;
+    let _pillsPostTimer = null;
+    function runAllPillsNow() {
+      _pillsRaf = 0;
       updateSlidingPill();
       updateMiniRailPill();
       updateBatchMiniRailPill();
@@ -4948,6 +5046,10 @@ createApp({
       updateBatchSubmenuPill();
       updateSettingsSubmenuPill();
       updateFlowStagePill();
+    }
+    function updateAllPills() {
+      if (_pillsRaf) return;
+      _pillsRaf = requestAnimationFrame(runAllPillsNow);
     }
 
     const sidebarAnimating = ref(false);
@@ -4988,8 +5090,8 @@ createApp({
 
     watch([activeTab, selectedPic, dataExplorerMenuOpen, batchTraceMenuOpen, settingsMenuOpen, selectedClusterKey, activeSessionId, authIsLoggedIn], () => {
       updateAllPills();
-      setTimeout(updateAllPills, 200);
-      setTimeout(updateAllPills, 310);
+      clearTimeout(_pillsPostTimer);
+      _pillsPostTimer = setTimeout(updateAllPills, 260);
     });
 
     function toggleBatchTraceMenu(onlyAccordion = false) {
@@ -5009,7 +5111,12 @@ createApp({
     }
 
     function selectBatchPipeline() {
+      const wasAlreadyPipeline = activeTab.value === 'pipeline';
       activeTab.value = 'pipeline';
+      if (wasAlreadyPipeline && activeSessionId.value) {
+        activeSessionId.value = null;
+        fetchWorkOrdersFromDB();
+      }
       if (sidebarOpen.value) batchTraceMenuOpen.value = true;
       closeMobileSidebarIfNarrow();
       triggerChipAnimation();
@@ -5155,7 +5262,8 @@ createApp({
       { key: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM',         sheetName: 'INPUT_TRANSAKSI_KELUAR',           flow: 'INCOMING BAHAN', pic: 'RMW', tower: 'Non-Tower', count: null },
       { key: 'upbm_data_kopi_mentah',label: 'Data Inload Kopi Mentah UPBM',sheetName: 'Cheklist Data Kopi Mentah',        flow: 'UPBM',           pic: 'RMW', tower: 'Non-Tower', count: null },
       { key: 'upbm_pengisian_silo',  label: 'Laporan Pengisian Silo UPBM', sheetName: 'Checklist Laporan Pengisian Silo', flow: 'UPBM',           pic: 'Produksi', tower: 'Non-Tower', count: null },
-      { key: 'transfer_kopi_tower',  label: 'Transfer Kopi Goreng ke Tower', sheetName: 'Sheet1',                        flow: 'ROASTING',       pic: 'Produksi', tower: 'Non-Tower', count: null },
+      { key: 'transfer_kopi_t1',     label: 'Transfer Kopi Goreng - Tower 1', sheetName: 'Sheet1',                        flow: 'ROASTING',       pic: 'Produksi', tower: 'Tower 1',   count: null },
+      { key: 'transfer_kopi_t2',     label: 'Transfer Kopi Goreng - Tower 2', sheetName: 'Sheet1',                        flow: 'ROASTING',       pic: 'Produksi', tower: 'Tower 2',   count: null },
       // FGW (Finished Goods Warehouse) (2 Tabel)
       { key: 'fgw_distribusi',       label: 'Distribusi Finished Goods (FGW)',           sheetName: 'DATABASE',           flow: 'DISTRIBUSI',           pic: 'FGW', tower: 'Non-Tower', count: null },
       { key: 'fgw_incoming_kemas',   label: 'Incoming & Pengeluaran Bahan Kemas (FGW)',  sheetName: 'DATA KEMAS PACKING', flow: 'INCOMING BAHAN KEMAS', pic: 'FGW', tower: 'Non-Tower', count: null },
@@ -6736,9 +6844,9 @@ createApp({
         }
       }
 
-      // Start Real-Time Rolling Odometer Clock
+      // Start Real-Time Rolling Odometer Clock (DOM-direct, zero root Vue re-render)
       updateClock(true);
-      setInterval(() => updateClock(false), 250);
+      setInterval(() => updateClock(false), 1000);
 
       // Zero-lag smooth portal animation trigger after DOM paint settles
       requestAnimationFrame(() => {
@@ -6806,9 +6914,13 @@ createApp({
       let _lastFocusRevalidateAt = 0;
       const revalidateOnReturn = () => {
         if (document.hidden) return;
+        updateClock(true);
         const nowTs = Date.now();
         if (nowTs - _lastFocusRevalidateAt < 1500) return;
         _lastFocusRevalidateAt = nowTs;
+        if (isAdmin.value && (activeTab.value === 'pipeline' || activeTab.value === 'report' || auditTimer.status === 'running')) {
+          syncActiveAuditSession();
+        }
         if (showNewSessionModal.value && draftSession.jenis === 'Backward' && batchVerifyState.data?.hasAnomalies) {
           verifyDraftBatchNow();
         }
@@ -6821,8 +6933,17 @@ createApp({
       };
       window.addEventListener('focus', revalidateOnReturn);
       document.addEventListener('visibilitychange', revalidateOnReturn);
-      setInterval(() => { if (isAdmin.value) syncActiveAuditSession(); }, 1500);
       setInterval(() => {
+        if (document.hidden || !isAdmin.value) return;
+        if (activeTab.value === 'pipeline' || activeTab.value === 'report' || auditTimer.status === 'running') {
+          syncActiveAuditSession();
+        }
+      }, 3000);
+      setInterval(() => {
+        if (document.hidden) return;
+        const hasAnyRunningSession = auditTimer.status === 'running'
+          || traceabilitySessions.some((s) => s.status === 'running' || s.timer?.status === 'running');
+        if (!hasAnyRunningSession) return;
         const now = Date.now();
 
         // 1. Sinkronisasi auditTimer global jika sedang running
@@ -7352,6 +7473,7 @@ createApp({
       picTableAverages,
       cleanSectionTitle,
       getProdRole,
+      getProdTheme,
       getQcRole,
       formatMetricVal,
       splitFieldItems,

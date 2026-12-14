@@ -73,6 +73,10 @@ async function scanRoastingTable(item, token) {
     const fErrs = collectFormulaErrors(item, item.sheetName, excelRow, r, colLabels);
     if (realCount === 0 && fErrs.length === 0) continue;
 
+    const hasRoastIdentity = isRealNonEmptyValue(r[0]) || isRealNonEmptyValue(r[1])
+      || isRealNonEmptyValue(r[2]) || isRealNonEmptyValue(r[3]) || isRealNonEmptyValue(r[7]);
+    if (!hasRoastIdentity && fErrs.length === 0) continue;
+
     const tanggal = parseDate(r[1]);
     const normDate = parseNormalizedDate(r[1]) || parseNormalizedDate(tanggal);
     if (normDate) lastSeenDate = normDate;

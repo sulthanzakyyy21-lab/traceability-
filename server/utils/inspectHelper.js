@@ -112,6 +112,12 @@ function inspectExcelWorkbook(buffer, pic, tower) {
     };
   }
 
+  if (best.table.key === 'transfer_kopi_t1' || best.table.key === 'transfer_kopi_t2') {
+    const { detectTransferKopiTowerFromSheet } = require('./transferKopiHelper');
+    const resolvedKey = detectTransferKopiTowerFromSheet(workbook.Sheets[best.sheetName], best.headerRow, best.rawHeaders, xlsx);
+    if (resolvedKey && TABLE_METADATA[resolvedKey]) best.table = TABLE_METADATA[resolvedKey];
+  }
+
   const expectedCols = TABLE_COLUMNS_MAP[best.table.key] || [];
   const normExpected = expectedCols.map(normHeader);
   const normHeaders = best.rawHeaders.map(normHeader);

@@ -6,7 +6,7 @@ const { buildSignature, normalizeVal } = require('./excelDeduplication');
 const { computeExcelDiff } = require('./excelDiffSync');
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
-const { ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
+const { isTransferKopiTable, ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
 
 const PREVIEW_MAX_ROWS = 100;
 
@@ -131,11 +131,11 @@ async function buildInspectUploadDiff(tableName, buffer, baseInspect, helpers) {
   const range = xlsx.utils.decode_range(sheet['!ref']);
   if (range.e.r <= headerRow) return null;
 
-  if (tableName === 'transfer_kopi_tower') await ensureTransferKopiTable();
+  if (isTransferKopiTable(tableName)) await ensureTransferKopiTable(tableName);
   const { incomingRows, sheetRowNumbers } = parseSheetRowsWithRejections(sheet, columns, colMapping, headerRow + 1, range.e.r, {
     xlsx, isPacking: tableName.startsWith('packing_'), isExtraction: tableName.startsWith('extraction_'),
     isEvap: tableName.startsWith('evaporation_'), isFgwDistribusi: tableName === 'fgw_distribusi',
-    isFgwIncomingKemas: tableName === 'fgw_incoming_kemas', isTransferKopi: tableName === 'transfer_kopi_tower',
+    isFgwIncomingKemas: tableName === 'fgw_incoming_kemas', isTransferKopi: isTransferKopiTable(tableName),
     sanitizePackingRow: helpers.sanitizePackingRow, sanitizeFgwDistribusiRow: helpers.sanitizeFgwDistribusiRow,
     sanitizeFgwIncomingKemasRow: helpers.sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString: helpers.excelCellToString,
   });
@@ -149,7 +149,7 @@ async function buildInspectUploadDiff(tableName, buffer, baseInspect, helpers) {
     else { seen.add(sig); rowsToProcess.push(incomingRows[i]); rowSheetNums.push(sheetRowNumbers[i]); }
   }
 
-  const diff = tableName === 'transfer_kopi_tower'
+  const diff = isTransferKopiTable(tableName)
     ? await computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums, { fullSheetSync: false })
     : await computeUploadDiffBySheetRow(tableName, columns, rowsToProcess, rowSheetNums);
   const previewCols = columns.slice(0, 7);

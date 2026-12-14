@@ -1,9 +1,8 @@
 const {
-  queryKeluarMap,
-  queryExactOutboundByPalets,
-  queryLatestInboundByPalets,
-  queryBySuratJalan,
-  queryByCoffeeFallback,
+  extractCoreLotKey,
+  extractUpbmProcessKeys,
+  queryOutboundByUpbmKeys,
+  queryInboundByLotIds,
 } = require('./gbbQueryHelper');
 
 function parseCoffeeCodes(rawJenis) {
@@ -26,48 +25,59 @@ function parseCoffeeCodes(rawJenis) {
   return Array.from(codes).filter(Boolean);
 }
 
-async function getGbbFlow(batch, tahun, jenisKopiMentah, extractionStartStr, upbmPalets = [], paletShiftMap = {}) {
+async function getGbbFlow(
+  batch,
+  tahun,
+  jenisKopiMentah,
+  extractionStartStr,
+  upbmPalets = [],
+  paletShiftMap = {},
+  upbmRawRows = [],
+  deps = {}
+) {
   try {
-    if (!jenisKopiMentah || !String(jenisKopiMentah).trim() || !extractionStartStr) return null;
     const coffeeCodes = parseCoffeeCodes(jenisKopiMentah);
-    if (coffeeCodes.length === 0) return null;
+    const { keys: upbmKeys, paletSet } = extractUpbmProcessKeys(upbmRawRows, coffeeCodes);
+    if (upbmKeys.length === 0) return null;
 
-    const { sjList, keluarSummary, keluarBySj } = await queryKeluarMap(coffeeCodes, extractionStartStr);
-    let rows = [];
-    let matchStrategy = 'none';
+    const mergedPalets = [...new Set([...(Array.isArray(upbmPalets) ? upbmPalets : []), ...paletSet])];
+    const queryOutbound = deps.queryOutboundByUpbmKeys || queryOutboundByUpbmKeys;
+    const queryInbound = deps.queryInboundByLotIds || queryInboundByLotIds;
 
-    if (Array.isArray(upbmPalets) && upbmPalets.length > 0) {
-      rows = await queryExactOutboundByPalets(upbmPalets, coffeeCodes, extractionStartStr);
-      if (rows.length > 0) {
-        matchStrategy = 'exact_id_lot_outbound';
-      } else {
-        rows = await queryLatestInboundByPalets(upbmPalets, coffeeCodes, extractionStartStr);
-        if (rows.length > 0) matchStrategy = 'latest_palet_inbound';
+    const { outboundRows, matchStrategy } = await queryOutbound(upbmKeys, mergedPalets);
+    if (!outboundRows || outboundRows.length === 0) return null;
+
+    const bstbList = [...new Set(outboundRows.map((r) => String(r.id_permintaan || '').trim()).filter(Boolean))];
+    const lotIds = [...new Set(outboundRows.map((r) => String(r.id_lot || '').trim()).filter(Boolean))];
+    const serahByLot = new Map();
+    const allSerahSet = new Set();
+    for (const kr of outboundRows) {
+      const lotKey = String(kr.id_lot || '').trim();
+      const coreKey = extractCoreLotKey(lotKey);
+      const serahStr = kr.tgl_keluar ? `${kr.tgl_keluar} ${kr.shift_keluar || ''}`.trim() : '';
+      if (serahStr) {
+        allSerahSet.add(serahStr);
+        for (const k of [lotKey, coreKey].filter(Boolean)) {
+          if (!serahByLot.has(k)) serahByLot.set(k, new Set());
+          serahByLot.get(k).add(serahStr);
+        }
       }
     }
 
-    if (rows.length === 0 && sjList.length > 0) {
-      rows = await queryBySuratJalan(sjList, coffeeCodes, extractionStartStr);
-      if (rows.length > 0) matchStrategy = 'outbound_window';
+    const rows = lotIds.length > 0 ? await queryInbound(lotIds) : [];
+    if (!rows || rows.length === 0) {
+      return bstbList.length > 0
+        ? { match_strategy: matchStrategy, bstb_list: bstbList, nomor_bstb: bstbList.join(', '), deliveries: [], raw_rows: [] }
+        : null;
     }
-
-    if (rows.length === 0) {
-      rows = await queryByCoffeeFallback(coffeeCodes, extractionStartStr);
-      if (rows.length > 0) matchStrategy = 'coffee_fallback';
-    }
-
-    if (!rows || rows.length === 0) return null;
 
     const notFound = 'Data tidak ditemukan';
     const totalTonaseKg = rows.reduce((sum, r) => sum + (parseFloat(r.total_kg) || 0), 0);
     const totalTonaseFormatted = totalTonaseKg.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    const jenisDisplay = [...new Set(rows.map((r) => r.jenis_kopi).filter(Boolean))].join(', ') || String(jenisKopiMentah).trim();
+    const jenisDisplay = [...new Set(rows.map((r) => r.jenis_kopi).filter(Boolean))].join(', ') || String(jenisKopiMentah || '').trim();
     const supplier = [...new Set(rows.map((r) => r.supplier).filter(Boolean))].join(', ') || null;
     const picRmw = rows.find((r) => r.pic)?.pic || null;
-    const exactSerah = [...new Set(rows.map((r) => r.tgl_keluar_exact).filter(Boolean))];
-    const dbSerah = [...new Set(rows.map((r) => r.tgl_serah_terima_db).filter(Boolean))];
-    const tglSerahTerimaUpbm = (exactSerah.length > 0 ? exactSerah.slice(0, 4).join(' & ') : null)
-      || keluarSummary || (dbSerah.length > 0 ? dbSerah.join(' ; ') : null);
+    const tglSerahTerimaUpbm = allSerahSet.size > 0 ? Array.from(allSerahSet).slice(0, 4).join(' & ') : null;
 
     const statusValues = rows.map((r) => r.status_mutu).filter(Boolean);
     const allOk = statusValues.length > 0 && statusValues.every((s) => ['100%', 'OK', 'PASS'].includes(String(s).toUpperCase()));
@@ -81,7 +91,13 @@ async function getGbbFlow(batch, tahun, jenisKopiMentah, extractionStartStr, upb
     const qcStatus = statusValues.join(' ; ') || null;
 
     const deliveries = rows.map((r, idx) => {
-      let resolvedSerah = r.tgl_keluar_exact || keluarBySj.get(r.surat_jalan) || r.tgl_serah_terima_db || null;
+      const lotSerah = new Set();
+      String(r.matched_lots || '').split(',').map((s) => s.trim()).forEach((lot) => {
+        for (const k of [lot, extractCoreLotKey(lot)].filter(Boolean)) {
+          if (serahByLot.has(k)) serahByLot.get(k).forEach((s) => lotSerah.add(s));
+        }
+      });
+      let resolvedSerah = lotSerah.size > 0 ? Array.from(lotSerah).slice(0, 2).join(' & ') : (r.tgl_serah_terima_db || tglSerahTerimaUpbm || null);
       if (!resolvedSerah && paletShiftMap && r.palets_in_truck) {
         const serahSet = new Set();
         String(r.palets_in_truck).split(',').forEach((p) => {
@@ -102,8 +118,9 @@ async function getGbbFlow(batch, tahun, jenisKopiMentah, extractionStartStr, upb
     });
 
     return {
-      match_strategy: matchStrategy, truck_count: rows.length, total_tonase_kg: totalTonaseKg,
-      total_tonase_formatted: totalTonaseFormatted, supplier, jenis_bahan: jenisDisplay, jenis_kopi: jenisDisplay,
+      match_strategy: matchStrategy, bstb_list: bstbList, nomor_bstb: bstbList.join(', ') || notFound,
+      truck_count: rows.length, total_tonase_kg: totalTonaseKg, total_tonase_formatted: totalTonaseFormatted,
+      supplier, jenis_bahan: jenisDisplay, jenis_kopi: jenisDisplay,
       pic_rmw: picRmw, pic_qc: notFound, tgl_serah_terima_upbm: tglSerahTerimaUpbm, rmw_tgl_kedatangan: tglKedatangan,
       rmw_jenis_bahan: jenisDisplay, rmw_supplier: supplier, rmw_no_truk: noTruk, rmw_no_sj: noSj, rmw_jumlah_kg: jumlahKg,
       rmw_verifikasi_truk: verifikasiTruk, rmw_tgl_serah_terima_upbm: tglSerahTerimaUpbm, rmw_pic_rmw: picRmw,
@@ -113,7 +130,7 @@ async function getGbbFlow(batch, tahun, jenisKopiMentah, extractionStartStr, upb
       qc_rmw_kadar_air: qcKadarAir || notFound, qc_rmw_biji_ok: notFound, qc_rmw_fm: notFound,
       qc_rmw_status: qcStatus || notFound, qc_rmw_pic: notFound,
       serangga_hidup: notFound, biji_berbau: notFound, warna: notFound, kadar_air: qcKadarAir || notFound,
-      biji_ok: notFound, fm: notFound, status: qcStatus || notFound, deliveries, raw_rows: rows,
+      biji_ok: notFound, fm: notFound, status: qcStatus || notFound, deliveries, raw_rows: rows, outbound_rows: outboundRows,
     };
   } catch (err) {
     console.error('[GBB Service Error]:', err.message);

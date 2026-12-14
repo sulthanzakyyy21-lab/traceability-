@@ -1049,9 +1049,9 @@
             <span class="text-xs">Coba ubah kata kunci pencarian atau chip filter di atas.</span>
           </div>
 
-          <!-- Anomaly Items -->
+          <!-- Anomaly Items (Progressive render: 60 per tahap agar buka drawer instan) -->
           <div
-            v-for="iss in scanDrawerIssues"
+            v-for="iss in scanDrawerVisibleIssues"
             :key="iss.id || (iss.table_name + '-' + iss.excel_row + '-' + iss.column_name)"
             class="bento-anomaly-item"
           >
@@ -1116,6 +1116,24 @@
                 </svg>
               </a>
             </div>
+          </div>
+
+          <!-- Tombol Muat Lebih Banyak (Progressive Render) -->
+          <div v-if="scanDrawerIssues.length > scanDrawerVisibleIssues.length" class="pt-2 pb-1 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              @click="showMoreScanDrawerIssues(false)"
+              class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+            >
+              Tampilkan 60 lagi (sisa {{ (scanDrawerIssues.length - scanDrawerVisibleIssues.length).toLocaleString('id-ID') }})
+            </button>
+            <button
+              type="button"
+              @click="showMoreScanDrawerIssues(true)"
+              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer transition-colors"
+            >
+              Semua ({{ scanDrawerIssues.length.toLocaleString('id-ID') }})
+            </button>
           </div>
         </div>
 

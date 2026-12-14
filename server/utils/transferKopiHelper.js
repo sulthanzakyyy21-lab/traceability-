@@ -2,9 +2,16 @@ const pool = require('../db');
 const { excelValueToString } = require('./excelDateHelper');
 const { parseNormalizedDate, isSpreadsheetFormulaError } = require('../services/scannerHelpers');
 
-async function ensureTransferKopiTable() {
+const TRANSFER_KOPI_TABLES = ['transfer_kopi_t1', 'transfer_kopi_t2'];
+
+function isTransferKopiTable(name) {
+  return TRANSFER_KOPI_TABLES.includes(name);
+}
+
+async function ensureTransferKopiTable(tableName = 'transfer_kopi_t1') {
+  const safeName = tableName === 'transfer_kopi_t2' ? 'transfer_kopi_t2' : 'transfer_kopi_t1';
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS transfer_kopi_tower (
+    CREATE TABLE IF NOT EXISTS \`${safeName}\` (
       id INT AUTO_INCREMENT PRIMARY KEY,
       sheet_row INT NULL,
       tanggal DATE NULL,
@@ -17,6 +24,12 @@ async function ensureTransferKopiTable() {
       INDEX idx_transfer_sheet_row (sheet_row)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+}
+
+async function ensureTransferKopiTables() {
+  for (const tbl of TRANSFER_KOPI_TABLES) {
+    await ensureTransferKopiTable(tbl);
+  }
 }
 
 function normalizeTimeStr(val) {
@@ -61,7 +74,7 @@ function sanitizeTransferKopiRow(rowVals) {
   const sumber = parseInt(String(rowVals[2] ?? '').trim(), 10);
   const tujuan = parseInt(String(rowVals[3] ?? '').trim(), 10);
   const berat = cleanDec(rowVals[4]);
-  if (!tgl || !jam || isNaN(sumber) || isNaN(tujuan) || berat === null) return null;
+  if (!tgl || isNaN(sumber) || isNaN(tujuan) || berat === null) return null;
   return [tgl, jam, sumber, tujuan, berat];
 }
 
@@ -71,17 +84,31 @@ async function computeMassBalance({ siloNumbers, extractionStartStr, extractionE
     const siloPlaceholders = siloNumbers.map(() => '?').join(', ');
     const targetTower = parseInt(String(tower), 10);
     if (isNaN(targetTower)) return null;
+    const targetTable = targetTower === 2 ? 'transfer_kopi_t2' : 'transfer_kopi_t1';
 
-    const [rows] = await pool.query(
+    let [rows] = await pool.query(
       `SELECT tanggal, jam, sumber, tujuan, berat
-       FROM transfer_kopi_tower
-       WHERE tujuan = ?
+       FROM \`${targetTable}\`
+       WHERE (tujuan = ? OR tujuan IS NULL)
          AND sumber IN (${siloPlaceholders})
+         AND jam IS NOT NULL
          AND TIMESTAMP(tanggal, jam) >= DATE_SUB(?, INTERVAL 15 MINUTE)
          AND TIMESTAMP(tanggal, jam) <= ?
        ORDER BY tanggal ASC, jam ASC`,
       [targetTower, ...siloNumbers, extractionStartStr, extractionEndStr]
     );
+    if (!rows || rows.length === 0) {
+      [rows] = await pool.query(
+        `SELECT tanggal, jam, sumber, tujuan, berat
+         FROM \`${targetTable}\`
+         WHERE (tujuan = ? OR tujuan IS NULL)
+           AND sumber IN (${siloPlaceholders})
+           AND jam IS NULL
+           AND tanggal BETWEEN DATE(?) AND DATE(?)
+         ORDER BY tanggal ASC, sumber ASC`,
+        [targetTower, ...siloNumbers, extractionStartStr, extractionEndStr]
+      );
+    }
     if (!rows || rows.length === 0) return null;
 
     const totalTransferKg = rows.reduce((sum, r) => sum + (parseFloat(r.berat) || 0), 0);
@@ -117,8 +144,30 @@ async function computeMassBalance({ siloNumbers, extractionStartStr, extractionE
   }
 }
 
+function detectTransferKopiTowerFromSheet(sheet, headerRow, rawHeaders, xlsxLib) {
+  if (!sheet || !sheet['!ref'] || !Array.isArray(rawHeaders)) return null;
+  const tujuanIdx = rawHeaders.findIndex((h) => String(h || '').toLowerCase().trim() === 'tujuan');
+  if (tujuanIdx < 0) return null;
+  const range = xlsxLib.utils.decode_range(sheet['!ref']);
+  const maxR = Math.min(range.e.r, headerRow + 50);
+  let t1 = 0, t2 = 0;
+  for (let R = headerRow + 1; R <= maxR; R++) {
+    const cell = sheet[xlsxLib.utils.encode_cell({ r: R, c: range.s.c + tujuanIdx })];
+    const val = cell ? parseInt(String(cell.v ?? '').trim(), 10) : NaN;
+    if (val === 1) t1++;
+    else if (val === 2) t2++;
+  }
+  if (t2 > t1) return 'transfer_kopi_t2';
+  if (t1 > t2) return 'transfer_kopi_t1';
+  return null;
+}
+
 module.exports = {
+  TRANSFER_KOPI_TABLES,
+  isTransferKopiTable,
+  detectTransferKopiTowerFromSheet,
   ensureTransferKopiTable,
+  ensureTransferKopiTables,
   sanitizeTransferKopiRow,
   computeMassBalance,
 };
