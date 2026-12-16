@@ -3,7 +3,8 @@ const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { excelValueToString, findSheetAndColMapping } = require('../utils/inspectHelper');
 const {
-  MIN_SCAN_YEAR, isSpreadsheetFormulaError, parseNormalizedDate, extractYear, makeIssue,
+  MIN_SCAN_YEAR, isSpreadsheetFormulaError, parseNormalizedDate, extractYear,
+  makeIssue, getTodayWibDateString,
 } = require('./scannerHelpers');
 
 function toNum(v) {
@@ -28,10 +29,10 @@ function isEmpty(v) {
 }
 
 function pushIssue(issues, item, sheetName, rowNo, sev, col, raw, reason, year) {
-  issues.push(makeIssue(item, sheetName, rowNo, sev, col, raw == null ? null : String(raw).slice(0, 255), reason, year));
+  issues.push(makeIssue(item, sheetName, rowNo, sev, col, raw == null ? null : String(raw).slice(0, 255), reason, null, year));
 }
 
-function scanFgwDistribusiRows(item, rows, sheetName) {
+function scanFgwDistribusiRows(item, rows, sheetName, todayStr = getTodayWibDateString()) {
   const issues = [];
   let totalRowsScanned = 0;
 
@@ -40,6 +41,7 @@ function scanFgwDistribusiRows(item, rows, sheetName) {
     const tglProd = toIsoDate(r.tanggal_produksi);
     const yr = tglProd ? parseInt(tglProd.slice(0, 4), 10) : extractYear(r.tanggal_produksi);
     if (yr && yr < MIN_SCAN_YEAR) continue;
+    if (tglProd && tglProd >= todayStr) continue;
 
     const hasAny = !isEmpty(r.batch) || !isEmpty(r.nama_barang) || !isEmpty(r.asal_barang) || !isEmpty(r.tanggal_produksi);
     if (!hasAny) continue;
@@ -70,8 +72,10 @@ function scanFgwDistribusiRows(item, rows, sheetName) {
     if (qtyIn !== null && qtyOut !== null && qtyOut > qtyIn) {
       pushIssue(issues, item, sheetName, rowNo, 'error', 'jumlah_out_box', qtyOut, `Jumlah keluar (${qtyOut}) melebihi jumlah masuk (${qtyIn})`, yr);
     }
+    const st = String(r.stock || '').trim().toUpperCase();
+    const isSplitBatchLine = qtyIn !== null && qtyOut !== null && qtyOut === qtyIn && sisa !== null && sisa > qtyIn && st === 'HABIS';
     if (sisa !== null && sisa < 0) pushIssue(issues, item, sheetName, rowNo, 'error', 'sisa_box', sisa, `Sisa box bernilai negatif (${sisa})`, yr);
-    if (qtyIn !== null && qtyOut !== null && sisa !== null && Math.abs(sisa - (qtyIn - qtyOut)) > 0.01) {
+    if (!isSplitBatchLine && qtyIn !== null && qtyOut !== null && sisa !== null && Math.abs(sisa - (qtyIn - qtyOut)) > 0.01) {
       pushIssue(issues, item, sheetName, rowNo, 'error', 'sisa_box', sisa, `Selisih saldo: sisa box (${sisa}) tidak sama dengan IN (${qtyIn}) - OUT (${qtyOut})`, yr);
     }
     if (qtyOut !== null && qtyOut > 0) {
@@ -79,8 +83,7 @@ function scanFgwDistribusiRows(item, rows, sheetName) {
       if (isEmpty(r.no_sj)) pushIssue(issues, item, sheetName, rowNo, 'warning', 'no_sj', r.no_sj, 'Jumlah keluar > 0 tetapi No. Surat Jalan kosong', yr);
       if (isEmpty(r.tujuan)) pushIssue(issues, item, sheetName, rowNo, 'warning', 'tujuan', r.tujuan, 'Jumlah keluar > 0 tetapi tujuan pengiriman kosong', yr);
     }
-    const st = String(r.stock || '').trim().toUpperCase();
-    if (st === 'HABIS' && sisa !== null && sisa > 0) {
+    if (!isSplitBatchLine && st === 'HABIS' && sisa !== null && sisa > 0) {
       pushIssue(issues, item, sheetName, rowNo, 'warning', 'stock', r.stock, `Status stock HABIS tetapi sisa box masih ${sisa}`, yr);
     } else if (st === 'ADA' && (sisa === null || sisa <= 0)) {
       pushIssue(issues, item, sheetName, rowNo, 'warning', 'stock', r.stock, `Status stock ADA tetapi sisa box ${sisa ?? 0}`, yr);
@@ -89,7 +92,7 @@ function scanFgwDistribusiRows(item, rows, sheetName) {
   return { sheetName, totalRowsScanned, issues };
 }
 
-function scanFgwIncomingKemasRows(item, rows, sheetName) {
+function scanFgwIncomingKemasRows(item, rows, sheetName, todayStr = getTodayWibDateString()) {
   const issues = [];
   let totalRowsScanned = 0;
 
@@ -98,6 +101,7 @@ function scanFgwIncomingKemasRows(item, rows, sheetName) {
     const tglDatang = toIsoDate(r.tgl_kedatangan);
     const yr = tglDatang ? parseInt(tglDatang.slice(0, 4), 10) : extractYear(r.tgl_kedatangan);
     if (yr && yr < MIN_SCAN_YEAR) continue;
+    if (tglDatang && tglDatang >= todayStr) continue;
 
     const hasAny = !isEmpty(r.tgl_kedatangan) || !isEmpty(r.nama_barang) || !isEmpty(r.suplier) || !isEmpty(r.no_batch);
     if (!hasAny) continue;
@@ -144,10 +148,10 @@ function scanFgwIncomingKemasRows(item, rows, sheetName) {
   return { sheetName, totalRowsScanned, issues };
 }
 
-function scanFgwRows(item, rows, sheetName) {
+function scanFgwRows(item, rows, sheetName, todayStr = getTodayWibDateString()) {
   return item.key === 'fgw_incoming_kemas'
-    ? scanFgwIncomingKemasRows(item, rows, sheetName)
-    : scanFgwDistribusiRows(item, rows, sheetName);
+    ? scanFgwIncomingKemasRows(item, rows, sheetName, todayStr)
+    : scanFgwDistribusiRows(item, rows, sheetName, todayStr);
 }
 
 function scanFgwFromWorkbook(item, workbook) {

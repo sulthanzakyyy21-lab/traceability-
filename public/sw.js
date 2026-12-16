@@ -1,5 +1,5 @@
 // Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v10.6)
-const CACHE_NAME = 'sja-traceability-v10.15-fgw-bar-fix';
+const CACHE_NAME = 'sja-traceability-v10.26-forward-form-parity';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -13,10 +13,12 @@ const STATIC_ASSETS = [
   '/js/authStore.js?v=10.0',
   '/js/clusterTraceStore.js?v=9.23',
   '/js/dataScannerModule.js?v=9.22',
+  '/js/forwardUiBuilder.js?v=1.2',
+  '/js/forwardTraceModule.js?v=1.7',
   '/js/divisionWorkspace.js?v=3',
   '/js/accessMatrixData.js?v=2.2',
   '/js/formDownloadHelper.js',
-  '/js/app-main.js?v=10.9'
+  '/js/app-main.js?v=10.13'
 ];
 
 self.addEventListener('install', (event) => {

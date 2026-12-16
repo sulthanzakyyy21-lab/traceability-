@@ -44,13 +44,13 @@ window.SJA_ACCESS_MATRIX = {
       }
     },
     {
-      module: 'Pemeriksaan Tahap 2: Setujui / Kembalikan Blok PIC',
-      endpoint: 'POST /api/review/:unit (approve / return)',
+      module: 'Pemeriksaan Tahap 2: Setujui / Kembalikan Checklist Divisi (1 Klik)',
+      endpoint: 'POST /api/review/division (approve / return)',
       access: {
         admin: { level: 'none', text: 'Tidak' },
         staff: { level: 'none', text: 'Tidak' },
         spv: { level: 'none', text: 'Tidak' },
-        manager: { level: 'scoped', text: 'Akun berbeda pengaju' },
+        manager: { level: 'scoped', text: '1 klik Setujui / Kembalikan' },
         viewer: { level: 'none', text: 'Tidak' }
       }
     },
@@ -106,27 +106,27 @@ window.SJA_ACCESS_MATRIX = {
       label: 'Produksi',
       units: 'Packing, Rework, Dryer, Evaporation, Extraction (disahkan) · Roasting, UPBM, Mass Balance (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa bukti & ajukan ke Manager',
-      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
-      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
+      staff: 'Isi parameter, periksa bukti & ajukan ke Manager',
+      spv: 'Isi parameter, periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: '1 klik Setujui Checklist Divisi / Kembalikan (tanpa edit parameter)'
     },
     {
       role: 'qc',
       label: 'Analis QC',
       units: 'Packing, Rework, Dryer, Evaporation, Extraction (disahkan) · Distribusi, Roasting, Incoming Bahan/Kemas (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa bukti & ajukan ke Manager',
-      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
-      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
+      staff: 'Isi parameter, periksa bukti & ajukan ke Manager',
+      spv: 'Isi parameter, periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: '1 klik Setujui Checklist Divisi / Kembalikan (tanpa edit parameter)'
     },
     {
       role: 'pa',
       label: 'Analis PA',
       units: 'Packing, Rework, Dryer, Evaporation, Extraction (tanggal packing) · Water Process (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa bukti & ajukan ke Manager',
-      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
-      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
+      staff: 'Isi parameter, periksa bukti & ajukan ke Manager',
+      spv: 'Isi parameter, periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: '1 klik Setujui Checklist Divisi / Kembalikan (tanpa edit parameter)'
     },
     {
       role: 'fgw',
@@ -135,7 +135,7 @@ window.SJA_ACCESS_MATRIX = {
       hasSource: true,
       staff: 'Periksa Distribusi & ajukan ke Manager',
       spv: 'Periksa Distribusi & ajukan ke Manager',
-      manager: 'Setujui / kembalikan Distribusi (akun berbeda)'
+      manager: '1 klik Setujui Checklist FGW / Kembalikan (akun berbeda)'
     },
     {
       role: 'rmw',

@@ -12,18 +12,21 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password wajib diisi').max(128),
 });
 
+const passwordRule = z.string().superRefine((val, ctx) => {
+  const check = validatePasswordPolicy(val);
+  if (!check.valid) {
+    ctx.addIssue({ code: 'custom', message: check.error || 'Format kata sandi tidak valid.' });
+  }
+});
+
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Kata sandi saat ini wajib diisi'),
-  newPassword: z.string().refine((val) => validatePasswordPolicy(val).valid, {
-    message: 'Kata sandi baru minimal 15 karakter dan tidak boleh menggunakan kata sandi umum (NIST SP 800-63B-4).',
-  }),
+  newPassword: passwordRule,
 });
 
 const createUserSchema = z.object({
   username: z.string().min(3, 'Username minimal 3 karakter').max(50),
-  password: z.string().refine((val) => validatePasswordPolicy(val).valid, {
-    message: 'Password minimal 15 karakter dan tidak boleh menggunakan kata sandi umum (NIST SP 800-63B-4).',
-  }),
+  password: passwordRule,
   full_name: z.string().min(1, 'Nama lengkap wajib diisi').max(100),
   role: z.enum(['admin', 'produksi', 'qc', 'pa', 'fgw', 'rmw', 'viewer']),
   job_level: z.enum(['staff','spv','manager']).nullable().optional(),

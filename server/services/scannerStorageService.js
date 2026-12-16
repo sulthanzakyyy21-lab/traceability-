@@ -51,6 +51,14 @@ async function saveTableScanResult(item, result) {
     const sortedIssues = [...issues].sort((a, b) => (Number(b.excel_row || 0) - Number(a.excel_row || 0)));
     const toStore = sortedIssues.slice(0, MAX_STORED_ERRORS_PER_TABLE);
     if (toStore.length > 0) {
+      const coveredRows = [...new Set(toStore.map((x) => Number(x.excel_row)).filter((n) => Number.isInteger(n) && n > 0))];
+      for (let i = 0; i < coveredRows.length; i += 200) {
+        const batch = coveredRows.slice(i, i + 200);
+        await conn.execute(
+          `DELETE FROM scan_error_logs WHERE table_name = ? AND reason LIKE '[IMPORT]%' AND excel_row IN (${batch.map(() => '?').join(',')})`,
+          [item.key, ...batch]
+        );
+      }
       for (let i = 0; i < toStore.length; i += 150) {
         const chunk = toStore.slice(i, i + 150);
         const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');

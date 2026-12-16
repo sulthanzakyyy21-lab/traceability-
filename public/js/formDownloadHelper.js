@@ -50,6 +50,11 @@ window.sjaFormDownload = (function () {
       .proc-header-cell { background: #f5f5f5; }
       .proc-header-title { font-weight: bold; text-decoration: underline; }
       ${forWord ? '.proc-row-line { display: block; margin: 0; } .proc-label { font-weight: normal; } .proc-colon { font-weight: bold; margin: 0 3px; } .proc-value-active { font-weight: bold; }' : '.proc-row-line { display: flex; align-items: baseline; width: 100%; } .proc-label { width: 34%; flex-shrink: 0; } .proc-colon { width: 12px; text-align: center; font-weight: bold; flex-shrink: 0; } .proc-value { flex: 1; } .proc-value-active { font-weight: 600; }'}
+      .proc-checklist-block { display: block; width: 100%; }
+      .proc-checklist-header { display: block; }
+      .proc-checklist-header .proc-label { width: auto; }
+      .proc-checklist-lines { margin-top: 3px; }
+      ${forWord ? '.proc-checklist-item { display: block; padding: 1px 0; border-bottom: 1px dotted #cccccc; font-size: 9pt; } .pci-name { font-weight: bold; } .pci-date { margin: 0 6px; font-family: Consolas, monospace; } .pci-metrics { font-family: Consolas, monospace; }' : '.proc-checklist-item { display: grid; grid-template-columns: minmax(105px, 1.4fr) 70px minmax(135px, 1.25fr); column-gap: 8px; align-items: baseline; padding: 2px 0; border-bottom: 1px dotted #cccccc; font-size: 8.8pt; line-height: 1.35; } .proc-checklist-item:last-child { border-bottom: none; } .pci-name { font-weight: 600; } .pci-date, .pci-metrics { font-family: Consolas, monospace; white-space: nowrap; }'}
       .batch-badge-pill { display: inline-block; padding: 0 4px; font-size: 8.5pt; font-weight: bold; border: 1px solid #000000; margin-left: 4px; }
       .doc-badge-item { margin-bottom: 2px; }
       .pic-cell, .temuan-cell, .saran-cell { text-align: center; vertical-align: middle; }
@@ -204,7 +209,10 @@ window.sjaFormDownload = (function () {
         label = headerTitle.textContent.replace(/\s+/g, ' ').trim();
       } else if (procCell) {
         label = procCell.querySelector('.proc-label')?.textContent.replace(/\s+/g, ' ').trim() || '';
-        value = procCell.querySelector('.proc-value')?.textContent.replace(/\s+/g, ' ').trim() || procCell.querySelector('[data-print-only="1"], .print-only')?.textContent.replace(/\s+/g, ' ').trim() || '-';
+        const checklistEl = procCell.querySelector('.proc-checklist-lines');
+        value = checklistEl
+          ? (checklistEl.getAttribute('data-export-text') || checklistEl.textContent).replace(/\r/g, '').trim()
+          : (procCell.querySelector('.proc-value')?.textContent.replace(/\s+/g, ' ').trim() || procCell.querySelector('[data-print-only="1"], .print-only')?.textContent.replace(/\s+/g, ' ').trim() || '-');
       }
       return {
         flowName: flowCell ? curFlow : '',

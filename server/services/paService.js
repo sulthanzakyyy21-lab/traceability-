@@ -38,7 +38,7 @@ async function getLatestCip(tower, equipKeywords, targetDate) {
       alat: matched.Peralatan,
       ph_lab: matched['pH Lab'] || '-',
       conductivity: matched.Conductivity || '-',
-      swab: matched.Swab || '0',
+      swab: (matched.Swab !== null && matched.Swab !== undefined && String(matched.Swab).trim() !== '') ? String(matched.Swab) : '-',
     };
   } catch (err) {
     console.error('getLatestCip error:', err.message);
@@ -46,16 +46,18 @@ async function getLatestCip(tower, equipKeywords, targetDate) {
   }
 }
 
-async function getPaFlow(batch, tahun, tower, extractionDate, packingDate, dryerDate) {
+async function getPaFlow(batch, tahun, tower, extractionDate, packingDate, dryerDate, evaporationDate) {
   const isT2 = String(tower).includes('2');
   const refDate = extractionDate || packingDate;
+  const evapRefDate = evaporationDate || extractionDate;
+  const dryerRefDate = dryerDate || extractionDate;
   const cutoff = getCutoff(refDate);
 
   const water = await getWaterProcessFlow(tower, extractionDate);
   const cipExt = await getLatestCip(tower, ['ekstrak', 'c01', 'flash tank', 'kolom c03', 'tank system'], extractionDate);
-  const cipEvap = await getLatestCip(tower, ['evap', 'k1', 'k2', 'phe evap'], extractionDate);
-  const cipFinalTank = await getLatestCip(tower, ['final tank'], extractionDate);
-  const cipDryer = await getLatestCip(tower, ['dryer', 'sfb', 'chamber'], extractionDate);
+  const cipEvap = await getLatestCip(tower, ['evap', 'k1', 'k2', 'phe evap'], evapRefDate);
+  const cipFinalTank = await getLatestCip(tower, ['final tank'], evapRefDate);
+  const cipDryer = await getLatestCip(tower, ['dryer', 'sfb', 'chamber'], dryerRefDate);
   const cipRework = await getLatestCip(tower, ['rework'], extractionDate);
 
   const empTbl = isT2 ? 'pa_emp_t2' : 'pa_emp_t1';
@@ -92,22 +94,27 @@ async function getPaFlow(batch, tahun, tower, extractionDate, packingDate, dryer
   const reworkCipTable = await getSessionCipRows(tower, ['rework'], extCutoff);
   const copTable = await getSessionCipRows(tower, ['cop hopper', 'sieveter', 'screw', 'weighing hopper'], cutoff);
   const extCipChecklist = await getExtractionCipChecklist(tower, extractionDate);
-  const dryerCipChecklist = await getDryerCipChecklist(tower, dryerDate || extractionDate);
-  const packingCopChecklist = await getPackingCopChecklist(tower, packingDate || dryerDate || extractionDate);
-  const evapCipChecklist = await getEvaporatorCipChecklist(tower, extractionDate);
-  const ftCipChecklist = await getFinalTankCipChecklist(tower, extractionDate);
+  const dryerCipChecklist = await getDryerCipChecklist(tower, dryerRefDate);
+  const packingCopChecklist = await getPackingCopChecklist(tower, packingDate || dryerRefDate);
+  const evapCipChecklist = await getEvaporatorCipChecklist(tower, evapRefDate);
+  const ftCipChecklist = await getFinalTankCipChecklist(tower, evapRefDate);
   const empInternalChecklist = await getEmpInternalChecklist(tower, packingDate || cutoff);
   const empExternalChecklist = await getEmpExternalChecklist(tower, packingDate || cutoff);
   const abeChecklist = await getAbeChecklist(tower, packingDate || cutoff);
 
   const evapSummary = {
     tanggal: (evapCipChecklist?.latestCipDate && evapCipChecklist.latestCipDate !== '-') ? evapCipChecklist.latestCipDate : (cipEvap?.tanggal || '-'),
-    konsentrasi_lye: '-', rinse: (evapCipChecklist?.items?.length > 0 || cipEvap) ? 'OK' : '-', pic: '-'
+    konsentrasi_lye: '-', rinse: (evapCipChecklist?.recordedItems > 0 || cipEvap) ? 'OK' : '-', pic: '-'
   };
 
+  const hasFtRinse = Boolean(ftCipChecklist?.items?.some(i => i.stage === 'Final Rinse' && i.status === 'OK'));
+  const hasFtSwab = Boolean(ftCipChecklist?.items?.some(i => i.stage === 'Swab ATP' && i.status === 'OK'));
   const finalTankSummary = {
     tanggal: (ftCipChecklist?.latestCipDate && ftCipChecklist.latestCipDate !== '-') ? ftCipChecklist.latestCipDate : (cipFinalTank?.tanggal || '-'),
-    konsentrasi_lye: '-', rinse: (ftCipChecklist?.items?.length > 0 || cipFinalTank) ? 'OK' : '-', swab: cipFinalTank?.swab ? String(cipFinalTank.swab) : (ftCipChecklist?.items?.length ? 'OK' : '-'), pic: '-'
+    konsentrasi_lye: '-',
+    rinse: (hasFtRinse || cipFinalTank) ? 'OK' : '-',
+    swab: (cipFinalTank?.swab && cipFinalTank.swab !== '-') ? String(cipFinalTank.swab) : (hasFtSwab ? 'OK' : '-'),
+    pic: '-'
   };
 
   const copSwabVal = copTable?.rows?.find(r => r.Swab && String(r.Swab).trim() !== '' && String(r.Swab).trim() !== '-') ? String(copTable.rows.find(r => r.Swab).Swab) : null;

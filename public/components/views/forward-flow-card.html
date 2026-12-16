@@ -1,0 +1,404 @@
+<!-- Kartu Sub-Flow Forward (Identik 100% dengan Container Produksi, PA, & QC pada Backward) -->
+<div v-for="(flow, flowIdx) in getForwardBatchSubflows(b, selectedForwardStage)" :key="b.noBatchFull + '-' + selectedForwardStage + '-' + flowIdx"
+  class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+  <!-- Header Tahapan Ribbon -->
+  <div class="px-4 sm:px-5 py-3 flow-ribbon-bg border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap">
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <div class="gold-flow-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-white font-mono font-bold text-[11px] shadow-xs">
+        <span class="w-1.5 h-1.5 rounded-full bg-white ring-2 ring-white/40"></span>
+        <span>{{ flow.flowNumber }}</span>
+      </div>
+      <h5 class="text-xs sm:text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5">
+        <span v-if="flow.iconSvg" class="w-4 h-4 text-teal-700 shrink-0 inline-flex items-center" v-html="flow.iconSvg"></span>
+        <span>{{ flow.title }}</span>
+      </h5>
+      <span v-if="flow.refDoc" class="px-2 py-0.5 rounded-lg text-[10.5px] font-mono font-semibold bg-slate-50 text-slate-700 border border-slate-200/90">
+        {{ flow.refDoc }}
+      </span>
+    </div>
+    <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 border"
+      :class="flow.isAvailable !== false ? 'bg-emerald-50 text-emerald-800 border-emerald-300/60' : 'bg-slate-100 text-slate-700 border-slate-200'">
+      <span class="w-1.5 h-1.5 rounded-full" :class="flow.isAvailable !== false ? 'bg-emerald-500' : 'bg-slate-400'"></span>
+      <span>{{ flow.isAvailable !== false ? 'Data tersedia' : 'Data tidak ditemukan' }}</span>
+    </span>
+  </div>
+
+  <!-- Notice jika data PIC belum tersedia -->
+  <div v-if="flow.isAvailable === false" class="m-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+    <span class="font-bold text-slate-900 block">Data Belum Ada di Database (PIC {{ flow.pendingPicName || '-' }})</span>
+    <span class="text-slate-600 block mt-1">{{ flow.noticeText || 'Data tidak ditemukan di database MySQL.' }}</span>
+  </div>
+
+  <!-- Body: Container 1 (Produksi/RMW/FGW), Container 2 (PA), Container 3 (QC) -->
+  <div v-else class="p-4 sm:p-5 space-y-4 min-w-0">
+    <!-- ── CONTAINER 1: OPERASIONAL UTAMA (Produksi / PA Air / RMW / FGW) ── -->
+    <div class="rounded-2xl p-4 shadow-2xs border min-w-0" :class="getProdTheme(flow).box">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 pb-2.5 border-b" :class="getProdTheme(flow).border">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="w-2.5 h-2.5 rounded-full ring-2 shrink-0" :class="getProdTheme(flow).dot"></span>
+          <h6 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 flex-wrap">
+            <span>{{ cleanSectionTitle(flow.operationalTitle) }}</span>
+            <span class="px-2 py-0.5 rounded-md text-[10.5px] font-black normal-case tracking-normal border" :class="getProdTheme(flow).badge">({{ getProdRole(flow) }})</span>
+          </h6>
+        </div>
+        <div v-if="flow.prodTables && flow.prodTables.length > 1" class="flex flex-wrap items-center gap-1.5">
+          <button v-for="(pt, ptIdx) in flow.prodTables" :key="pt.tableName + '-' + ptIdx" type="button"
+            @click="openInspectProd({ ...flow, prodTable: pt })"
+            class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white rounded-xl cursor-pointer border shadow-2xs"
+            :class="getProdTheme(flow).btn">
+            <span>{{ pt.buttonLabel }}</span>
+            <span class="text-[10px] font-mono px-1.5 rounded font-bold border" :class="getProdTheme(flow).btnCount">{{ pt.rows.length }} Baris</span>
+          </button>
+        </div>
+        <button v-else-if="flow.prodTable && flow.prodTable.rows?.length > 0" type="button"
+          @click="openInspectProd(flow)"
+          class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white rounded-xl cursor-pointer border shadow-2xs"
+          :class="getProdTheme(flow).btn">
+          <span>{{ flow.prodTable.buttonLabel || ('Inspect Data (' + getProdRole(flow) + ')') }}</span>
+          <span class="text-[10px] font-mono px-1.5 rounded font-bold border" :class="getProdTheme(flow).btnCount">{{ flow.prodTable.rows.length }} Baris</span>
+        </button>
+      </div>
+
+      <!-- Sub-seksi Operasional -->
+      <template v-if="flow.sections && flow.sections.length > 0">
+        <div v-for="(sec, sIdx) in flow.sections" :key="sIdx" :class="sIdx > 0 ? ['pt-3.5 mt-3.5 border-t', getProdTheme(flow).border] : ''">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" :class="sec.dotColor || getProdTheme(flow).dotSolid"></span>
+              <span class="text-[11px] font-bold text-slate-800 uppercase tracking-wider">{{ cleanSectionTitle(sec.title) }}</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span v-if="sec.refForm" class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border" :class="getProdTheme(flow).secRef">{{ sec.refForm }}</span>
+              <span v-if="sec.badge" class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border" :class="getProdTheme(flow).secBadge">{{ sec.badge }}</span>
+              <button v-if="sec.prodTable && sec.prodTable.rows?.length > 0" type="button" @click="openInspectProd(sec)"
+                class="btn-secondary-action inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-white rounded-lg cursor-pointer border"
+                :class="getProdTheme(flow).btn">
+                <span>{{ sec.prodTable.buttonLabel || ('Inspect ' + sec.title) }}</span>
+                <span class="text-[9.5px] font-mono px-1 rounded font-bold border" :class="getProdTheme(flow).btnCount">{{ sec.prodTable.rows.length }}</span>
+              </button>
+            </div>
+          </div>
+          <div v-if="sec.fields && sec.fields.length > 0" class="dynamic-param-grid">
+            <div v-for="(f, fIdx) in sec.fields" :key="fIdx" class="param-metric-card flex flex-col justify-between" :class="f.colSpan || ''">
+              <div class="flex items-start justify-between gap-1 mb-1 min-w-0">
+                <span class="param-metric-label" :title="f.label">{{ f.label }}</span>
+                <span v-if="f.badge" class="text-[9.5px] font-mono px-1.5 rounded bg-stone-100 text-stone-600 border border-stone-200 shrink-0">{{ f.badge }}</span>
+              </div>
+              <div class="my-0.5 min-w-0 min-h-[1.35rem] flex items-center">
+                <span class="text-xs sm:text-[13px] font-bold text-stone-900 break-words leading-tight" :title="formatMetricVal(f.value)">{{ formatMetricVal(f.value) }}</span>
+              </div>
+              <span v-if="f.spec" class="text-[10.5px] font-mono text-stone-600 font-medium mt-1 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                <span class="break-words">{{ f.spec }}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- Tabel Manifest Kedatangan Armada + Mutu QC (Flow 11 Incoming Bahan) -->
+      <template v-else-if="flow.deliveries && flow.deliveries.length > 0">
+        <div class="bg-white rounded-xl border border-slate-200/90 overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/70">
+                <th class="py-2.5 px-2.5 text-center">No</th>
+                <th class="py-2.5 px-2.5">Tgl Datang</th>
+                <th class="py-2.5 px-2.5">Jenis</th>
+                <th class="py-2.5 px-2.5">Supplier</th>
+                <th class="py-2.5 px-2.5">No. Truk</th>
+                <th class="py-2.5 px-2.5">Surat Jalan</th>
+                <th class="py-2.5 px-2.5 text-right">Jumlah (kg)</th>
+                <th class="py-2.5 px-2.5">Serah Terima UPBM</th>
+                <th class="py-2.5 px-2.5 text-center">Kadar Air (QC)</th>
+                <th class="py-2.5 px-2.5 text-center">Biji OK (QC)</th>
+                <th class="py-2.5 px-2.5 text-center">% FM (QC)</th>
+                <th class="py-2.5 px-2.5 text-center">Status (QC)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-slate-800">
+              <tr v-for="(truck, tIdx) in flow.deliveries" :key="tIdx" class="hover:bg-slate-50/70">
+                <td class="py-2 px-2.5 text-center font-mono text-slate-400">{{ truck.no || (tIdx + 1) }}</td>
+                <td class="py-2 px-2.5 font-mono font-semibold whitespace-nowrap">{{ truck.tgl || '-' }}</td>
+                <td class="py-2 px-2.5 font-mono font-bold text-emerald-900 whitespace-nowrap">{{ truck.jenis_bahan || '-' }}</td>
+                <td class="py-2 px-2.5 whitespace-nowrap">{{ truck.supplier || '-' }}</td>
+                <td class="py-2 px-2.5 font-mono font-bold text-amber-950 whitespace-nowrap">{{ truck.no_pol || '-' }}</td>
+                <td class="py-2 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">{{ truck.surat_jalan || '-' }}</td>
+                <td class="py-2 px-2.5 text-right font-mono font-bold whitespace-nowrap">{{ truck.jumlah_kg_formatted || truck.jumlah_kg }} kg</td>
+                <td class="py-2 px-2.5 font-mono text-[11px] whitespace-nowrap">{{ truck.tgl_serah_terima || '-' }}</td>
+                <td class="py-2 px-2.5 text-center font-mono font-semibold">{{ truck.kadar_air || '-' }}</td>
+                <td class="py-2 px-2.5 text-center font-mono font-semibold">{{ truck.biji_ok || '-' }}</td>
+                <td class="py-2 px-2.5 text-center font-mono font-semibold">{{ truck.foreign_matter || '-' }}</td>
+                <td class="py-2 px-2.5 text-center font-bold text-emerald-700 whitespace-nowrap">{{ ['100%', 'OK', 'PASS'].includes(String(truck.status_mutu || '').toUpperCase()) ? 'Lolos (OK)' : (truck.status_mutu || '-') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
+      <!-- Fields Standar -->
+      <div v-else-if="flow.fields && flow.fields.length > 0" class="dynamic-param-grid">
+        <div v-for="(f, fIdx) in flow.fields" :key="fIdx" class="param-metric-card flex flex-col justify-between" :class="f.colSpan || ''">
+          <div class="flex items-start justify-between gap-1 mb-1 min-w-0">
+            <span class="param-metric-label" :title="f.label">{{ f.label }}</span>
+            <span v-if="f.badge" class="text-[9.5px] font-mono px-1.5 rounded bg-stone-100 text-stone-600 border border-stone-200 shrink-0">{{ f.badge }}</span>
+          </div>
+          <div class="my-0.5 min-w-0 min-h-[1.35rem] flex items-center">
+            <span class="text-xs sm:text-[13px] font-bold text-stone-900 break-words leading-tight" :title="f.value || '-'">
+              {{ formatMetricVal(f.value) || (f.value && String(f.value).toLowerCase().includes('tidak ditemukan') ? 'Data tidak ditemukan' : '-') }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rincian Pengiriman per SJ (Flow 1 Distribusi) -->
+      <div v-if="flow.distribusiBreakdown && flow.distribusiBreakdown.length > 0" class="mt-3.5 bg-white rounded-xl border border-slate-200/90 overflow-x-auto">
+        <div class="px-3.5 py-2 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between text-[11px]">
+          <span class="font-bold text-slate-800 uppercase tracking-wider">Rincian Pengiriman per Surat Jalan</span>
+          <span class="font-mono font-semibold text-slate-500">{{ flow.distribusiBreakdown.length }} Surat Jalan</span>
+        </div>
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase bg-white">
+              <th class="py-2 px-2.5 text-center">No</th><th class="py-2 px-2.5">Tgl Keluar</th><th class="py-2 px-2.5">No. SJ</th><th class="py-2 px-2.5">No. Truk</th><th class="py-2 px-2.5">Tujuan</th><th class="py-2 px-2.5 text-right">Box</th><th class="py-2 px-2.5 text-right">Berat</th><th class="py-2 px-2.5">Pallet</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="sj in flow.distribusiBreakdown" :key="sj.no">
+              <td class="py-2 px-2.5 text-center font-mono text-slate-400">{{ sj.no }}</td>
+              <td class="py-2 px-2.5 font-mono font-semibold">{{ sj.tanggal_keluar }}</td>
+              <td class="py-2 px-2.5 font-mono font-bold text-emerald-800">{{ sj.no_sj }}</td>
+              <td class="py-2 px-2.5 font-mono">{{ sj.no_pol }}</td>
+              <td class="py-2 px-2.5 font-semibold">{{ sj.tujuan }}</td>
+              <td class="py-2 px-2.5 text-right font-mono font-bold">{{ sj.jumlah_box }} Box</td>
+              <td class="py-2 px-2.5 text-right font-mono">{{ Number(sj.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
+              <td class="py-2 px-2.5 font-mono text-[11px] text-slate-600">{{ sj.pallets }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pemisahan BO / Rework ke Produksi -->
+      <div v-if="flow.distribusiRework && flow.distribusiRework.rows.length > 0" class="mt-3.5 bg-white rounded-xl border border-[#C8A890] overflow-x-auto">
+        <div class="px-3.5 py-2 bg-[#5C3A21] text-white flex items-center justify-between text-[11px]">
+          <span class="font-bold uppercase tracking-wider">Pemisahan BO / Rework ke Produksi</span>
+          <span class="font-mono font-bold">{{ flow.distribusiRework.totalBox }} Box &bull; {{ flow.distribusiRework.rows.length }} Baris</span>
+        </div>
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-[#E6CFC0] text-[10px] font-bold text-[#5C3A21] uppercase bg-[#FBF7F4]">
+              <th class="py-2 px-2.5">Tgl Keluar</th><th class="py-2 px-2.5">No. SJ</th><th class="py-2 px-2.5">Tujuan / BO</th><th class="py-2 px-2.5">Batch Rework</th><th class="py-2 px-2.5 text-right">Box</th><th class="py-2 px-2.5 text-right">Berat</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no">
+              <td class="py-2 px-2.5 font-mono font-semibold">{{ rw.tanggal_keluar }}</td>
+              <td class="py-2 px-2.5 font-mono font-bold text-[#5C3A21]">{{ rw.no_sj }}</td>
+              <td class="py-2 px-2.5">{{ rw.tujuan }} <span v-if="rw.kode_bo" class="font-mono text-[10px] text-slate-500">({{ rw.kode_bo }})</span></td>
+              <td class="py-2 px-2.5 font-mono font-bold text-emerald-800">{{ rw.batch_rework }}</td>
+              <td class="py-2 px-2.5 text-right font-mono font-bold">{{ rw.jumlah_box }} Box</td>
+              <td class="py-2 px-2.5 text-right font-mono">{{ Number(rw.berat_kg || 0).toLocaleString('id-ID') }} kg</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Petugas PIC Operasional -->
+      <div v-if="formatMetricVal(flow.pic?.operasional) || (getProdRole(flow) === 'PA' && formatMetricVal(flow.pic?.pa))"
+        class="mt-3 pt-2.5 border-t flex items-center gap-2 text-xs" :class="getProdTheme(flow).border">
+        <div v-if="formatMetricVal(getProdRole(flow) === 'PA' ? (flow.pic?.pa || flow.pic?.operasional) : flow.pic?.operasional)"
+          class="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white border shadow-2xs" :class="getProdTheme(flow).picBox">
+          <span class="w-2 h-2 rounded-full shrink-0" :class="getProdTheme(flow).dotSolid"></span>
+          <span class="text-[10.5px] font-bold uppercase" :class="getProdTheme(flow).picLabel">Petugas {{ getProdRole(flow) }}:</span>
+          <strong class="font-black text-xs" :class="getProdTheme(flow).picValue">{{ formatMetricVal(getProdRole(flow) === 'PA' ? (flow.pic?.pa || flow.pic?.operasional) : flow.pic?.operasional) }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CONTAINER 2: PIC PA (Product Assurance & Sanitasi CIP/COP/EMP/ABE) ── -->
+    <div v-if="(flow.paSections && flow.paSections.length > 0) || (flow.paFields && flow.paFields.length > 0) || flow.paTable"
+      class="border border-blue-300 bg-blue-50/50 rounded-2xl p-4 shadow-2xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 pb-2.5 border-b border-blue-200">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-600 ring-2 ring-blue-100 shrink-0"></span>
+          <h6 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 flex-wrap">
+            <span>{{ cleanSectionTitle(flow.paTitle || 'Verifikasi Sanitasi CIP & Pasokan Air') }}</span>
+            <span class="px-2 py-0.5 rounded-md text-[10.5px] font-black bg-blue-100 text-blue-950 border border-blue-300 normal-case">(PA)</span>
+          </h6>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button v-if="flow.cipChecklist && !(flow.paSections && flow.paSections.some(s => s.cipChecklist))" type="button"
+            @click="openInspectCip(flow.cipChecklist, flow.flowNumber?.includes('2') ? 'Checklist COP & Sanitasi Area Packing' : (flow.flowNumber?.includes('4') ? 'Checklist CIP & Flushing Area Dryer' : 'Checklist CIP & Flushing Area Extraction'))"
+            class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-xl cursor-pointer">
+            <span class="font-bold">{{ flow.flowNumber?.includes('2') ? 'Inspect Checklist COP' : 'Inspect Checklist CIP' }}</span>
+            <span class="text-[10px] font-mono px-1.5 rounded bg-blue-100 text-blue-950 font-bold">{{ flow.cipChecklist.recordedItems }}/{{ flow.cipChecklist.totalItems }}</span>
+          </button>
+          <button v-if="flow.paTable && flow.paTable.rows?.length > 0 && !(flow.paSections && flow.paSections.some(s => s.paTable))" type="button"
+            @click="openInspectPa(flow)"
+            class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-xl cursor-pointer">
+            <span>Inspect Raw Data PA</span>
+            <span class="text-[10px] font-mono px-1.5 rounded bg-blue-100 text-blue-950 font-bold">{{ flow.paTable.rows.length }} Baris</span>
+          </button>
+        </div>
+      </div>
+
+      <template v-if="flow.paSections && flow.paSections.length > 0">
+        <div v-for="(sec, sIdx) in flow.paSections" :key="sIdx" :class="sIdx > 0 ? 'pt-3.5 mt-3.5 border-t border-blue-200' : ''">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" :class="sec.dotColor || 'bg-blue-600'"></span>
+              <span class="text-[11px] font-bold text-slate-800 uppercase tracking-wider">{{ cleanSectionTitle(sec.title) }}</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button v-if="sec.cipChecklist" type="button" @click="openInspectCip(sec.cipChecklist, 'Checklist ' + sec.title)"
+                class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-lg cursor-pointer">
+                {{ (sec.title?.includes('COP') || sec.badge === 'COP') ? 'Checklist COP' : 'Checklist CIP' }} ({{ sec.cipChecklist.recordedItems }}/{{ sec.cipChecklist.totalItems }})
+              </button>
+              <button v-if="sec.empInternalChecklist" type="button" @click="openInspectEmp(sec.empInternalChecklist, 'Checklist Environmental Swab Internal (Non Pathogen)', 'internal')"
+                class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-lg cursor-pointer">
+                Swab Internal ({{ sec.empInternalChecklist.totalItems }})
+              </button>
+              <button v-if="sec.empExternalChecklist" type="button" @click="openInspectEmp(sec.empExternalChecklist, 'Checklist Environmental Swab Eksternal (Pathogen)', 'external')"
+                class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-lg cursor-pointer">
+                Swab Eksternal ({{ sec.empExternalChecklist.totalItems }})
+              </button>
+              <button v-if="sec.abeChecklist" type="button" @click="openInspectAbe(sec.abeChecklist, 'Checklist Air Bacteria Exposed')"
+                class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-lg cursor-pointer">
+                Checklist ABE ({{ sec.abeChecklist.totalItems }})
+              </button>
+              <button v-if="sec.paTable && sec.paTable.rows?.length > 0" type="button" @click="openInspectPa(sec.paTable)"
+                class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-lg cursor-pointer">
+                Inspect Table ({{ sec.paTable.rows.length }})
+              </button>
+              <span v-if="sec.refForm" class="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-100/70 text-blue-950 font-semibold border border-blue-300">{{ sec.refForm }}</span>
+            </div>
+          </div>
+          <div v-if="sec.fields && sec.fields.length > 0" class="dynamic-param-grid">
+            <div v-for="(pa, paIdx) in sec.fields" :key="paIdx" class="param-metric-card flex flex-col justify-between" :class="pa.colSpan || ''">
+              <div class="flex items-start justify-between gap-1.5 mb-1 min-w-0">
+                <span class="param-metric-label" :title="pa.label">{{ pa.label }}</span>
+                <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0 mt-1"></span>
+              </div>
+              <span class="text-xs sm:text-[13px] font-bold text-stone-900 break-words leading-tight">{{ formatMetricVal(pa.value) }}</span>
+            </div>
+          </div>
+        </div>
+      </template>
+      <div v-else-if="flow.paFields && flow.paFields.length > 0" class="dynamic-param-grid">
+        <div v-for="(pa, paIdx) in flow.paFields" :key="paIdx" class="param-metric-card flex flex-col justify-between" :class="pa.colSpan || ''">
+          <div class="flex items-start justify-between gap-1.5 mb-1 min-w-0">
+            <span class="param-metric-label" :title="pa.label">{{ pa.label }}</span>
+            <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0 mt-1"></span>
+          </div>
+          <span class="text-xs sm:text-[13px] font-bold text-stone-900 break-words leading-tight">{{ formatMetricVal(pa.value) }}</span>
+        </div>
+      </div>
+
+      <div v-if="flow.pic?.pa && flow.pic.pa !== '-'" class="mt-3 pt-2.5 border-t border-blue-200 flex items-center text-xs">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white border border-blue-300 text-blue-950 shadow-2xs">
+          <span class="w-2 h-2 rounded-full bg-blue-600 shrink-0"></span>
+          <span class="text-[10.5px] font-bold text-blue-900 uppercase">Petugas PA:</span>
+          <strong class="font-black text-blue-950 text-xs">{{ formatMetricVal(flow.pic.pa) }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CONTAINER 3: PIC QC (Quality Control & Laboratorium) ── -->
+    <div v-if="(flow.qcSections && flow.qcSections.length > 0) || (flow.qcMetrics && flow.qcMetrics.length > 0) || (flow.cuptestMetrics && flow.cuptestMetrics.length > 0) || flow.qcTable || (flow.extraQcBlocks && flow.extraQcBlocks.length > 0) || flow.qcNotice"
+      class="border border-amber-300 bg-amber-50/50 rounded-2xl p-4 shadow-2xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 pb-2.5 border-b border-amber-200">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-amber-100 shrink-0"></span>
+          <h6 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 flex-wrap">
+            <span>{{ cleanSectionTitle(flow.qcTitle || 'Hasil Pengujian Laboratorium Mutu') }}</span>
+            <span class="px-2 py-0.5 rounded-md text-[10.5px] font-black bg-amber-100 text-amber-950 border border-amber-300 normal-case">({{ getQcRole(flow) }})</span>
+          </h6>
+        </div>
+        <button v-if="flow.qcTable && flow.qcTable.rows?.length > 0 && (!flow.qcSections || !flow.qcSections.some(s => s.qcTable))" type="button"
+          @click="openInspectQc(flow)"
+          class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 rounded-xl cursor-pointer">
+          <span class="font-bold">Inspect Table {{ flow.qcTable.badge || 'QC' }}</span>
+          <span class="text-[9.5px] font-mono px-1.5 rounded bg-amber-600 text-white font-bold">{{ flow.qcTable.rows.length }} Baris</span>
+        </button>
+      </div>
+
+      <div v-if="flow.qcNotice" class="p-3 rounded-xl bg-amber-50 border border-amber-300/80 text-xs text-amber-950 mb-3">
+        <strong class="block">Pemberitahuan Data QC</strong>
+        <span class="text-amber-900/90">{{ flow.qcNotice }}</span>
+      </div>
+
+      <template v-if="flow.qcSections && flow.qcSections.length > 0">
+        <div v-for="(sec, sIdx) in flow.qcSections" :key="sIdx" :class="sIdx > 0 ? 'pt-3.5 mt-3.5 border-t border-amber-200' : ''">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" :class="sec.dotColor || 'bg-amber-500'"></span>
+              <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">{{ cleanSectionTitle(sec.title) }}</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button v-if="sec.qcTable && sec.qcTable.rows?.length > 0" type="button" @click="openInspectQc(sec.qcTable)"
+                class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-amber-50 text-amber-950 border border-amber-300 rounded-lg cursor-pointer">
+                Inspect {{ sec.badge || cleanSectionTitle(sec.title) }} ({{ sec.qcTable.rows.length }})
+              </button>
+              <span v-if="sec.refForm" class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100/70 text-amber-900 font-semibold border border-amber-300">{{ sec.refForm }}</span>
+            </div>
+          </div>
+          <div v-if="sec.metrics && sec.metrics.length > 0" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <div v-for="(m, mIdx) in sec.metrics" :key="mIdx" class="param-metric-card flex flex-col justify-between" :class="m.colSpan || ''">
+              <span class="param-metric-label mb-1" :title="m.label">{{ m.label }}</span>
+              <span v-if="formatMetricVal(m.value)" class="text-xs sm:text-[13px] font-extrabold text-stone-900 break-words leading-tight">{{ formatMetricVal(m.value) }}</span>
+              <span v-else class="text-[11px] font-mono text-slate-400 italic">Data tidak ditemukan</span>
+              <span v-if="m.spec" class="text-[10.5px] font-mono text-stone-600 mt-1 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span><span>{{ m.spec }}</span></span>
+            </div>
+          </div>
+          <div v-if="sec.cuptest && sec.cuptest.length > 0" class="mt-3 pt-2.5 border-t border-dashed border-amber-300/80">
+            <div class="text-[10.5px] font-bold text-amber-900 uppercase tracking-wide mb-2">Score Cuptest / Organoleptik {{ sec.cuptestTitle ? '(' + sec.cuptestTitle + ')' : '' }}</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              <div v-for="(c, cIdx) in sec.cuptest" :key="cIdx" class="cuptest-metric-card flex flex-col justify-between">
+                <span class="text-[10.5px] font-bold text-slate-900 uppercase leading-snug">{{ c.label }}</span>
+                <span class="text-xs sm:text-[13px] font-extrabold text-slate-900 font-mono mt-1">{{ formatMetricVal(c.value) || 'Data tidak ditemukan' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
+        <div v-if="flow.qcMetrics && flow.qcMetrics.length > 0" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+          <div v-for="(m, mIdx) in flow.qcMetrics" :key="mIdx" class="param-metric-card flex flex-col justify-between" :class="m.colSpan || ''">
+            <span class="param-metric-label mb-1" :title="m.label">{{ m.label }}</span>
+            <span class="text-xs sm:text-[13px] font-extrabold text-stone-900 break-words leading-tight">{{ formatMetricVal(m.value) || '-' }}</span>
+            <span v-if="m.spec" class="text-[10.5px] font-mono text-stone-600 mt-1 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span><span>{{ m.spec }}</span></span>
+          </div>
+        </div>
+        <div v-if="flow.cuptestMetrics && flow.cuptestMetrics.length > 0" class="mt-3 pt-3 border-t border-amber-200/70">
+          <div class="text-[10.5px] font-bold text-amber-900 uppercase tracking-wide mb-2">Score Cuptest / Evaluasi Sensori Cita Rasa</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <div v-for="(c, cIdx) in flow.cuptestMetrics" :key="cIdx" class="cuptest-metric-card flex flex-col justify-between">
+              <span class="text-[10.5px] font-bold text-slate-900 uppercase">{{ c.label }}</span>
+              <span class="text-xs sm:text-[13px] font-extrabold text-slate-900 font-mono mt-1">{{ formatMetricVal(c.value) || 'Data tidak ditemukan' }}</span>
+            </div>
+          </div>
+        </div>
+        <template v-if="flow.extraQcBlocks && flow.extraQcBlocks.length > 0">
+          <div v-for="(ex, exIdx) in flow.extraQcBlocks" :key="exIdx" class="mt-3 pt-3 border-t border-amber-200/70">
+            <div class="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2">{{ cleanSectionTitle(ex.title) }}</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+              <div v-for="(it, itIdx) in ex.items" :key="itIdx" class="param-metric-card flex flex-col justify-between">
+                <span class="param-metric-label mb-1">{{ it.label }}</span>
+                <span class="text-xs sm:text-[13px] font-bold text-stone-900 font-mono">{{ formatMetricVal(it.value) }}</span>
+              </div>
+            </div>
+          </div>
+        </template>
+      </template>
+
+      <div v-if="(flow.pic?.qc && flow.pic.qc !== '-') || (getQcRole(flow) === 'PA' && flow.pic?.pa)" class="mt-3 pt-2.5 border-t border-amber-200 flex items-center text-xs">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white border border-amber-300 text-amber-950 shadow-2xs">
+          <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+          <span class="text-[10.5px] font-bold text-amber-900 uppercase">Petugas {{ getQcRole(flow) }}:</span>
+          <strong class="font-black text-amber-950 text-xs">{{ formatMetricVal(flow.pic?.qc || flow.pic?.pa) }}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

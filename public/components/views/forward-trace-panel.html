@@ -1,0 +1,300 @@
+    <!-- ── PANEL HASIL PENELUSURAN FORWARD (UX IDENTIK BACKWARD: 9 SIMPUL + ACCORDION PANAH INLINE PRODUKSI / PA / QC) ── -->
+    <div v-if="activeSession?.jenis === 'Forward'" class="space-y-4">
+      <!-- Loading State -->
+      <div v-if="forwardTracing" class="bg-white rounded-2xl p-8 border border-slate-200/90 text-center space-y-2">
+        <svg class="w-6 h-6 spin text-[#0f625c] mx-auto" fill="none" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle>
+          <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" class="opacity-75"></path>
+        </svg>
+        <p class="text-xs font-bold text-slate-700">Menelusuri rantai Forward dari GBB &rarr; UPBM &rarr; Roasting &rarr; Extraction &rarr; Packing &rarr; FGW Distribusi...</p>
+      </div>
+
+      <!-- Error / Not Found -->
+      <div v-else-if="forwardError || (forwardResult && !forwardResult.found)"
+        class="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-900 flex items-center justify-between gap-3">
+        <div>
+          <strong class="block font-extrabold">Data Tidak Ditemukan</strong>
+          <span>{{ forwardError || forwardResult?.message || 'Data bahan baku tidak ditemukan di database MySQL.' }}</span>
+        </div>
+        <button type="button" @click="runForwardTrace()"
+          class="px-3 py-1.5 rounded-xl bg-white border border-rose-300 text-rose-800 font-bold text-xs cursor-pointer hover:bg-rose-100 transition">
+          Coba Lagi
+        </button>
+      </div>
+
+      <template v-else-if="forwardResult && forwardResult.found">
+        <!-- Peringatan Anomali Kode Lot vs Jenis Kopi (Non-Blocking) -->
+        <div v-if="forwardResult.anomalies?.length"
+          class="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs space-y-1 shadow-2xs">
+          <div class="font-extrabold flex items-center gap-1.5">
+            <span class="w-4 h-4 rounded bg-amber-500 text-white font-black text-[10px] inline-flex items-center justify-center">!</span>
+            <span>Peringatan Anomali Kode Lot vs Jenis Kopi</span>
+          </div>
+          <div v-for="(an, idx) in forwardResult.anomalies" :key="idx" class="text-[11px] text-amber-900">{{ an.message }}</div>
+        </div>
+
+        <!-- BARIS 9 SIMPUL ALUR PROSES FORWARD (IDENTIK DENGAN GRID 9 TAHAPAN BACKWARD) -->
+        <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h4 class="text-xs font-black uppercase tracking-wider text-slate-900 select-none">ALUR PROSES PRODUKSI</h4>
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold select-none">
+                <span>Forward &rarr;</span>
+              </div>
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 font-mono text-xs font-semibold select-none">
+                <span>{{ forwardResult.input?.jenisKopi }}</span>
+                <span class="text-slate-300">&bull;</span>
+                <span>{{ forwardResult.source?.tanggal_dmy }}</span>
+                <template v-if="forwardResult.input?.supplier">
+                  <span class="text-slate-300">&bull;</span>
+                  <span class="font-sans">{{ forwardResult.input.supplier }}</span>
+                </template>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" @click="runForwardTrace()"
+                class="px-3 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold cursor-pointer transition active:scale-95">
+                Muat Ulang
+              </button>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
+                {{ forwardStageConfig.length }} Tahapan
+              </span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
+            <button v-for="cfg in forwardStageConfig" :key="cfg.key" type="button"
+              @click="selectForwardStage(cfg.key)" :title="cfg.name"
+              class="flow-stage-card relative flex flex-col items-center text-center p-3 rounded-2xl transition-all cursor-pointer select-none group border"
+              :class="selectedForwardStage === cfg.key ? 'is-active bg-teal-50/70 border-teal-500 shadow-xs' : 'bg-white border-slate-200 hover:border-teal-300 hover:bg-slate-50/60'">
+              <div class="flow-icon-beam-wrapper">
+                <div class="flow-icon-inner-box" v-html="cfg.iconSvg"></div>
+              </div>
+              <span class="text-[11px] mt-2 font-bold line-clamp-2 min-h-[2.1rem] flex items-center justify-center leading-tight w-full px-0.5"
+                :class="selectedForwardStage === cfg.key ? 'text-teal-950 font-black' : 'text-slate-700'">
+                {{ cfg.name }}
+              </span>
+              <span class="text-[10px] mt-0.5 font-mono font-semibold"
+                :class="selectedForwardStage === cfg.key ? 'text-teal-700 font-bold' : 'text-slate-400'">
+                {{ cfg.flows.join(' & ') }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- RINGKASAN HULU COLLAPSIBLE (KHUSUS TAHAP RAW MATERIAL & ROASTING) -->
+        <div v-if="selectedForwardStage === 'raw-material' || selectedForwardStage === 'roasting'"
+          class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <button type="button" @click="forwardSourceExpanded = !forwardSourceExpanded"
+            class="w-full px-5 py-3.5 bg-slate-50/80 hover:bg-slate-100/70 flex items-center justify-between gap-3 text-left cursor-pointer transition">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <svg class="w-4 h-4 text-teal-700 shrink-0 transition-transform duration-200" :class="forwardSourceExpanded ? 'rotate-90' : ''"
+                fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+              <div class="min-w-0">
+                <span class="text-xs font-black uppercase tracking-wider text-slate-900 block">
+                  {{ selectedForwardStage === 'raw-material' ? 'Ringkasan Kedatangan Bahan Baku (GBB) & Serah Terima UPBM' : 'Ringkasan Proses Roasting Hulu' }}
+                </span>
+                <span class="text-[11px] text-slate-500">
+                  <template v-if="selectedForwardStage === 'raw-material'">
+                    {{ Number(forwardResult.source?.total_kg || 0).toLocaleString('id-ID') }} kg ({{ forwardResult.source?.total_palets || 0 }} palet) &bull; {{ forwardResult.outbound?.total_consumed_palets ?? 0 }} terpakai UPBM &bull; {{ forwardResult.upbm?.silo_cells?.length ? ('Cell ' + forwardResult.upbm.silo_cells.join(', ')) : 'Belum inload' }}
+                  </template>
+                  <template v-else>
+                    {{ forwardResult.roasting ? ((forwardResult.roasting.machines || []).join(' & ') + ' • Silo ' + (forwardResult.roasting.silo_degassing || []).join(', ') + ' • ' + forwardResult.roasting.totalRows + ' batch goreng') : 'Data tidak ditemukan' }}
+                  </template>
+                </span>
+              </div>
+            </div>
+            <span class="text-[10.5px] font-bold text-slate-500 shrink-0">{{ forwardSourceExpanded ? 'Sembunyikan' : 'Tampilkan' }}</span>
+          </button>
+
+          <div v-if="forwardSourceExpanded" class="p-5 border-t border-slate-100 space-y-4">
+            <template v-if="selectedForwardStage === 'raw-material'">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-0.5">
+                  <span class="text-[10.5px] font-bold uppercase text-slate-500">Total Masuk GBB</span>
+                  <div class="font-mono font-black text-slate-900 text-sm">{{ Number(forwardResult.source?.total_kg || 0).toLocaleString('id-ID') }} kg</div>
+                  <div class="text-[11px] text-slate-600">{{ forwardResult.source?.total_palets || 0 }} palet &bull; {{ (forwardResult.source?.no_pol_list || []).length }} truk ({{ (forwardResult.source?.gudang_list || []).join(', ') || '-' }})</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-0.5">
+                  <span class="text-[10.5px] font-bold uppercase text-slate-500">Serah Terima ke UPBM</span>
+                  <div class="font-mono font-black text-slate-900 text-sm">{{ Number(forwardResult.outbound?.total_consumed_kg ?? forwardResult.outbound?.total_kg ?? 0).toLocaleString('id-ID') }} kg</div>
+                  <div class="text-[11px] text-slate-600">{{ forwardResult.outbound?.total_consumed_palets ?? 0 }}/{{ forwardResult.source?.total_palets || 0 }} palet terpakai &bull; {{ forwardResult.source?.remaining_palets || 0 }} sisa GBB</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-0.5">
+                  <span class="text-[10.5px] font-bold uppercase text-slate-500">Inload Silo UPBM</span>
+                  <div class="font-mono font-black text-teal-800 text-sm">{{ forwardResult.upbm?.silo_cells?.length ? ('Cell ' + forwardResult.upbm.silo_cells.join(', ')) : 'Data tidak ditemukan' }}</div>
+                  <div class="text-[11px] text-slate-600 truncate" :title="forwardResult.upbm?.waktu_inload || ''">{{ forwardResult.upbm?.waktu_inload || 'Data tidak ditemukan' }}</div>
+                </div>
+              </div>
+              <div v-if="forwardResult.source?.raw_material_handovers?.length" class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                      <th class="py-2 px-3">Tgl Kedatangan</th><th class="py-2 px-3">Jenis Bahan</th><th class="py-2 px-3">Nomor Truk</th><th class="py-2 px-3">Nomor Surat Jalan</th><th class="py-2 px-3 text-right">Jumlah (kg)</th><th class="py-2 px-3">Status</th><th class="py-2 px-3">Tgl Serah Terima UPBM</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr v-for="(rm, rIdx) in forwardResult.source.raw_material_handovers" :key="rIdx" class="hover:bg-slate-50/90">
+                      <td class="py-2 px-3 font-mono text-slate-700">{{ rm.tanggal_kedatangan }}</td>
+                      <td class="py-2 px-3 font-mono font-bold text-teal-800">{{ rm.jenis_bahan }}</td>
+                      <td class="py-2 px-3 font-mono font-bold text-slate-900">{{ rm.no_truk }}</td>
+                      <td class="py-2 px-3 font-mono text-slate-700">{{ rm.no_sj }}</td>
+                      <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ Number(rm.jumlah_kg || 0).toLocaleString('id-ID') }} <span class="text-[10px] font-normal text-slate-500">({{ rm.palet_count }}p)</span></td>
+                      <td class="py-2 px-3 font-semibold text-emerald-800">{{ rm.status }}</td>
+                      <td class="py-2 px-3 font-mono text-[11px]">
+                        <span :class="rm.sumber_jejak === 'SISA_GBB' ? 'text-amber-800 font-bold' : 'text-slate-800 font-semibold'">{{ rm.tgl_serah_terima_upbm }}</span>
+                        <span v-if="rm.sumber_jejak === 'UPBM_PALET'" class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9.5px] font-sans font-semibold">via Palet UPBM</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+            <template v-else>
+              <div v-if="forwardResult.roasting" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80"><span class="text-[10.5px] font-bold uppercase text-slate-500 block">Mesin Goreng</span><strong class="font-mono text-sm text-slate-900">{{ (forwardResult.roasting.machines || []).join(' & ') || '-' }}</strong></div>
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80"><span class="text-[10.5px] font-bold uppercase text-slate-500 block">Silo Degassing Tujuan</span><strong class="font-mono text-sm text-teal-800">Silo {{ (forwardResult.roasting.silo_degassing || []).join(', ') }}</strong></div>
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80"><span class="text-[10.5px] font-bold uppercase text-slate-500 block">Jumlah Batch Goreng</span><strong class="font-mono text-sm text-slate-900">{{ forwardResult.roasting.totalRows }} batch</strong></div>
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80"><span class="text-[10.5px] font-bold uppercase text-slate-500 block">Rentang Waktu Goreng</span><strong class="font-mono text-xs text-slate-900">{{ forwardResult.roasting.waktu_proses }}</strong></div>
+              </div>
+              <div v-else class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">Data tidak ditemukan di tabel roasting.</div>
+            </template>
+          </div>
+        </div>
+
+        <!-- PANEL UTAMA PER TAHAP: ACCORDION PANAH BUKA/TUTUP PER BATCH (PRODUKSI + PA + QC LANGSUNG MUNCUL SEPERTI BACKWARD) -->
+        <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <h4 class="text-xs font-black uppercase tracking-wider text-slate-900">
+                {{ (forwardStageConfig.find(c => c.key === selectedForwardStage) || {}).name }} &mdash; {{ filteredForwardBatches.length }} dari {{ forwardResult.affected_batches?.length || 0 }} Batch Terdampak
+              </h4>
+              <p class="text-[11px] text-slate-500">Klik panah pada setiap batch untuk membuka atau menyembunyikan rincian lengkap <strong>Produksi, PA, dan QC</strong> secara langsung.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <input v-model="forwardBatchSearch" type="text" placeholder="Cari batch / produk / tujuan..."
+                class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-[#0f625c] w-44" />
+              <button v-for="flt in [{k:'all',l:'Semua'},{k:'primary',l:'Utama'},{k:'rework',l:'Rework'},{k:'shipped',l:'Terkirim'},{k:'gbj',l:'Sisa GBJ'}]" :key="flt.k"
+                type="button" @click="forwardBatchFilter = flt.k"
+                :class="forwardBatchFilter === flt.k ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
+                class="px-2.5 py-1 rounded-lg border font-bold cursor-pointer transition">
+                {{ flt.l }}
+              </button>
+              <button v-if="filteredForwardBatches.length" type="button" @click="expandAllForwardBatches()"
+                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer transition">
+                Buka Semua
+              </button>
+              <button v-if="filteredForwardBatches.length" type="button" @click="collapseAllForwardBatches()"
+                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer transition">
+                Tutup Semua
+              </button>
+            </div>
+          </div>
+
+          <div v-if="!filteredForwardBatches.length" class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
+            Data tidak ditemukan untuk filter atau tahap ini.
+          </div>
+
+          <!-- Daftar Accordion Batch dengan Panah Buka/Tutup -->
+          <div v-else class="space-y-3">
+            <div v-for="b in filteredForwardBatches" :key="b.noBatchFull"
+              class="rounded-2xl border transition-all overflow-hidden"
+              :class="expandedForwardBatches[b.noBatchFull] ? 'border-teal-400 bg-teal-50/20 shadow-xs' : 'border-slate-200 bg-white hover:border-slate-300'">
+              <!-- Header Accordion Batch (Klik di mana saja pada baris untuk Buka / Tutup) -->
+              <button type="button" @click="toggleForwardBatch(b)"
+                class="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-left cursor-pointer transition"
+                :class="expandedForwardBatches[b.noBatchFull] ? 'bg-teal-50/60 border-b border-teal-200/80' : 'bg-white hover:bg-slate-50/80'">
+                <div class="flex items-center gap-3 min-w-0 flex-wrap">
+                  <!-- Panah Buka/Tutup Gaya Sidebar -->
+                  <span class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors"
+                    :class="expandedForwardBatches[b.noBatchFull] ? 'bg-[#0f625c] text-white' : 'bg-slate-100 text-slate-600'">
+                    <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="expandedForwardBatches[b.noBatchFull] ? 'rotate-90' : ''"
+                      fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.6">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </span>
+                  <span class="font-mono font-black text-teal-800 text-sm">{{ b.noBatchFull }}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10.5px] font-bold">Tower {{ b.tower }}</span>
+                  <span v-if="b.generation === 2" class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">Rework &larr; {{ b.parent_batch }}</span>
+                  <span v-else class="px-2 py-0.5 rounded-md font-bold text-[10px] border"
+                    :class="b.blend_status === 'MURNI' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-sky-50 text-sky-900 border-sky-200'">
+                    {{ b.blend_status === 'MURNI' ? 'Murni 100%' : ('Blended • ' + (b.matched_palets_count || 0) + ' palet') }}
+                  </span>
+                  <span class="font-bold text-xs text-slate-900">{{ b.nama_produk }}</span>
+                  <span class="font-mono text-[11px] text-slate-500">{{ formatIndoDate(b.tanggal_produksi) || b.tanggal_produksi }}</span>
+                </div>
+
+                <div class="flex items-center gap-2 text-[11px] shrink-0">
+                  <span class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-mono font-semibold text-slate-700">
+                    {{ b.total_output_text }}
+                  </span>
+                  <span v-if="b.distribusi?.total_box_terkirim > 0" class="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 font-bold text-emerald-800">
+                    {{ b.distribusi.total_box_terkirim }} Box Terkirim
+                  </span>
+                  <span v-else-if="b.distribusi?.sisa_box > 0" class="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 font-bold text-sky-800">
+                    {{ b.distribusi.sisa_box }} Box di GBJ
+                  </span>
+                </div>
+              </button>
+
+              <!-- Body Accordion: Langsung Menampilkan Kartu Produksi, PA, & QC Sama Persis Seperti Backward -->
+              <div v-if="expandedForwardBatches[b.noBatchFull]" class="p-4 space-y-4 bg-slate-50/50">
+                <!-- Loading Detail Batch -->
+                <div v-if="forwardBatchDetails[b.noBatchFull]?.loading" class="space-y-3 animate-pulse">
+                  <div class="h-28 rounded-2xl bg-slate-200/70"></div>
+                  <div class="h-24 rounded-2xl bg-slate-200/60"></div>
+                </div>
+
+                <!-- Error Loading Detail Batch -->
+                <div v-else-if="forwardBatchDetails[b.noBatchFull]?.error"
+                  class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-center justify-between gap-2">
+                  <span>{{ forwardBatchDetails[b.noBatchFull].error }}</span>
+                  <button type="button" @click="loadForwardBatchDetail(b)"
+                    class="px-3 py-1 rounded-lg bg-white border border-rose-300 font-bold cursor-pointer">
+                    Muat Ulang
+                  </button>
+                </div>
+
+                <!-- Kartu Sub-Flow Lengkap (Produksi + PA + QC + Inspect Pop-up) -->
+                <div v-else-if="getForwardBatchSubflows(b, selectedForwardStage).length" class="space-y-4">
+<!-- include: components/views/forward-flow-card.html -->
+                </div>
+
+                <div v-else class="p-4 rounded-xl bg-white border border-slate-200 text-center text-xs text-slate-500">
+                  Data tidak ditemukan di database MySQL untuk tahap ini pada batch {{ b.noBatchFull }}.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rekap Pengiriman Mock Recall saat di tahap Distribusi -->
+          <div v-if="selectedForwardStage === 'distribusi' && forwardResult.reconciliation?.shipments?.length"
+            class="pt-4 border-t border-slate-200 space-y-2.5">
+            <h5 class="text-[11px] font-black uppercase tracking-wider text-slate-700">
+              Rekap Surat Jalan Pengiriman / Mock Recall ({{ forwardResult.reconciliation.shipments.length }} SJ)
+            </h5>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                    <th class="py-2 px-3">No. SJ</th><th class="py-2 px-3">Tgl Keluar</th><th class="py-2 px-3">No. Truk</th><th class="py-2 px-3">Tujuan</th><th class="py-2 px-3">Batch Terkait</th><th class="py-2 px-3 text-right">Jumlah</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="(sh, sIdx) in forwardResult.reconciliation.shipments" :key="sIdx" class="hover:bg-slate-50">
+                    <td class="py-2 px-3 font-mono font-bold text-slate-900">{{ sh.no_sj }}</td>
+                    <td class="py-2 px-3 font-mono text-slate-700">{{ sh.tanggal_keluar }}</td>
+                    <td class="py-2 px-3 font-mono text-slate-700">{{ sh.no_pol }}</td>
+                    <td class="py-2 px-3 font-bold text-teal-800">{{ sh.tujuan }}</td>
+                    <td class="py-2 px-3 font-mono text-[11px] text-slate-700">{{ (sh.batches || []).join(', ') }}</td>
+                    <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ sh.jumlah_box }} Box ({{ Number(sh.berat_kg || 0).toLocaleString('id-ID') }} kg)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>

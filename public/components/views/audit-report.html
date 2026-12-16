@@ -363,7 +363,8 @@
 
         <!-- 4. TABEL FLOW PROCESS LENGKAP 12 TAHAPAN DENGAN GARIS PEMISAH PER ISI -->
         <div class="w-full overflow-x-auto">
-        <table class="flow-table min-w-[760px]">
+<!-- include: components/views/forward-audit-report-table.html -->
+        <table v-else class="flow-table min-w-[760px]">
           <thead>
             <tr>
               <th style="width: 11%;" class="th-flow">Flow Process</th>
@@ -396,7 +397,28 @@
                       {{ item.label }}
                     </div>
                     <div v-else>
-                      <div class="proc-row-line">
+                      <!-- Format tabel mini rapi di bawah label untuk Checklist PA (Verifikasi Final Rinse / Swab ATP / COP) -->
+                      <div
+                        v-if="!isParamKritis(item.key) && getPaChecklistRows(item.key).length > 0"
+                        class="proc-checklist-block"
+                      >
+                        <div class="proc-checklist-header">
+                          <span class="proc-label">{{ item.label }}</span>
+                          <span class="proc-colon">:</span>
+                        </div>
+                        <div class="proc-checklist-lines" :data-export-text="getItemValue(item.key, item)">
+                          <div
+                            v-for="(row, rIdx) in getPaChecklistRows(item.key)"
+                            :key="rIdx"
+                            class="proc-checklist-item"
+                          >
+                            <span class="pci-name">{{ row.name }}</span>
+                            <span class="pci-date">{{ row.tanggal }}</span>
+                            <span class="pci-metrics">{{ row.metrics }}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div v-else class="proc-row-line">
                         <span class="proc-label">
                           {{ item.label }}
                           <span v-if="item.batchBadge" class="batch-badge-pill" :title="'Kedatangan ' + item.batchBadge">
@@ -406,119 +428,14 @@
                         <span class="proc-colon">:</span>
                         <div class="flex-1 flex flex-wrap items-center justify-between gap-2 min-w-0">
                           <div class="flex items-center gap-2 min-w-0">
-                            <!-- Nilai biasa untuk selain parameter kritis & selain checklist CIP / COP -->
+                            <!-- Nilai biasa untuk selain parameter kritis -->
                             <span
-                              v-if="!isParamKritis(item.key) && item.key !== 'pa_ext_cip_checklist' && item.key !== 'pa_dryer_cip_waktu' && item.key !== 'pa_packing_cop_waktu' && item.key !== 'pa_evap_cip_waktu' && item.key !== 'pa_finaltank_cip_waktu'"
+                              v-if="!isParamKritis(item.key)"
                               class="proc-value"
                               :class="getItemValue(item.key, item) !== '-' ? 'proc-value-active' : ''"
                             >
                               {{ getItemValue(item.key, item) }}
                             </span>
-
-                            <!-- Khusus Checklist Sanitasi CIP Evaporator di Quality Audit Report -->
-                            <template v-else-if="item.key === 'pa_evap_cip_waktu'">
-                              <div class="flex flex-wrap items-center gap-2">
-                                <span class="proc-value font-semibold text-black">
-                                  {{ getItemValue(item.key) }}
-                                </span>
-                                <button
-                                  v-if="traceResult?.pa?.evaporator_cip_checklist"
-                                  type="button"
-                                  @click="openInspectCip(traceResult.pa.evaporator_cip_checklist, 'Checklist CIP & Flushing Area Evaporator')"
-                                  class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
-                                  title="Inspect checklist sanitasi CIP Evaporator"
-                                >
-                                  <span class="font-bold">Inspect Checklist CIP</span>
-                                  <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-100 text-black border border-black font-bold">
-                                    {{ traceResult.pa.evaporator_cip_checklist.totalItems }} Titik
-                                  </span>
-                                </button>
-                              </div>
-                            </template>
-
-                            <!-- Khusus Checklist Sanitasi CIP Final Tank di Quality Audit Report -->
-                            <template v-else-if="item.key === 'pa_finaltank_cip_waktu'">
-                              <div class="flex flex-wrap items-center gap-2">
-                                <span class="proc-value font-semibold text-black">
-                                  {{ getItemValue(item.key) }}
-                                </span>
-                                <button
-                                  v-if="traceResult?.pa?.final_tank_cip_checklist"
-                                  type="button"
-                                  @click="openInspectCip(traceResult.pa.final_tank_cip_checklist, 'Checklist CIP & Sanitasi Final Tank')"
-                                  class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
-                                  title="Inspect checklist sanitasi CIP Final Tank"
-                                >
-                                  <span class="font-bold">Inspect Checklist CIP</span>
-                                  <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-100 text-black border border-black font-bold">
-                                    {{ traceResult.pa.final_tank_cip_checklist.totalItems }} Titik
-                                  </span>
-                                </button>
-                              </div>
-                            </template>
-
-                            <!-- Khusus Checklist Sanitasi CIP Extraction di Quality Audit Report -->
-                            <template v-else-if="item.key === 'pa_ext_cip_checklist'">
-                              <div class="flex flex-wrap items-center gap-2">
-                                <span class="proc-value font-semibold text-black">
-                                  {{ getItemValue(item.key) }}
-                                </span>
-                                <button
-                                  v-if="traceResult?.pa?.extraction_cip_checklist"
-                                  type="button"
-                                  @click="openInspectCip(traceResult.pa.extraction_cip_checklist, 'Checklist CIP & Flushing Area Extraction')"
-                                  class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
-                                  title="Inspect checklist sanitasi CIP Extraction"
-                                >
-                                  <span class="font-bold">Inspect Checklist</span>
-                                  <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-100 text-black border border-black font-bold">
-                                    {{ traceResult.pa.extraction_cip_checklist.totalItems }} Titik
-                                  </span>
-                                </button>
-                              </div>
-                            </template>
-
-                            <!-- Khusus Checklist Sanitasi CIP Dryer di Quality Audit Report -->
-                            <template v-else-if="item.key === 'pa_dryer_cip_waktu'">
-                              <div class="flex flex-wrap items-center gap-2">
-                                <span class="proc-value font-semibold text-black">
-                                  {{ getItemValue(item.key) }}
-                                </span>
-                                <button
-                                  v-if="traceResult?.pa?.dryer_cip_checklist"
-                                  type="button"
-                                  @click="openInspectCip(traceResult.pa.dryer_cip_checklist, 'Checklist CIP & Flushing Area Dryer')"
-                                  class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
-                                  title="Inspect checklist sanitasi CIP Dryer"
-                                >
-                                  <span class="font-bold">Inspect Checklist CIP</span>
-                                  <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-100 text-black border border-black font-bold">
-                                    {{ traceResult.pa.dryer_cip_checklist.totalItems }} Titik
-                                  </span>
-                                </button>
-                              </div>
-                            </template>
-
-                            <!-- Khusus Checklist Sanitasi COP Packing di Quality Audit Report -->
-                            <template v-else-if="item.key === 'pa_packing_cop_waktu'">
-                              <div class="flex flex-wrap items-center gap-2">
-                                <span class="proc-value font-semibold text-black">
-                                  {{ getItemValue(item.key) }}
-                                </span>
-                                <button
-                                  v-if="traceResult?.pa?.packing_cop_checklist"
-                                  type="button"
-                                  @click="openInspectCip(traceResult.pa.packing_cop_checklist, 'Checklist COP & Sanitasi Area Packing')"
-                                  class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
-                                  title="Inspect checklist COP sanitasi Packing"
-                                >
-                                  <span class="font-bold">Inspect Checklist COP</span>
-                                  <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-100 text-black border border-black font-bold">
-                                    {{ traceResult.pa.packing_cop_checklist.totalItems }} Titik
-                                  </span>
-                                </button>
-                              </div>
-                            </template>
                             <!-- Parameter Kritis: langsung tombol inspect pop-up modal -->
                             <template v-else>
                               <button

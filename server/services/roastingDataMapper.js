@@ -30,9 +30,10 @@ function parseDate(val) {
 function parseTime(val) {
   if (val === null || val === undefined || val === '') return null;
   if (typeof val === 'string' && val.startsWith('=')) return null;
-  const num = typeof val === 'number' ? val : (typeof val === 'string' && /^0?\.\d+$/.test(val.trim()) ? parseFloat(val.trim()) : NaN);
-  if (!isNaN(num) && num >= 0 && num < 1) {
-    const totalSec = Math.round(num * 86400);
+  const num = typeof val === 'number' ? val : (typeof val === 'string' && /^\d*\.?\d+$/.test(val.trim()) ? parseFloat(val.trim()) : NaN);
+  if (!isNaN(num) && num >= 0 && num < 2) {
+    const frac = num % 1;
+    const totalSec = Math.round(frac * 86400);
     const h = Math.floor(totalSec / 3600) % 24;
     const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
@@ -70,7 +71,16 @@ function parseNum(val) {
   if (val === null || val === undefined || val === '') return null;
   if (typeof val === 'number') return isNaN(val) ? null : val;
   const s = String(val).trim();
-  if (s === '' || s === '-' || s.startsWith('=')) return null;
+  if (s === '' || s === '-') return null;
+  if (s.startsWith('=')) {
+    const expr = s.slice(1).trim().replace(/,/g, '.');
+    if (/^[+-]?\d+(?:\.\d+)?(?:\s*[+-]\s*\d+(?:\.\d+)?)*$/.test(expr)) {
+      const terms = expr.match(/[+-]?\s*\d+(?:\.\d+)?/g) || [];
+      const sum = terms.reduce((acc, t) => acc + parseFloat(t.replace(/\s+/g, '')), 0);
+      return Number.isFinite(sum) ? Math.round(sum * 10000) / 10000 : null;
+    }
+    return null;
+  }
   const cleaned = s.replace(/\./g, '').replace(',', '.').replace(/[^0-9.-]/g, '');
   const n = parseFloat(cleaned);
   return isNaN(n) ? null : n;

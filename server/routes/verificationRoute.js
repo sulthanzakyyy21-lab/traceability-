@@ -4,7 +4,7 @@ const { saveVerification, resetVerification, getVerification } = require('../ser
 const { validateBatchContext } = require('../services/verificationHelpers');
 const { verifyToken, requireRole } = require('../middleware/auth');
 
-router.post('/', verifyToken, requireRole('admin', 'produksi', 'pa'), async (req, res) => {
+router.post('/', verifyToken, requireRole('admin', 'produksi', 'pa', 'qc'), async (req, res) => {
   try {
     const ipAddress = req.ip || req.connection?.remoteAddress || null;
     const saved = await saveVerification(req.body || {}, req.user, { ipAddress });

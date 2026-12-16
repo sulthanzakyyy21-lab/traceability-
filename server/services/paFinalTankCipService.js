@@ -44,68 +44,30 @@ async function getFinalTankCipChecklist(tower, targetDate) {
 
   try {
     const [rows] = await pool.query(
-      `SELECT * FROM \`${tbl}\` WHERE \`${dateCol}\` <= ? ORDER BY \`${dateCol}\` DESC, id DESC LIMIT 500`,
-      [cutoff]
+      `SELECT * FROM \`${tbl}\` WHERE (COALESCE(\`Stamp\`, \`${dateCol}\`) <= ? OR \`${dateCol}\` <= ?) AND LOWER(\`Peralatan\`) LIKE '%final tank%' ORDER BY COALESCE(\`Stamp\`, \`${dateCol}\`) DESC, id DESC`,
+      [cutoff, cutoff]
     );
 
-    const cipRows = rows.filter(r => {
-      const p = cleanStr(r.Peralatan);
-      const isFt = defs.some(def => cleanStr(def.targetTank) === p);
-      if (!isFt) return false;
-      return parseFloat(r['pH Lab']) > 0 || parseFloat(r.Conductivity) > 0 || (r.Swab && r.Swab !== '0' && r.Swab !== '');
-    });
-
-    if (cipRows.length === 0) {
-      return {
-        tower: isT2 ? 'Tower 2' : 'Tower 1',
-        plantName: isT2 ? 'Plant 2' : 'Plant 1',
-        tableName: tbl,
-        totalItems: defs.length,
-        recordedItems: 0,
-        latestCipDate: '-',
-        averages: null,
-        items: defs.map(def => ({
-          no: def.no,
-          item: def.item,
-          peralatan: def.targetTank,
-          stage: def.stage,
-          floor: def.floor,
-          tanggal: '-',
-          teamGroup: '-',
-          waktu: '-',
-          waktuCip: '-',
-          samplingKe: '1',
-          visual: 'OK',
-          phLab: '-',
-          conductivity: '-',
-          swabResult: '-',
-          phInline: '-',
-          verifikasiTangki: '-',
-          status: 'Belum tercatat'
-        }))
-      };
-    }
-
-    const latestCipRow = cipRows[0];
-    const latestDateTime = new Date(latestCipRow.Stamp || latestCipRow[dateCol]).getTime();
-
-    const sessionRows = rows.filter(r => {
-      const p = cleanStr(r.Peralatan);
-      const isFt = defs.some(def => cleanStr(def.targetTank) === p);
-      if (!isFt) return false;
-      const dt = new Date(r.Stamp || r[dateCol]).getTime();
-      return Math.abs(latestDateTime - dt) <= 48 * 3600 * 1000;
-    });
+    const hasSwab = (v) => {
+      if (v === null || v === undefined) return false;
+      const s = String(v).trim();
+      if (!s || s === '-' || s === '0') return false;
+      const n = parseFloat(s.replace(',', '.'));
+      return isNaN(n) ? true : n > 0;
+    };
+    const getRowDate = (r) => (!isT2 && r && r.Stamp) ? r.Stamp : (r[dateCol] || r.Stamp);
 
     let recordedCount = 0;
     const sessionDates = [];
     const items = defs.map(def => {
-      const equipRows = sessionRows.filter(r => cleanStr(r.Peralatan) === cleanStr(def.targetTank));
+      const equipRows = rows.filter(r => cleanStr(r.Peralatan) === cleanStr(def.targetTank));
       let row = null;
       if (def.stage === 'Final Rinse') {
-        row = equipRows.find(r => parseFloat(r['pH Lab']) > 0 || parseFloat(r.Conductivity) > 0);
+        row = equipRows.find(r => parseFloat(r['pH Lab']) > 0 && parseFloat(r.Conductivity) > 0)
+          || equipRows.find(r => parseFloat(r['pH Lab']) > 0 || parseFloat(r.Conductivity) > 0)
+          || null;
       } else {
-        row = equipRows.find(r => r.Swab !== null && r.Swab !== undefined && r.Swab !== '' && r.Swab !== '0');
+        row = equipRows.find(r => hasSwab(r.Swab)) || null;
       }
 
       if (!row) {
@@ -119,8 +81,8 @@ async function getFinalTankCipChecklist(tower, targetDate) {
           teamGroup: '-',
           waktu: '-',
           waktuCip: '-',
-          samplingKe: '1',
-          visual: 'OK',
+          samplingKe: '-',
+          visual: '-',
           phLab: '-',
           conductivity: '-',
           swabResult: '-',
@@ -132,12 +94,12 @@ async function getFinalTankCipChecklist(tower, targetDate) {
 
       recordedCount++;
       const timeVal = row.Waktu ? String(row.Waktu).slice(0, 5) : '';
-      const datePart = formatDmy(row.Stamp || row[dateCol]).slice(0, 10);
+      const datePart = formatDmy(getRowDate(row)).slice(0, 10);
       sessionDates.push(datePart);
 
       const phVal = def.stage === 'Final Rinse' && parseFloat(row['pH Lab']) > 0 ? String(row['pH Lab']) : '-';
       const condVal = def.stage === 'Final Rinse' && parseFloat(row.Conductivity) > 0 ? String(row.Conductivity) : '-';
-      const swabVal = def.stage === 'Swab ATP' && (row.Swab !== null && row.Swab !== undefined && row.Swab !== '' && row.Swab !== '0') ? String(row.Swab) : '-';
+      const swabVal = def.stage === 'Swab ATP' && hasSwab(row.Swab) ? String(row.Swab) : '-';
 
       return {
         no: def.no,
@@ -149,21 +111,20 @@ async function getFinalTankCipChecklist(tower, targetDate) {
         teamGroup: '-',
         waktu: timeVal || '-',
         waktuCip: timeVal ? `${datePart} ${timeVal}` : datePart,
-        samplingKe: '1',
-        visual: 'OK',
+        samplingKe: '-',
+        visual: '-',
         phLab: phVal,
         conductivity: condVal,
         swabResult: swabVal,
         phInline: parseFloat(row['pH in line']) > 0 ? String(row['pH in line']) : '-',
-        verifikasiTangki: def.stage === 'Swab ATP' ? 'OK' : '-',
+        verifikasiTangki: '-',
+        sheetRow: row.sheet_row || null,
         status: 'OK'
       };
     });
 
-    const uniqueDates = [...new Set(sessionDates.filter(Boolean))].sort();
-    const latestCipDate = uniqueDates.length > 1
-      ? `${uniqueDates[0].slice(0, 2)}-${uniqueDates[uniqueDates.length - 1]}`
-      : (uniqueDates[0] || formatDmy(latestCipRow.Stamp || latestCipRow[dateCol]).slice(0, 10));
+    const uniqueDates = [...new Set(sessionDates.filter(d => d && d !== '-'))];
+    const latestCipDate = uniqueDates[0] || '-';
 
     return {
       tower: isT2 ? 'Tower 2' : 'Tower 1',

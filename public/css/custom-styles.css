@@ -128,15 +128,13 @@
       table-layout: fixed;
     }
     .flow-table th {
-      background: #000000;
-      color: #ffffff;
+      background: #e5e5e5;
+      color: #000000;
       font-size: 11px;
       font-weight: bold;
       padding: 6px 5px;
       text-align: center;
       border: 1px solid #000000;
-      border-left: 1px solid #525252;
-      border-right: 1px solid #525252;
       word-break: break-word;
       overflow-wrap: break-word;
     }
@@ -155,7 +153,8 @@
 
     /* Flow name cell */
     .flow-name-cell {
-      vertical-align: top !important;
+      vertical-align: middle !important;
+      text-align: center !important;
       font-weight: bold;
       background: #f5f5f5;
       color: #000000;
@@ -212,6 +211,56 @@
       color: #000000 !important;
       background: transparent !important;
       padding: 0;
+    }
+    .proc-checklist-block {
+      display: block;
+      width: 100%;
+    }
+    .proc-checklist-header {
+      display: flex;
+      align-items: baseline;
+      width: 100%;
+    }
+    .proc-checklist-header .proc-label {
+      width: auto !important;
+      max-width: none !important;
+      margin-right: 4px;
+    }
+    .proc-checklist-lines {
+      margin-top: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .proc-checklist-item {
+      display: grid;
+      grid-template-columns: minmax(110px, 1.45fr) 74px minmax(140px, 1.25fr);
+      column-gap: 10px;
+      align-items: baseline;
+      padding: 2.5px 0;
+      border-bottom: 1px dotted #cfcfcf;
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: #000000;
+    }
+    .proc-checklist-item:last-child {
+      border-bottom: none;
+    }
+    .pci-name {
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .pci-date {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 10px;
+      color: #262626;
+      white-space: nowrap;
+    }
+    .pci-metrics {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 10px;
+      color: #000000;
+      white-space: nowrap;
     }
 
     /* Document & PIC cells */
@@ -1139,6 +1188,8 @@
       max-height: 185px;
       opacity: 1;
       padding-top: 6px;
+      overflow: visible;
+      z-index: 30;
       pointer-events: auto;
     }
     #mini-rail-chips-container,
@@ -1677,8 +1728,8 @@
         border-color: #000000 !important;
       }
       .flow-table th {
-        background: #000000 !important;
-        color: #ffffff !important;
+        background: #e5e5e5 !important;
+        color: #000000 !important;
       }
       .flow-table th.th-flow { width: 11% !important; }
       .flow-table th.th-proc { width: 42% !important; }

@@ -166,6 +166,12 @@
     transform: translate3d(calc(var(--kpi-idx) * (100% + 16px)), 0, 0) !important;
     transition: transform 0.36s var(--bento-ease), opacity 0.22s ease !important;
   }
+  .bento-kpi-grid-4 {
+    grid-template-columns: repeat(4, 1fr) !important;
+  }
+  .bento-kpi-grid-4 .bento-kpi-slider {
+    width: calc((100% - 48px) / 4) !important;
+  }
 }
 
 .bento-kpi-slider::after {

@@ -89,6 +89,7 @@
                       ref="usernameInputRef"
                       v-model="loginForm.username"
                       type="text"
+                      name="username"
                       required
                       autocomplete="username"
                       placeholder="admin"
@@ -109,6 +110,7 @@
                       id="login-password"
                       v-model="loginForm.password"
                       :type="showPassword ? 'text' : 'password'"
+                      name="password"
                       required
                       autocomplete="current-password"
                       placeholder="••••••••••••"
