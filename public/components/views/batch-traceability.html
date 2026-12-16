@@ -8,60 +8,23 @@
 
   <!-- ── SUB-VIEW 2: DETAIL HASIL PENELUSURAN WORK ORDER AKTIF ── -->
   <div v-else class="space-y-4">
-    <!-- ── ALERT PARAMETER LAPANGAN BELUM TERISI (TEPAT DI BAWAH BAR ATAS) ── -->
-    <div
-      v-if="isAuditRunning && !isVerificationConsensusComplete(auditVerification)"
-      class="p-3 sm:p-3.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-950 shadow-2xs animate-step-1">
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <div class="relative flex items-center justify-center w-6 h-6 shrink-0">
-          <span class="animate-ping absolute inline-flex h-full w-full rounded-lg bg-amber-400 opacity-60"></span>
-          <span
-            class="relative w-6 h-6 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-700 text-xs font-bold shadow-2xs">⚠</span>
-        </div>
-        <span class="text-xs font-black text-amber-950">
-          {{ (auditVerification?.status_pa !== 'verified' && auditVerification?.status_produksi !== 'verified') ? '2' : '1' }} Parameter Lapangan Menunggu Verifikasi:
-        </span>
-        <div class="flex items-center gap-2 flex-wrap text-xs">
-          <span v-if="auditVerification?.status_pa !== 'verified'"
-            class="px-2.5 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold inline-flex items-center gap-1 shadow-2xs">
-            <span class="text-[10px] text-amber-700 uppercase font-mono">PA</span> Konsentrasi Lye
-            <span v-if="auditVerification?.konsentrasi_lye" class="text-[10px] font-normal text-amber-600">(Draft: {{ auditVerification.konsentrasi_lye }})</span>
-          </span>
-          <span v-if="auditVerification?.status_produksi !== 'verified'"
-            class="px-2.5 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold inline-flex items-center gap-1 shadow-2xs">
-            <span class="text-[10px] text-amber-700 uppercase font-mono">Produksi</span> Helper Packing
-            <span v-if="auditVerification?.helper_packing" class="text-[10px] font-normal text-amber-600">(Draft Terisi)</span>
-          </span>
-        </div>
-      </div>
-      <button type="button" @click="openVerificationModal"
-        class="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer border border-amber-600">
-        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-          <path stroke-linecap="round" stroke-linejoin="round"
-            d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-        </svg>
-        <span>Buka Verifikasi</span>
-      </button>
-    </div>
-
     <!-- ── SYARAT WAJIB PEMERIKSAAN FLOW+PIC SEBELUM SELESAI AUDIT ── -->
     <div
-      v-if="flowReviewGate && flowReviewGate.enforceable && !flowReviewGate.eligible && (isAuditRunning || traceResult)"
+      v-if="activeSession?.jenis !== 'Forward' && flowReviewGate && flowReviewGate.enforceable && !flowReviewGate.eligible && (isAuditRunning || traceResult)"
       class="p-3 sm:p-3.5 bg-slate-50 border border-slate-300 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-slate-800 shadow-2xs">
       <div class="flex items-center gap-2 flex-wrap text-xs">
         <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white font-black text-[10px] uppercase tracking-wider">Syarat Wajib Selesai Audit</span>
         <span class="font-bold text-slate-900">
           {{ flowReviewGate.verifiedCount }}/{{ flowReviewGate.totalAvailable }} blok Flow+PIC disetujui Manager
         </span>
-        <span v-if="flowReviewGate.pendingCount > 0" class="text-slate-600">
-          — {{ flowReviewGate.pendingCount }} wajib diperiksa:
-        </span>
-        <span v-for="b in (flowReviewGate.pendingBlocks || []).slice(0, 3)" :key="b.id"
-          class="px-2 py-0.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold text-[11px]">
-          {{ b.flowNumber }} · {{ b.label }}
-        </span>
-        <span v-if="(flowReviewGate.pendingBlocks || []).length > 3" class="text-[11px] font-semibold text-slate-500">
-          +{{ flowReviewGate.pendingBlocks.length - 3 }} lainnya
+        <span
+          v-for="d in (reviewDivisions || []).filter((x) => x.totalAvailable > 0)"
+          :key="d.role"
+          class="px-2 py-0.5 rounded-lg border font-bold text-[11px]"
+          :class="d.completed
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : (d.readyForManager ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-white border-slate-300 text-slate-700')">
+          {{ d.label }}: {{ d.completed ? '✓ Selesai' : (d.readyForManager ? 'Siap Manager' : d.verifiedCount + '/' + d.totalAvailable) }}
         </span>
       </div>
       <button type="button" @click="openReviewForBlock(null)"
@@ -174,9 +137,16 @@
     <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-300 dark:border-slate-700 shadow-sm space-y-4">
       <!-- ── BARIS ATAS: JUDUL BATCH & TIMER CONTROL DI POJOK KANAN ── -->
       <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-1">
-        <!-- Sisi Kiri: Judul Batch & Meta Info (Dipisah Garis Tipis) -->
+        <!-- Sisi Kiri: Judul Batch / Kopi Forward & Meta Info (Dipisah Garis Tipis) -->
         <div>
-          <h2 class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+          <h2 v-if="activeSession?.jenis === 'Forward' && !forwardDrillBatch" class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
+            <span>Kopi</span>
+            <span class="text-teal-700 dark:text-teal-400 font-mono font-black">{{ activeSession?.forward?.jenisKopi || activeSession?.forward?.namaBahan || '-' }}</span>
+            <span class="px-2.5 py-0.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 font-mono text-xs font-extrabold">
+              {{ activeSession?.forward?.tanggalDmy || activeSession?.forward?.tglKedatangan || activeSession?.forward?.tanggalMasuk || '-' }}<template v-if="activeSession?.forward?.noPol"> &bull; {{ activeSession.forward.noPol }}</template>
+            </span>
+          </h2>
+          <h2 v-else class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <span>Batch</span>
             <span class="text-teal-700 dark:text-teal-400 font-mono font-black">{{ traceForm.noBatch || activeSession?.targetBatch || '-' }}</span>
           </h2>
@@ -228,16 +198,16 @@
             </span>
           </div>
 
-          <!-- 3. Verifikasi lapangan (Kuning Warning saat belum lengkap, Hijau Centang saat lengkap) -->
-          <div class="relative group">
+          <!-- 3. Verifikasi lapangan -> diarahkan ke Pemeriksaan Departemen (khusus Backward / Drill-down) -->
+          <div v-if="activeSession?.jenis !== 'Forward' || forwardDrillBatch" class="relative group">
             <button
               type="button"
-              @click="openVerificationModal"
+              @click="openReviewForBlock(null)"
               :class="!isVerificationConsensusComplete(auditVerification)
                 ? 'border-amber-300 bg-[#FFFBEB] text-[#78350F] hover:bg-amber-100 hover:border-amber-400'
                 : 'border-emerald-400 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:border-emerald-500'"
               class="relative flex items-center justify-center h-9 w-9 rounded-xl border shadow-2xs hover:shadow-md hover:scale-105 active:scale-95 transition-all duration-150 cursor-pointer"
-              title="Buka form verifikasi parameter lapangan (PA & Produksi)"
+              title="Buka Pemeriksaan Departemen & Verifikasi Parameter Lapangan"
             >
               <!-- Dynamic Pulsing Warning Badge (berkedip jika data belum lengkap/terkonfirmasi) -->
               <span
@@ -353,8 +323,48 @@
         </div>
       </div>
 
+      <!-- ── BARIS 2A: 4 STAT CARDS MODE FORWARD (HULU -> HILIR) ── -->
+      <div v-if="activeSession?.jenis === 'Forward' && !forwardDrillBatch" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 sm:pt-4">
+        <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
+          <span class="text-[11px] font-semibold text-slate-500 block">Bahan Baku Masuk (GBB)</span>
+          <div class="font-mono text-base font-black text-slate-900 mt-0.5">
+            {{ forwardResult?.source ? (Number(forwardResult.source.total_kg || 0).toLocaleString('id-ID') + ' kg') : '—' }}
+          </div>
+          <span class="text-[10.5px] text-slate-500 font-medium">
+            {{ forwardResult?.source ? (forwardResult.source.total_palets + ' Palet • ' + (forwardResult.source.deliveries?.length || 0) + ' SJ') : 'Menunggu mulai audit' }}
+          </span>
+        </div>
+        <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
+          <span class="text-[11px] font-semibold text-slate-500 block">Terpakai UPBM / Sisa GBB</span>
+          <div class="font-mono text-base font-black text-slate-900 mt-0.5">
+            {{ forwardResult?.outbound ? (Number(forwardResult.outbound.total_consumed_kg ?? forwardResult.outbound.total_kg ?? 0).toLocaleString('id-ID') + ' kg') : '—' }}
+          </div>
+          <span class="text-[10.5px] text-slate-500 font-medium">
+            {{ forwardResult?.source ? ((forwardResult.outbound?.total_consumed_palets ?? forwardResult.outbound?.total_palets ?? 0) + '/' + forwardResult.source.total_palets + ' terpakai • ' + (forwardResult.source.remaining_palets || 0) + ' sisa GBB') : '—' }}
+          </span>
+        </div>
+        <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
+          <span class="text-[11px] font-semibold text-slate-500 block">Batch Produk Jadi Terdampak</span>
+          <div class="font-mono text-base font-black text-teal-800 mt-0.5">
+            {{ forwardResult?.reconciliation ? (forwardResult.reconciliation.total_batches + ' Batch') : '—' }}
+          </div>
+          <span class="text-[10.5px] text-slate-500 font-medium">
+            {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_output_box || 0).toLocaleString('id-ID') + ' Box (' + Number(forwardResult.reconciliation.total_output_kg || 0).toLocaleString('id-ID') + ' kg)') : '—' }}
+          </span>
+        </div>
+        <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
+          <span class="text-[11px] font-semibold text-slate-500 block">Status Distribusi FGW</span>
+          <div class="font-mono text-base font-black text-emerald-800 mt-0.5">
+            {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_shipped_box || 0).toLocaleString('id-ID') + ' Box Terkirim') : '—' }}
+          </div>
+          <span class="text-[10.5px] text-slate-500 font-medium">
+            {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_sisa_gbj_box || 0).toLocaleString('id-ID') + ' Box di GBJ • ' + (forwardResult.reconciliation.shipments?.length || 0) + ' SJ') : '—' }}
+          </span>
+        </div>
+      </div>
+
       <!-- ── BARIS 2: 4 STAT CARDS (UKURAN RAMPING, LIVING ICONS & INDUSTRIAL CLEAN) ── -->
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 sm:pt-4">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 sm:pt-4">
         <!-- Card 1: Produk finished good -->
         <div class="bg-[#F8FAFC] dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-800/95 border border-slate-200/90 hover:border-emerald-300 dark:border-slate-700 dark:hover:border-emerald-700/70 rounded-2xl py-2.5 px-3.5 flex items-center gap-3 shadow-2xs hover:shadow-xs hover:-translate-y-0.5 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group cursor-default">
           <!-- Living Icon 40px di Kiri -->
@@ -573,7 +583,7 @@
       </div>
 
       <!-- Ringkasan Status Pemeriksaan Blok PIC (Tahap 1 Staff/SPV -> Keputusan Manager) -->
-      <div v-if="reviewSummary" class="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div v-if="reviewSummary && (activeSession?.jenis !== 'Forward' || forwardDrillBatch)" class="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-extrabold text-slate-800">Status Pemeriksaan Blok PIC:</span>
           <span class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800">
@@ -629,7 +639,23 @@
 
     <!-- ── ACTIVE/COMPLETED STATE: BARIS 8 TAHAPAN PROSES & RINCIAN FLOW (MUNCUL SETELAH DIMULAI) ── -->
     <div v-else class="space-y-4">
+      <!-- Banner Kembali ke Ringkasan Forward saat sedang Drill-Down ke Batch Terdampak -->
+      <div v-if="activeSession?.jenis === 'Forward' && forwardDrillBatch"
+        class="bg-teal-50 border border-teal-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-teal-950">
+        <div>
+          <strong class="font-extrabold">Mode Drill-Down Batch Terdampak ({{ forwardDrillBatch.noBatchFull }})</strong>
+          <span class="block text-[11px] text-teal-800">Bagian dari penelusuran Forward Kopi {{ activeSession?.forward?.jenisKopi }} ({{ activeSession?.forward?.tanggalDmy || activeSession?.forward?.tanggalMasuk }}).</span>
+        </div>
+        <button type="button" @click="closeForwardBatchDetail"
+          class="px-3.5 py-1.5 rounded-xl bg-[#0f625c] hover:bg-[#0b4d48] text-white font-bold text-xs cursor-pointer transition active:scale-95">
+          &larr; Kembali ke Ringkasan Forward
+        </button>
+      </div>
+
+<!-- include: components/views/forward-trace-panel.html -->
+
       <!-- ── BARIS 8 TAHAPAN PROSES (SIMPUL ALUR BERSIH SESUAI SCREENSHOT) ── -->
+      <div v-if="activeSession?.jenis !== 'Forward' || forwardDrillBatch" class="space-y-4">
       <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-3.5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 flex-wrap">
@@ -810,8 +836,32 @@
                         getProdRole(flow) }})</span>
                     </h5>
                   </div>
-                  <!-- Tombol Raw Data MySQL Produksi / PA / RMW / FGW -->
-                  <button v-if="flow.prodTable && flow.prodTable.rows?.length > 0" type="button"
+                  <!-- Tombol Raw Data MySQL Produksi / PA / RMW / FGW (1 tabel atau Multi-Roaster terpisah) -->
+                  <div v-if="flow.prodTables && flow.prodTables.length > 1" class="flex flex-wrap items-center gap-2">
+                    <button
+                      v-for="(pt, ptIdx) in flow.prodTables"
+                      :key="pt.tableName + '-' + ptIdx"
+                      type="button"
+                      @click="openInspectProd({ ...flow, prodTable: pt })"
+                      class="btn-secondary-action inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97 border"
+                      :class="getProdTheme(flow).btn"
+                      :title="'Buka ' + pt.buttonLabel + ' di pop-up modal'"
+                    >
+                      <svg class="w-3.5 h-3.5" :class="getProdTheme(flow).btnIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                        <line x1="3" y1="9" x2="21" y2="9"></line>
+                        <line x1="9" y1="21" x2="9" y2="9"></line>
+                      </svg>
+                      <span>{{ pt.buttonLabel }}</span>
+                      <span class="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold border" :class="getProdTheme(flow).btnCount">
+                        {{ pt.rows.length }} Baris
+                      </span>
+                      <span class="text-[9.5px] font-mono px-1.5 py-0.2 rounded text-white font-bold" :class="getProdTheme(flow).btnTag">
+                        Pop-up
+                      </span>
+                    </button>
+                  </div>
+                  <button v-else-if="flow.prodTable && flow.prodTable.rows?.length > 0" type="button"
                     @click="openInspectProd(flow)"
                     class="btn-secondary-action inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97 border"
                     :class="getProdTheme(flow).btn"
@@ -1721,6 +1771,7 @@
         </div>
       </Transition>
     </div>
+      </div> <!-- /v-if Backward or forwardDrillBatch -->
     </div> <!-- /v-else (ACTIVE/COMPLETED STATE) -->
 
   </div> <!-- /v-else (SUB-VIEW 2: DETAIL HASIL PENELUSURAN WORK ORDER AKTIF) -->

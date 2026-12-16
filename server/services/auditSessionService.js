@@ -118,9 +118,12 @@ async function stopSession(filter = {}) {
   const targetBatch = session.no_batch || cleanBatch;
   const cleanYear = session.tahun || parseInt(filter.tahun, 10) || 2026;
   const cleanTower = session.tower || String(filter.tower || '1').trim();
-  const flowGate = targetBatch
-    ? await evaluateFlowPicGate(pool, { batch: targetBatch, tahun: cleanYear, tower: cleanTower })
-    : { enforceable: true, eligible: false, pendingBlocks: [], reason: 'Konteks batch tidak lengkap.' };
+  const isForwardSession = String(targetBatch || '').toUpperCase().startsWith('FWD:');
+  const flowGate = isForwardSession
+    ? { enforceable: false, eligible: true, pendingBlocks: [] }
+    : (targetBatch
+      ? await evaluateFlowPicGate(pool, { batch: targetBatch, tahun: cleanYear, tower: cleanTower })
+      : { enforceable: true, eligible: false, pendingBlocks: [], reason: 'Konteks batch tidak lengkap.' });
   if (flowGate.enforceable && !flowGate.eligible) {
     throw Object.assign(createHttpError(409, flowGate.reason), { pendingBlocks: flowGate.pendingBlocks });
   }

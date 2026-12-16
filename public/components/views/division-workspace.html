@@ -5,20 +5,20 @@
       <div class="min-w-0">
         <div class="flex items-center gap-2.5 flex-wrap">
           <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">Pemeriksaan Departemen</h1>
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-[#0f625c] uppercase">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border" :class="deptBadgeClass(selectedDept)">
             {{ selectedDept.toUpperCase() }}
           </span>
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border" :class="deptBadgeClass(actor.role)">
             Akun: {{ actor.full_name }} ({{ actor.role.toUpperCase() }}{{ actor.job_level ? ' · ' + actor.job_level.toUpperCase() : '' }})
           </span>
         </div>
         <p class="text-xs text-slate-500 mt-1">
-          Daftar kerja per blok PIC di dalam flow traceability. Staff &amp; SPV mengajukan tahap pertama; hanya Manager departemen pemilik (akun berbeda) yang memberi persetujuan akhir.
+          Staff &amp; SPV memeriksa blok bukti &amp; mengisi parameter lapangan lalu mengajukan ke Manager. Manager cukup <strong>1 klik Setujui Checklist Divisi</strong> untuk menandai seluruh checklist divisinya selesai (atau Kembalikan jika perlu perbaikan).
         </p>
       </div>
 
-      <!-- Segmented Control Departemen -->
-      <div class="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/75 shrink-0">
+      <!-- Segmented Control Departemen (hanya Super Admin yang bisa melihat lintas departemen) -->
+      <div v-if="isAdmin" class="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/75 shrink-0">
         <button
           v-for="d in depts"
           :key="d.key"
@@ -28,49 +28,53 @@
           :class="selectedDept === d.key ? 'bg-white text-[#0f625c] shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
           <span>{{ d.label }}</span>
-          <span v-if="actor.role === d.key" class="w-1.5 h-1.5 rounded-full bg-[#0f625c]" title="Departemen akun Anda"></span>
+          <span v-if="actor.role === d.key" class="w-1.5 h-1.5 rounded-full" :class="deptDotClass(d.key)" title="Departemen akun Anda"></span>
         </button>
       </div>
     </div>
 
-    <!-- Search / Context Bar -->
-    <section class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
-      <form @submit.prevent="search" class="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <fieldset :disabled="busy" class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Nomor Batch</label>
-            <input
-              v-model.trim="form.batch"
-              required
-              maxlength="12"
-              placeholder="Contoh: A370/26 atau 370"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]"
-            />
+    <!-- Work Order Context Bar (Sinkron 2 Arah dengan Pelacakan & Form F/QC/01.030) -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- Kiri: Work Order Selector (Terkunci ke Daftar WO Resmi) -->
+        <div class="flex flex-wrap items-center gap-2.5 text-xs min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200/70 flex items-center justify-center text-[#0f625c] shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+            </svg>
           </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Tahun</label>
-            <input
-              v-model="form.tahun"
-              type="number"
-              required
-              min="2000"
-              max="2099"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Tower</label>
-            <select
-              v-model="form.tower"
-              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#0f625c]"
-            >
-              <option value="1">Tower 1 (A)</option>
-              <option value="2">Tower 2 (B)</option>
-            </select>
-          </div>
-        </fieldset>
 
-        <div class="flex items-center gap-2 shrink-0">
+          <div class="relative min-w-[220px] max-w-full">
+            <select
+              :value="activeSessionId || ''"
+              :disabled="busy"
+              @change="onSelectSession($event.target.value)"
+              class="w-full bg-slate-50 hover:bg-slate-100/90 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 pl-3 pr-8 py-2 cursor-pointer shadow-2xs focus:border-[#0f625c] focus:ring-1 focus:ring-[#0f625c]/20 outline-none transition-all appearance-none disabled:opacity-50"
+              title="Pilih Work Order aktif (sinkron otomatis dengan Pelacakan Alur Batch & Form F/QC/01.030)"
+            >
+              <option value="" disabled :selected="!activeSessionId">Pilih Work Order…</option>
+              <option v-for="s in (sessions || [])" :key="s.id" :value="s.id">
+                {{ s.code || s.id }} &bull; {{ s.jenis === 'Backward' ? s.noBatch : (s.forward?.namaBahan || s.noBatch) }} ({{ s.status === 'completed' ? 'Selesai' : (s.status === 'running' ? 'Berjalan' : 'Draft') }})
+              </option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-500">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+              </svg>
+            </div>
+          </div>
+
+          <span v-if="form.batch" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-mono font-bold text-[11px] border border-slate-200/80">
+            <svg class="w-3 h-3 text-[#0f625c]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            {{ form.batch }} &middot; {{ form.tahun }} &middot; Tower {{ form.tower }}
+          </span>
+        </div>
+
+        <!-- Kanan: Tombol Pintas Sinkron + Refresh -->
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button
             v-if="loaded"
             type="button"
@@ -80,18 +84,39 @@
             Buka Traceability Lengkap
           </button>
           <button
-            type="submit"
-            :disabled="busy"
-            class="px-4 py-2 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm cursor-pointer transition active:scale-95 disabled:opacity-50"
+            v-if="loaded"
+            type="button"
+            @click="$emit('open-report')"
+            class="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50/70 hover:bg-amber-100/70 text-amber-900 font-bold text-xs shadow-2xs cursor-pointer transition active:scale-95"
           >
-            {{ busy ? 'Memuat...' : 'Tarik Daftar Kerja' }}
+            Form F/QC/01.030
           </button>
+          <div v-if="form.batch" class="relative group">
+            <button
+              type="button"
+              :disabled="busy"
+              @click="search"
+              aria-label="Muat ulang daftar pemeriksaan"
+              class="w-9 h-9 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white flex items-center justify-center shadow-sm cursor-pointer transition hover:scale-105 active:scale-95 disabled:opacity-50"
+            >
+              <svg class="w-4 h-4" :class="busy ? 'animate-spin' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+            <span class="pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-30">
+              Muat Ulang Status Pemeriksaan
+            </span>
+          </div>
         </div>
-      </form>
+      </div>
 
       <div v-if="message" role="status" aria-live="polite" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-800 flex items-center justify-between gap-2">
         <span>{{ message }}</span>
         <button type="button" @click="message = ''" class="text-slate-500 hover:text-slate-800 cursor-pointer font-bold">✕</button>
+      </div>
+
+      <div v-if="!form.batch && !busy" class="px-4 py-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-600 flex items-center justify-between gap-3">
+        <span>Pilih <strong>Work Order</strong> pada dropdown di atas untuk memuat daftar kerja pemeriksaan departemen. Pilihan otomatis sinkron dengan Pelacakan Alur Batch &amp; Form F/QC/01.030.</span>
       </div>
 
       <!-- Ringkasan Progres Batch -->
@@ -100,16 +125,146 @@
           Batch <span class="font-mono text-[#0f625c]">{{ loaded.batch }}</span> &middot; Tahun {{ loaded.tahun }} &middot; Tower {{ loaded.tower }}
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <span
+            v-for="d in activeDivisionsWithData"
+            :key="d.role"
+            class="px-2.5 py-0.5 rounded-full font-bold border"
+            :class="d.completed
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : (d.readyForManager ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200')"
+          >
+            {{ d.label }}: {{ d.completed ? '✓ Selesai' : (d.readyForManager ? 'Menunggu Manager' : d.verifiedCount + '/' + d.totalAvailable) }}
+          </span>
           <span class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800">{{ summary.approvedCount }}/{{ summary.eligibleBlocks }} Disetujui Manager</span>
           <span v-if="summary.pendingManagerCount" class="px-2.5 py-0.5 rounded-full font-bold bg-amber-50 text-amber-800">{{ summary.pendingManagerCount }} Menunggu Manager</span>
           <span v-if="summary.returnedCount" class="px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-800">{{ summary.returnedCount }} Dikembalikan</span>
           <span v-if="summary.unmappedCount" class="px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600">{{ summary.unmappedCount }} Belum Bisa Disetujui (SOP)</span>
+          <span
+            v-if="isAdmin || isPa"
+            class="px-2.5 py-0.5 rounded-full font-bold border"
+            :class="auditVerification?.status_pa === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
+          >
+            PA Lye: {{ auditVerification?.status_pa === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.konsentrasi_lye ? 'Draft' : 'Belum Diisi') }}
+          </span>
+          <span
+            v-if="isAdmin || isProduksi"
+            class="px-2.5 py-0.5 rounded-full font-bold border"
+            :class="auditVerification?.status_produksi === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
+          >
+            Produksi Helper: {{ auditVerification?.status_produksi === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.helper_packing ? 'Draft' : 'Belum Diisi') }}
+          </span>
+          <span
+            v-if="isAdmin || isQc"
+            class="px-2.5 py-0.5 rounded-full font-bold border"
+            :class="auditVerification?.status_qc === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
+          >
+            QC CoA: {{ auditVerification?.status_qc === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.no_coa ? 'Draft' : 'Belum Diisi') }}
+          </span>
         </div>
       </div>
     </section>
 
     <!-- Daftar Blok Milik Departemen Terpilih -->
     <template v-if="loaded">
+      <!-- Banner Status & Keputusan 1-Klik Manager Divisi -->
+      <section
+        v-if="activeDeptStatus && activeDeptStatus.totalAvailable > 0 && (activeDeptStatus.completed || (isManager && actor.role === activeDeptStatus.role))"
+        class="rounded-2xl border p-5 shadow-xs space-y-3"
+        :class="activeDeptStatus.completed
+          ? 'bg-emerald-50/90 border-emerald-200 text-emerald-950'
+          : (activeDeptStatus.canApprove ? 'bg-white border-[#0f625c]/35 ring-1 ring-[#0f625c]/15 text-slate-900' : 'bg-slate-50 border-slate-200 text-slate-800')"
+      >
+        <!-- Kondisi 1: Checklist Divisi Sudah Disetujui Manager (Selesai) -->
+        <div v-if="activeDeptStatus.completed" class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-base shrink-0">✓</span>
+            <div>
+              <p class="text-sm font-extrabold text-emerald-950">
+                Checklist Divisi {{ activeDeptStatus.label.toUpperCase() }} Selesai
+              </p>
+              <p class="text-xs text-emerald-800 mt-0.5">
+                Seluruh {{ activeDeptStatus.totalAvailable }} blok telah disetujui Manager
+                <strong v-if="activeDeptStatus.reviewer">({{ activeDeptStatus.reviewer }})</strong>
+                <span v-if="activeDeptStatus.reviewed_at"> &middot; {{ activeDeptStatus.reviewed_at }}</span>.
+              </p>
+            </div>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-extrabold tracking-wide">
+            ✓ DIVISI SELESAI
+          </span>
+        </div>
+
+        <!-- Kondisi 2: Manager — Siap 1 Klik Setujui Checklist Divisi -->
+        <div v-else-if="isManager && actor.role === activeDeptStatus.role" class="space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-extrabold text-slate-900">
+                Persetujuan Manager Divisi {{ activeDeptStatus.label.toUpperCase() }}
+              </h2>
+              <p v-if="activeDeptStatus.canApprove" class="text-xs text-slate-600 mt-0.5">
+                Seluruh <strong>{{ activeDeptStatus.totalAvailable }} blok</strong>
+                <span v-if="activeDeptStatus.fieldParamRequired"> &amp; parameter <strong>{{ activeDeptStatus.fieldParamLabel }}</strong></span>
+                telah diajukan oleh Staff/SPV. Tinjau bukti di bawah, lalu klik <strong>Setujui Checklist Divisi</strong> untuk menandai divisi ini selesai.
+              </p>
+              <div v-else class="text-xs text-slate-600 mt-1 space-y-0.5">
+                <p>Menunggu kelengkapan pemeriksaan Staff/SPV sebelum Manager dapat menyetujui checklist divisi:</p>
+                <ul class="list-disc list-inside text-amber-800 font-semibold">
+                  <li v-if="(activeDeptStatus.draftCount + activeDeptStatus.returnedCount) > 0">
+                    {{ activeDeptStatus.draftCount + activeDeptStatus.returnedCount }} dari {{ activeDeptStatus.totalAvailable }} blok belum diajukan oleh Staff/SPV.
+                  </li>
+                  <li v-if="activeDeptStatus.fieldParamRequired && !activeDeptStatus.fieldParamReady">
+                    Parameter lapangan "{{ activeDeptStatus.fieldParamLabel }}" belum diisi &amp; dikonfirmasi oleh Staff/SPV.
+                  </li>
+                  <li v-if="activeDeptStatus.hasSameSubmitter">
+                    Akun Manager sama dengan pengaju tahap pertama — wajib disetujui akun Manager berbeda.
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                :disabled="busy || !activeDeptStatus.canApprove"
+                @click="decideDivision('approve')"
+                class="px-4 py-2.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-extrabold text-xs shadow-sm cursor-pointer transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                ✓ Setujui Checklist Divisi
+              </button>
+              <button
+                v-if="activeDeptStatus.canReturn"
+                type="button"
+                :disabled="busy"
+                @click="showReturnBox = !showReturnBox"
+                class="px-3.5 py-2.5 rounded-xl border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 font-bold text-xs cursor-pointer transition active:scale-95 disabled:opacity-45"
+              >
+                {{ showReturnBox ? 'Batal Kembalikan' : 'Kembalikan ke Staff/SPV' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="showReturnBox && activeDeptStatus.canReturn" class="pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
+            <div class="flex-1">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Alasan pengembalian ke Staff/SPV (wajib diisi)</label>
+              <input
+                v-model.trim="divisionReason"
+                maxlength="255"
+                placeholder="Tuliskan temuan atau bagian yang perlu diperbaiki Staff/SPV..."
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-rose-500"
+              />
+            </div>
+            <button
+              type="button"
+              :disabled="busy || !divisionReason"
+              @click="decideDivision('return')"
+              class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer transition active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+            >
+              Kirim Pengembalian
+            </button>
+          </div>
+        </div>
+      </section>
+
       <div v-if="filteredBlocks.length === 0" class="bg-white rounded-2xl border border-slate-200/90 p-6 text-center text-xs font-semibold text-slate-500">
         Data tidak ditemukan untuk departemen {{ selectedDept.toUpperCase() }}.
       </div>
@@ -158,6 +313,251 @@
             Dikembalikan Manager untuk diperbaiki: <strong>{{ s.reason }}</strong>
           </div>
 
+          <!-- Parameter Lapangan Inline: CoA & Verifikasi Kendaraan Pengiriman (khusus Flow 1 DISTRIBUSI · PIC QC) -->
+          <div
+            v-if="s.id === 'flow1_qc'"
+            class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5 text-xs"
+          >
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900">Parameter Lapangan: CoA &amp; Verifikasi Kendaraan Pengiriman</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">Wewenang QC</span>
+              </div>
+              <span class="text-[10.5px] font-mono text-slate-500">Dokumen: CoA/IC/SJA-SKD</span>
+            </div>
+
+            <div v-if="auditVerification?.status_qc === 'verified'" class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-emerald-950">
+              <div class="space-y-0.5">
+                <p class="font-bold">✓ Terkonfirmasi oleh {{ auditVerification.pic_qc || 'PIC QC' }}</p>
+                <p class="font-mono text-emerald-900">No. CoA: <strong>{{ auditVerification.no_coa }}</strong> &middot; Kendaraan: <strong>{{ auditVerification.verifikasi_kendaraan }}</strong></p>
+              </div>
+              <button
+                v-if="canEditQc || isAdmin"
+                type="button"
+                @click="$emit('verif-unverify-qc')"
+                class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+              >
+                Batal Konfirmasi / Ubah
+              </button>
+            </div>
+
+            <div v-else-if="(canEditQc || isAdmin) && verifForm" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Nomor Certificate of Analysis (CoA)</label>
+                  <input
+                    v-model="verifForm.no_coa"
+                    type="text"
+                    placeholder="Contoh: 474/QCIII/IV/2026"
+                    class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold text-slate-900 text-xs focus:ring-2 focus:ring-[#0f625c]/20 focus:border-[#0f625c] outline-none bg-white"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Verifikasi Kendaraan Pengiriman</label>
+                  <div class="inline-flex p-1 rounded-xl bg-slate-200/80 gap-1">
+                    <button
+                      type="button"
+                      @click="verifForm.verifikasi_kendaraan = 'OK'"
+                      :class="verifForm.verifikasi_kendaraan === 'OK' ? 'bg-[#0f625c] text-white font-bold shadow-2xs' : 'text-slate-700 hover:bg-white/70 font-semibold'"
+                      class="px-4 py-1.5 rounded-lg text-xs cursor-pointer transition"
+                    >
+                      OK
+                    </button>
+                    <button
+                      type="button"
+                      @click="verifForm.verifikasi_kendaraan = 'Not OK'"
+                      :class="verifForm.verifikasi_kendaraan === 'Not OK' ? 'bg-rose-600 text-white font-bold shadow-2xs' : 'text-slate-700 hover:bg-white/70 font-semibold'"
+                      class="px-4 py-1.5 rounded-lg text-xs cursor-pointer transition"
+                    >
+                      Not OK
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="canEditQc" class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  @click="$emit('verif-draft', 'qc')"
+                  :disabled="verifSubmitting || (!verifForm.no_coa && !verifForm.verifikasi_kendaraan)"
+                  class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-bold rounded-lg text-[11px] border border-slate-300 cursor-pointer disabled:opacity-50"
+                >
+                  Simpan Draft QC
+                </button>
+                <button
+                  type="button"
+                  @click="$emit('verif-final', 'qc')"
+                  :disabled="verifSubmitting || !verifForm.no_coa || !verifForm.verifikasi_kendaraan"
+                  class="px-3.5 py-1.5 bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold rounded-lg text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  Konfirmasi &amp; Kunci QC
+                </button>
+              </div>
+              <div v-else-if="isAdmin" class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  @click="$emit('verif-admin-correct', 'qc')"
+                  :disabled="verifSubmitting || (!verifForm.no_coa && !verifForm.verifikasi_kendaraan)"
+                  class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  Simpan Koreksi Admin
+                </button>
+                <span class="text-[10.5px] text-amber-800">Persetujuan akhir tetap wajib oleh PIC QC.</span>
+              </div>
+            </div>
+
+            <div v-else class="text-[11px] text-slate-600">
+              <span v-if="auditVerification?.no_coa || auditVerification?.verifikasi_kendaraan">
+                Draft QC: No. CoA <strong>{{ auditVerification.no_coa || '-' }}</strong> &middot; Kendaraan <strong>{{ auditVerification.verifikasi_kendaraan || '-' }}</strong> (Menunggu konfirmasi QC)
+              </span>
+              <span v-else>Data tidak ditemukan. Menunggu pengisian Nomor CoA &amp; verifikasi kendaraan oleh tim QC.</span>
+            </div>
+          </div>
+
+          <!-- Parameter Lapangan Inline: Konsentrasi Lye (khusus blok CIP PIC PA: Flow 3, 4, 5, 6) -->
+          <div
+            v-if="isPaCipBlock(s.id)"
+            class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5 text-xs"
+          >
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900">Parameter Lapangan: Konsentrasi Lye (Sanitasi CIP)</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">Wewenang PA</span>
+              </div>
+              <span class="text-[10.5px] text-slate-500">Standar: 3% &middot; Sinkron ke 5 Titik CIP</span>
+            </div>
+
+            <div v-if="auditVerification?.status_pa === 'verified'" class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-emerald-950">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold">✓ Terkonfirmasi oleh {{ auditVerification.pic_pa || 'PIC PA' }}:</span>
+                <span class="font-mono font-bold bg-white px-2 py-0.5 rounded border border-emerald-200">{{ auditVerification.konsentrasi_lye }}</span>
+              </div>
+              <button
+                v-if="(canEditPa || isAdmin) && auditVerification?.status_produksi !== 'verified'"
+                type="button"
+                @click="$emit('verif-unverify-pa')"
+                class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+              >
+                Batal Konfirmasi / Ubah
+              </button>
+            </div>
+
+            <div v-else-if="(canEditPa || isAdmin) && verifForm" class="space-y-2.5">
+              <input
+                v-model="verifForm.konsentrasi_lye"
+                type="text"
+                placeholder="Contoh: 3% (wajib diisi manual dari hasil ukur)"
+                class="w-full max-w-md px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold text-slate-900 text-xs focus:ring-2 focus:ring-[#0f625c]/20 focus:border-[#0f625c] outline-none bg-white"
+              />
+              <div v-if="canEditPa" class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  @click="$emit('verif-draft', 'pa')"
+                  :disabled="verifSubmitting || !verifForm.konsentrasi_lye"
+                  class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-bold rounded-lg text-[11px] border border-slate-300 cursor-pointer disabled:opacity-50"
+                >
+                  Simpan Draft PA
+                </button>
+                <button
+                  type="button"
+                  @click="$emit('verif-final', 'pa')"
+                  :disabled="verifSubmitting || !verifForm.konsentrasi_lye"
+                  class="px-3.5 py-1.5 bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold rounded-lg text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  Konfirmasi &amp; Kunci PA
+                </button>
+              </div>
+              <div v-else-if="isAdmin" class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  @click="$emit('verif-admin-correct', 'pa')"
+                  :disabled="verifSubmitting || !verifForm.konsentrasi_lye"
+                  class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  Simpan Koreksi Admin
+                </button>
+                <span class="text-[10.5px] text-amber-800">Persetujuan akhir tetap wajib oleh Analis PA.</span>
+              </div>
+            </div>
+
+            <div v-else class="text-[11px] text-slate-600">
+              <span v-if="auditVerification?.konsentrasi_lye">Draft PA: <strong>{{ auditVerification.konsentrasi_lye }}</strong> (Menunggu konfirmasi PA)</span>
+              <span v-else>Data tidak ditemukan. Menunggu pengisian konsentrasi lye oleh tim PA.</span>
+            </div>
+          </div>
+
+          <!-- Parameter Lapangan Inline: Helper Packing (khusus Flow 2 PACKING · PIC PRODUKSI) -->
+          <div
+            v-if="s.id === 'flow2_produksi'"
+            class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5 text-xs"
+          >
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900">Parameter Lapangan: Nama Helper Packing</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">Wewenang Produksi</span>
+              </div>
+              <span class="text-[10.5px] text-slate-500">Operator Packing: <strong class="text-slate-700">{{ packingOperator || 'Data tidak ditemukan' }}</strong></span>
+            </div>
+
+            <div v-if="auditVerification?.status_produksi === 'verified'" class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-emerald-950">
+              <div>
+                <p class="font-bold">✓ Terkonfirmasi oleh {{ auditVerification.pic_produksi || 'PIC Produksi' }}</p>
+                <p class="font-medium text-emerald-900 mt-0.5">{{ auditVerification.helper_packing }}</p>
+              </div>
+              <button
+                v-if="(canEditProduksi || isAdmin) && auditVerification?.status_pa !== 'verified'"
+                type="button"
+                @click="$emit('verif-unverify-produksi')"
+                class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+              >
+                Batal Konfirmasi / Ubah
+              </button>
+            </div>
+
+            <div v-else-if="(canEditProduksi || isAdmin) && verifForm" class="space-y-2.5">
+              <textarea
+                v-model="verifForm.helper_packing"
+                rows="2"
+                placeholder="Contoh: Samsul, Andik, Dhani, Edi, Dayat &amp; M. Thoriq"
+                class="w-full max-w-xl px-3 py-2 border border-slate-300 rounded-xl font-sans font-medium text-slate-900 text-xs focus:ring-2 focus:ring-[#0f625c]/20 focus:border-[#0f625c] outline-none resize-none bg-white"
+              ></textarea>
+              <div v-if="canEditProduksi" class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  @click="$emit('verif-draft', 'produksi')"
+                  :disabled="verifSubmitting || !verifForm.helper_packing"
+                  class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-bold rounded-lg text-[11px] border border-slate-300 cursor-pointer disabled:opacity-50"
+                >
+                  Simpan Draft Produksi
+                </button>
+                <button
+                  type="button"
+                  @click="$emit('verif-final', 'produksi')"
+                  :disabled="verifSubmitting || !verifForm.helper_packing"
+                  class="px-3.5 py-1.5 bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold rounded-lg text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  Konfirmasi &amp; Kunci Produksi
+                </button>
+              </div>
+              <div v-else-if="isAdmin" class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  @click="$emit('verif-admin-correct', 'produksi')"
+                  :disabled="verifSubmitting || !verifForm.helper_packing"
+                  class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  Simpan Koreksi Admin
+                </button>
+                <span class="text-[10.5px] text-amber-800">Persetujuan akhir tetap wajib oleh Operator Produksi.</span>
+              </div>
+            </div>
+
+            <div v-else class="text-[11px] text-slate-600">
+              <span v-if="auditVerification?.helper_packing">Draft Produksi: <strong>{{ auditVerification.helper_packing }}</strong> (Menunggu konfirmasi Produksi)</span>
+              <span v-else>Data tidak ditemukan. Menunggu pengisian daftar helper oleh tim Produksi.</span>
+            </div>
+          </div>
+
           <!-- Bukti Sumber MySQL (Hanya milik departemen akun aktif) -->
           <details v-if="s.rows?.length" class="pt-1">
             <summary class="cursor-pointer text-xs font-bold text-[#0f625c] hover:underline">
@@ -189,8 +589,8 @@
             Akun Manager ({{ actor.username }}) sama dengan pengaju pemeriksaan tahap pertama. Keputusan akhir harus dilakukan oleh akun Manager lain.
           </div>
 
-          <!-- Tombol Aksi Tahap 1 (Staff / SPV) atau Tahap 2 (Manager) -->
-          <fieldset v-if="s.actions?.length" :disabled="busy" class="pt-3 border-t border-slate-100 space-y-3">
+          <!-- Tombol Aksi Tahap 1 (Staff / SPV). Keputusan Manager terpusat di Panel Persetujuan Divisi di atas -->
+          <fieldset v-if="!isManager && s.actions?.length" :disabled="busy" class="pt-3 border-t border-slate-100 space-y-3">
             <label v-if="s.actions.includes('submit') || s.actions.includes('approve')" class="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
               <input type="checkbox" v-model="confirm[s.id]" class="rounded border-slate-400 text-[#0f625c]" />
               <span>{{ s.actions.includes('approve') ? 'Saya telah melakukan pemeriksaan kedua dan memastikan bukti versi ini sesuai.' : 'Saya sudah memeriksa bukti blok ini (tahap pertama).' }}</span>

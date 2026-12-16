@@ -33,7 +33,7 @@ async function getAbeChecklist(tower, targetDate) {
 
   try {
     const items = await Promise.all(STANDARD_ABE_POINTS.map(async (pt, idx) => {
-      let [rows] = await pool.query(
+      const [rows] = await pool.query(
         `SELECT * FROM \`${tbl}\` 
          WHERE Tanggal <= ? 
            AND (\`Titik Uji\` LIKE ? OR \`Titik Uji\` LIKE ?)
@@ -41,19 +41,6 @@ async function getAbeChecklist(tower, targetDate) {
          ORDER BY Tanggal DESC, id DESC LIMIT 1`,
         [cutoff, `%${pt.code}%`, `%RH ${pt.code.slice(2)}%`]
       );
-
-      if (rows.length === 0 && isT2 && pt.room.includes('Lab')) {
-        [rows] = await pool.query(
-          `SELECT * FROM \`pa_abe_t1\` 
-           WHERE Tanggal <= ? 
-             AND (\`Titik Uji\` LIKE ? OR \`Titik Uji\` LIKE ?)
-             AND TPC IS NOT NULL AND TPC != '-'
-           ORDER BY Tanggal DESC, id DESC LIMIT 1`,
-          [cutoff, `%${pt.code}%`, `%RH ${pt.code.slice(2)}%`]
-        );
-      }
-
-
 
       const match = rows[0] || null;
       const tpcVal = match ? String(match.TPC ?? '-') : '-';
@@ -90,6 +77,7 @@ async function getAbeChecklist(tower, targetDate) {
         ym: ymVal,
         ymStandard: '1000 CFU/m³',
         status,
+        sheetRow: match?.sheet_row || null,
         noted: match?.Noted || '-'
       };
     }));

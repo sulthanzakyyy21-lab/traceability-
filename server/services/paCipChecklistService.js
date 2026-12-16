@@ -61,33 +61,38 @@ async function getExtractionCipChecklist(tower, extractionDate) {
 
       recordedCount++;
       const latestRow = matched[0];
-      const latestDateTime = new Date(getRowDate(latestRow)).getTime();
+      const hasSwab = (v) => {
+        if (v === null || v === undefined) return false;
+        const s = String(v).trim();
+        if (!s || s === '-' || s === '0') return false;
+        const n = parseFloat(s.replace(',', '.'));
+        return isNaN(n) ? true : n > 0;
+      };
 
-      const sessionRows = matched.filter(r => {
-        const dt = new Date(getRowDate(r)).getTime();
-        return Math.abs(latestDateTime - dt) <= 48 * 3600 * 1000;
-      });
+      // Tanpa batasan jendela waktu: cari baris Final Rinse terakhir (pH Lab & Conductivity) & Swab terakhir untuk alat ini
+      const labRow = matched.find(r => parseFloat(r['pH Lab']) > 0 && parseFloat(r.Conductivity) > 0)
+        || matched.find(r => parseFloat(r['pH Lab']) > 0 || parseFloat(r.Conductivity) > 0)
+        || latestRow;
+      const swabRow = def.swab ? (matched.find(r => hasSwab(r.Swab)) || null) : null;
+      const rinseRow = matched.find(r => r['Start Final Rinse RO'] && r['Start Final Rinse RO'] !== '0');
+      const inlineRow = matched.find(r => parseFloat(r['pH in line']) > 0);
 
-      const labRow = sessionRows.find(r => parseFloat(r['pH Lab']) > 0 || parseFloat(r.Conductivity) > 0) || latestRow;
-      const swabRow = sessionRows.find(r => r.Swab !== null && r.Swab !== undefined && r.Swab !== '' && r.Swab !== '0') || latestRow;
-      const rinseRow = sessionRows.find(r => r['Start Final Rinse RO'] && r['Start Final Rinse RO'] !== '0');
-      const inlineRow = sessionRows.find(r => parseFloat(r['pH in line']) > 0);
-
-      const timeVal = latestRow.Waktu ? String(latestRow.Waktu).slice(0, 5) : '';
-      const datePart = formatDmy(getRowDate(latestRow)).slice(0, 10);
+      const dateSource = labRow || latestRow;
+      const timeVal = dateSource.Waktu ? String(dateSource.Waktu).slice(0, 5) : '';
+      const datePart = formatDmy(getRowDate(dateSource)).slice(0, 10);
       const cipTime = timeVal ? `${datePart} ${timeVal}` : datePart;
 
-      const phLabVal = parseFloat(labRow['pH Lab']) > 0 
-        ? String(labRow['pH Lab']) 
+      const phLabVal = parseFloat(labRow['pH Lab']) > 0
+        ? String(labRow['pH Lab'])
         : (parseFloat(latestRow['pH Lab']) > 0 ? String(latestRow['pH Lab']) : '-');
 
-      const condVal = parseFloat(labRow.Conductivity) > 0 
-        ? String(labRow.Conductivity) 
+      const condVal = parseFloat(labRow.Conductivity) > 0
+        ? String(labRow.Conductivity)
         : (parseFloat(latestRow.Conductivity) > 0 ? String(latestRow.Conductivity) : '-');
 
-      const swabVal = (swabRow.Swab !== null && swabRow.Swab !== undefined && swabRow.Swab !== '') 
-        ? String(swabRow.Swab) 
-        : (latestRow.Swab !== null && latestRow.Swab !== undefined ? String(latestRow.Swab) : '-');
+      const swabVal = (def.swab && swabRow && hasSwab(swabRow.Swab))
+        ? String(swabRow.Swab)
+        : '-';
 
       const rinseSource = rinseRow || latestRow;
       const rinseVal = (rinseSource['Start Final Rinse RO'] && rinseSource['Finish Final Rinse RO'] && rinseSource['Start Final Rinse RO'] !== '0')
@@ -108,6 +113,7 @@ async function getExtractionCipChecklist(tower, extractionDate) {
         swabResult: swabVal,
         phInline: phInlineVal,
         rinse: rinseVal,
+        sheetRow: (dateSource && dateSource.sheet_row) || (latestRow && latestRow.sheet_row) || null,
         status: 'OK'
       };
     });

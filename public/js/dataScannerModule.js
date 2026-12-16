@@ -368,6 +368,28 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     syncLiveDiagrams(yearFilteredScanData.value, false);
   }
 
+  function updateAreaKpiSlider() {
+    if (typeof document === 'undefined') return;
+    const grid = document.getElementById('areaKpiGrid');
+    const slider = document.getElementById('areaKpiSlider');
+    if (!grid || !slider) return;
+
+    const tabs = ['error', 'warning', 'problems', 'all'];
+    const cur = tabs.includes(scanViewFilter.value) ? scanViewFilter.value : 'problems';
+    const idx = Math.max(0, tabs.indexOf(cur));
+    grid.style.setProperty('--kpi-idx', String(idx));
+
+    if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
+      const card = grid.querySelector(`[data-area-kpi="${cur}"]`);
+      if (card) {
+        slider.style.transform = `translate3d(${card.offsetLeft}px, ${card.offsetTop}px, 0)`;
+        slider.style.width = `${card.offsetWidth}px`;
+        slider.style.height = `${card.offsetHeight}px`;
+      }
+    }
+    slider.style.opacity = '1';
+  }
+
   function setScanViewFilter(filter) {
     scanViewFilter.value = filter;
     scanTableSwitching.value = true;
@@ -377,6 +399,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
     setTimeout(() => {
       updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${filter}"]`);
+      updateAreaKpiSlider();
     }, 15);
   }
 
@@ -384,6 +407,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${scanActiveDivision.value}"]`);
     updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${scanViewFilter.value}"]`);
     updateKpiSlider();
+    updateAreaKpiSlider();
   }
 
   function initBentoAnimations() {

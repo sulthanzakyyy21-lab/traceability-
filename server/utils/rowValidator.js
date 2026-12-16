@@ -10,7 +10,7 @@ const { getTodayWibDateString, parseNormalizedDate, isCorruptedDateString } = re
 function isTemplateOrEmptyCell(val) {
   if (val === null || val === undefined) return true;
   const s = String(val).trim();
-  if (!s || s === '-' || s === '0' || s === '00:00:00' || s === '0:00:00') return true;
+  if (!s || s === '-' || /^0+(?:[.,]0+)?\s*%?$/.test(s) || s === '00:00:00' || s === '0:00:00') return true;
   if (s.startsWith('=') || s.startsWith('1899') || s.startsWith('1900') || s.startsWith('0000-00-00')) return true;
   if (s.startsWith('30/12/1899') || s.startsWith('12/30/1899') || s.startsWith('00/01/1900') || s.startsWith('1/0/1900')) return true;
   if (s === '1/0/00' || s === '0/0/00' || s.includes('/00/') || /^\d{4}-00(-00)?/.test(s) || /-00-/.test(s) || s.endsWith('-00')) return true;
@@ -104,6 +104,39 @@ function shouldLogImportRejection({ rowVals, columns, effDate, todayStr = getTod
   return hasRealOperationalData(rowVals, columns);
 }
 
+function isNonProductionEventRow(tableName, rawCells, columns) {
+  if (!tableName || !Array.isArray(rawCells) || !Array.isArray(columns)) return false;
+  const getVal = (re) => {
+    const idx = columns.findIndex((c) => re.test(String(c || '').trim()));
+    return idx !== -1 && rawCells[idx] != null ? String(rawCells[idx]).trim() : '';
+  };
+  const hasPosNum = (re) => columns.some((c, idx) => {
+    if (!re.test(String(c || '').trim()) || rawCells[idx] == null) return false;
+    const n = parseFloat(String(rawCells[idx]).replace(',', '.'));
+    return Number.isFinite(n) && n > 0;
+  });
+
+  if (tableName.startsWith('extraction_')) {
+    if (hasPosNum(/(amount|ts).*(aroma|hydrolysis)/i)) return false;
+    const eventText = [
+      getVal(/^mode$/i), getVal(/^degassing$/i), getVal(/^perculator$/i),
+      getVal(/^batch of extraction$/i), getVal(/destination tank/i), getVal(/keter/i),
+    ].join(' ');
+    return /\b(stop|stop\s*total|stopntotal|klik\s*start|start\s*ekstraksi|off|cip)\b/i.test(eventText)
+      || /^start$/i.test(getVal(/^degassing$/i));
+  }
+
+  if (tableName.startsWith('evaporation_')) {
+    const sepTank = getVal(/^separated\s*tank$/i);
+    if (/^(cip|h20|h2o|stop|off|air)$/i.test(sepTank)) return true;
+    const ket = getVal(/keter/i);
+    if (/\b(cip|change\s*mode|changemode|stop|flushing)\b/i.test(ket) && !hasPosNum(/^(ts\s|pure aroma)/i)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 module.exports = {
   isTemplateOrEmptyCell,
   countMeaningfulCells,
@@ -112,4 +145,5 @@ module.exports = {
   hasKeyProductionData,
   hasRealOperationalData,
   shouldLogImportRejection,
+  isNonProductionEventRow,
 };

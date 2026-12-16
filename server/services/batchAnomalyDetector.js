@@ -127,7 +127,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
           const ctx = [String(bNum), ...missed].join(',');
           emitBatchIssue(
             entry, 'error', colName, entry.rawBatch,
-            `Nomor Batch melompat dari ${prevBatch} ke ${bNum} (terlewat Batch ${missed.join(', ')}) — pabrik tidak skip batch, periksa salah ketik atau baris hilang.`,
+            `Nomor Batch melompat dari ${prevBatch} ke ${bNum} (terlewat Batch ${missed.join(', ')}) — mohon periksa kembali urutan batch, kemungkinan salah ketik atau ada baris yang belum tercatat.`,
             bLetter, ctx
           );
         } else {

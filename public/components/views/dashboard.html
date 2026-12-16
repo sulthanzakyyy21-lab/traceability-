@@ -337,20 +337,24 @@
 
       </section>
 
-      <!-- ── 2B. ROW 4 KARTU KPI FOKUS AREA (KHUSUS AKUN PER-DIVISI — OPSI 1) ── -->
-      <section v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4" aria-label="Ringkasan Integritas Area">
-        <!-- KPI 1: Error Aktif (Teal Primary) -->
+      <!-- ── 2B. ROW 4 KARTU KPI FOKUS AREA (KHUSUS AKUN PER-DIVISI — SLIDING HIGHLIGHT) ── -->
+      <section v-else class="bento-kpi-grid bento-kpi-grid-4" id="areaKpiGrid" aria-label="Ringkasan Integritas Area">
+        <!-- Physical Sliding Highlight Layer (Meluncur Halus Saat Pindah Filter KPI Area) -->
+        <div class="bento-kpi-slider div-kpi-primary" id="areaKpiSlider"></div>
+
+        <!-- KPI 1: Error Aktif -->
         <div
+          data-area-kpi="error"
           @click="setScanViewFilter('error')"
-          class="div-kpi-primary relative overflow-hidden rounded-[24px] p-5 text-white cursor-pointer cascade-entry delay-kpi-1 transition-all duration-200 hover:-translate-y-1 active:scale-[0.98]"
-          style="background: linear-gradient(135deg, #0f5c55 0%, #1a7e73 100%); box-shadow: 0 14px 28px -6px rgba(15, 92, 85, 0.35);"
+          class="bento-kpi cascade-entry delay-kpi-1"
+          :class="{ 'is-hot': scanViewFilter === 'error' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-white/95">Error Aktif</div>
-              <div class="text-xs text-white/75 mt-0.5">{{ areaSummary.scannedTables }}/{{ areaSummary.totalTables }} tabel dipindai</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Error Aktif</b>
+              <span>{{ areaSummary.scannedTables }}/{{ areaSummary.totalTables }} tabel dipindai</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-white/15 border border-white/25 grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -358,92 +362,93 @@
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-2">
-            <span class="text-4xl font-extrabold font-mono tracking-tight leading-none">{{ Number(areaSummary.errorCount || 0).toLocaleString('id-ID') }}</span>
-            <span class="text-xs font-semibold text-white/80">baris error</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ Number(areaSummary.errorCount || 0).toLocaleString('id-ID') }}</span>
+            <small>baris error</small>
           </div>
-          <div>
-            <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold font-mono">
-              Klik untuk filter error
-            </span>
+          <div class="bento-kpi-foot">
+            <span class="bento-chip err">Klik untuk filter error</span>
           </div>
         </div>
 
         <!-- KPI 2: Peringatan Aktif -->
         <div
+          data-area-kpi="warning"
           @click="setScanViewFilter('warning')"
           class="bento-kpi cascade-entry delay-kpi-2"
-          style="padding: 20px;"
+          :class="{ 'is-hot': scanViewFilter === 'warning' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-[#13201e]">Peringatan</div>
-              <div class="text-xs text-[#637572] mt-0.5">Perlu verifikasi format</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Peringatan</b>
+              <span>Perlu verifikasi format</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-[#fff3d6] text-[#d48200] grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
                 <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
                 <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-2">
-            <span class="text-4xl font-extrabold font-mono text-[#13201e] tracking-tight leading-none">{{ Number(areaSummary.warningCount || 0).toLocaleString('id-ID') }}</span>
-            <span class="text-xs font-semibold text-[#637572]">peringatan</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ Number(areaSummary.warningCount || 0).toLocaleString('id-ID') }}</span>
+            <small>peringatan</small>
           </div>
-          <div>
+          <div class="bento-kpi-foot">
             <span class="bento-chip">{{ areaSummary.warnPctText }} dari total anomali</span>
           </div>
         </div>
 
         <!-- KPI 3: Tabel Bermasalah -->
         <div
+          data-area-kpi="problems"
           @click="setScanViewFilter('problems')"
           class="bento-kpi cascade-entry delay-kpi-3"
-          style="padding: 20px;"
+          :class="{ 'is-hot': scanViewFilter === 'problems' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-[#13201e]">Tabel Bermasalah</div>
-              <div class="text-xs text-[#637572] mt-0.5">Memerlukan perbaikan</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Tabel Bermasalah</b>
+              <span>Memerlukan perbaikan</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-[#fde8ec] text-[#e12d4b] grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
                 <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-1.5">
-            <span class="text-4xl font-extrabold font-mono text-[#13201e] tracking-tight leading-none">{{ areaSummary.problemTables }}</span>
-            <span class="text-sm font-bold text-[#637572]">/ {{ areaSummary.totalTables }} tabel</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ areaSummary.problemTables }}</span>
+            <small>/ {{ areaSummary.totalTables }} tabel</small>
           </div>
-          <div>
+          <div class="bento-kpi-foot">
             <span class="bento-chip err">{{ areaSummary.problemPctText }} perlu tindak lanjut</span>
           </div>
         </div>
 
         <!-- KPI 4: Tabel Bersih -->
         <div
+          data-area-kpi="all"
           @click="setScanViewFilter('all')"
           class="bento-kpi cascade-entry delay-kpi-4"
-          style="padding: 20px;"
+          :class="{ 'is-hot': scanViewFilter === 'all' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-[#13201e]">Tabel Bersih</div>
-              <div class="text-xs text-[#637572] mt-0.5">Tervalidasi tanpa error</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Tabel Bersih</b>
+              <span>Tervalidasi tanpa error</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-[#dff6ec] text-[#169c68] grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-1.5">
-            <span class="text-4xl font-extrabold font-mono text-[#13201e] tracking-tight leading-none">{{ areaSummary.cleanTables }}</span>
-            <span class="text-xs font-semibold text-[#637572]">tabel siap audit</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ areaSummary.cleanTables }}</span>
+            <small>tabel siap audit</small>
           </div>
-          <div>
+          <div class="bento-kpi-foot">
             <span class="bento-chip ok">{{ areaSummary.cleanPctText }} selesai bersih</span>
           </div>
         </div>

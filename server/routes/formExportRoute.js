@@ -17,10 +17,10 @@ const ExportFormSchema = z.object({
     blockRowSpan: z.number().int().min(0).max(100),
     isHeader: z.boolean().optional(),
     label: z.string().max(240),
-    value: z.string().max(1000),
+    value: z.string().max(8000),
     docs: z.string().max(1000),
     pic: z.string().max(120),
-  })).max(300),
+  })).max(400),
   signatures: z.array(z.object({
     role: z.string().max(80),
     name: z.string().max(200),

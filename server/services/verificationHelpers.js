@@ -49,14 +49,21 @@ function validateDivisionRequest(actor, body = {}) {
   const role = actor.role;
   const action = body.action ? String(body.action).trim() : '';
 
-  if (!['pa', 'produksi', 'admin'].includes(role)) {
+  if (!['pa', 'produksi', 'qc', 'admin'].includes(role)) {
     throw createHttpError(403, `Peran '${role}' tidak memiliki izin verifikasi.`);
   }
 
+  if (actor.job_level === 'manager' && ['pa', 'produksi', 'qc'].includes(role)) {
+    throw createHttpError(403, 'Jabatan Manager tidak mengisi atau mengubah parameter lapangan. Parameter diisi & dikonfirmasi oleh Staff/SPV, lalu Manager memberikan persetujuan checklist divisi.');
+  }
+
+  const touchesPa = hasField(body, 'konsentrasi_lye') || hasField(body, 'pic_pa') || hasField(body, 'status_pa');
+  const touchesProd = hasField(body, 'helper_packing') || hasField(body, 'pic_produksi') || hasField(body, 'status_produksi');
+  const touchesQc = hasField(body, 'no_coa') || hasField(body, 'verifikasi_kendaraan') || hasField(body, 'pic_qc') || hasField(body, 'status_qc');
+
   if (role === 'pa') {
-    const touchesProd = hasField(body, 'helper_packing') || hasField(body, 'pic_produksi') || hasField(body, 'status_produksi');
     const badAction = action && !['save_draft_pa', 'verify_pa', 'unverify_pa'].includes(action);
-    if (touchesProd || badAction) {
+    if (touchesProd || touchesQc || badAction) {
       throw createHttpError(403, 'Akses ditolak: Peran PA hanya boleh mengubah parameter & persetujuan divisi PA.');
     }
     if (hasField(body, 'status_pa') && !['draft', 'verified'].includes(body.status_pa)) {
@@ -65,9 +72,8 @@ function validateDivisionRequest(actor, body = {}) {
   }
 
   if (role === 'produksi') {
-    const touchesPa = hasField(body, 'konsentrasi_lye') || hasField(body, 'pic_pa') || hasField(body, 'status_pa');
     const badAction = action && !['save_draft_produksi', 'verify_produksi', 'unverify_produksi'].includes(action);
-    if (touchesPa || badAction) {
+    if (touchesPa || touchesQc || badAction) {
       throw createHttpError(403, 'Akses ditolak: Peran Produksi hanya boleh mengubah parameter & persetujuan divisi Produksi.');
     }
     if (hasField(body, 'status_produksi') && !['draft', 'verified'].includes(body.status_produksi)) {
@@ -75,16 +81,28 @@ function validateDivisionRequest(actor, body = {}) {
     }
   }
 
+  if (role === 'qc') {
+    const badAction = action && !['save_draft_qc', 'verify_qc', 'unverify_qc'].includes(action);
+    if (touchesPa || touchesProd || badAction) {
+      throw createHttpError(403, 'Akses ditolak: Peran QC hanya boleh mengubah parameter & persetujuan divisi QC.');
+    }
+    if (hasField(body, 'status_qc') && !['draft', 'verified'].includes(body.status_qc)) {
+      throw createHttpError(400, 'status_qc harus bernilai draft atau verified.');
+    }
+  }
+
   if (role === 'admin') {
     if (
       body.status_pa === 'verified' ||
       body.status_produksi === 'verified' ||
+      body.status_qc === 'verified' ||
       action === 'verify_pa' ||
-      action === 'verify_produksi'
+      action === 'verify_produksi' ||
+      action === 'verify_qc'
     ) {
-      throw createHttpError(403, 'Admin dilarang menandatangani persetujuan atas nama divisi PA atau Produksi.');
+      throw createHttpError(403, 'Admin dilarang menandatangani persetujuan atas nama divisi PA, Produksi, atau QC.');
     }
-    if (!['', 'unverify_pa', 'unverify_produksi', 'admin_correction'].includes(action)) {
+    if (!['', 'unverify_pa', 'unverify_produksi', 'unverify_qc', 'admin_correction'].includes(action)) {
       throw createHttpError(400, `Aksi admin '${action}' tidak valid.`);
     }
   }

@@ -146,7 +146,7 @@
                     type="button"
                     @click="userForm.role = rOpt.v"
                     class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition"
-                    :class="userForm.role === rOpt.v ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+                    :class="userForm.role === rOpt.v ? (getUserSolidAvatarClass(rOpt.v) + ' border-transparent shadow-2xs') : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
                   >
                     {{ rOpt.l }}
                   </button>
@@ -161,7 +161,7 @@
               <div>
                 <div class="flex items-center justify-between gap-2 mb-1.5">
                   <label class="text-xs font-bold text-slate-700">
-                    Kata Sandi <span class="font-mono text-[10.5px] text-slate-500">({{ (userForm.password || '').length }}/15 karakter min. NIST SP 800-63B-4)</span>
+                    Kata Sandi <span class="font-mono text-[10.5px] text-slate-500">({{ (userForm.password || '').length }}/8–72 kar.)</span>
                   </label>
                   <button
                     type="button"
@@ -176,8 +176,9 @@
                     v-model="userForm.password"
                     :type="userFormShowPass ? 'text' : 'password'"
                     required
-                    minlength="15"
-                    placeholder="Minimal 15 karakter (atau klik Buat Sandi Acak)"
+                    minlength="8"
+                    maxlength="72"
+                    placeholder="Min. 8–72 karakter (a-z, A-Z, 0-9)"
                     class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-[#0f625c]"
                   />
                   <div class="relative group">

@@ -32,7 +32,10 @@ async function fetchSheetValues(sheetTitle, range, token, retries = 3) {
 
 function parseIntSafe(val) {
   if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'string' && val.startsWith('=')) return null;
+  if (typeof val === 'string' && val.startsWith('=')) {
+    const lit = val.trim().match(/^=\s*(\d+)$/);
+    return lit ? parseInt(lit[1], 10) : null;
+  }
   const n = parseInt(String(val).replace(/[^0-9-]/g, ''), 10);
   return isNaN(n) ? null : n;
 }
@@ -85,7 +88,10 @@ async function scanRoastingTable(item, token) {
     if (rowYear) lastSeenYear = rowYear;
     const effYear = rowYear || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
     if (effYear === null || effYear < MIN_SCAN_YEAR) continue;
-    if (effDate && effDate >= todayStr) continue;
+    const hasRawDate = isRealNonEmptyValue(r[1]);
+    const isTodayOrFuture = (normDate && normDate >= todayStr)
+      || (!normDate && !hasRawDate && fErrs.length === 0 && lastSeenDate && lastSeenDate >= todayStr);
+    if (isTodayOrFuture) continue;
 
     totalRowsScanned++;
     fErrs.forEach((e) => { e.issue_year = effYear; });
@@ -128,6 +134,10 @@ async function scanUpbmTable(item, token) {
     const realCount = countRealCells(r);
     const fErrs = collectFormulaErrors(item, item.sheetName, excelRow, r, colLabels);
     if (realCount === 0 && fErrs.length === 0) continue;
+    const hasUpbmIdentity = isKopiMentah
+      ? (isRealNonEmptyValue(r[0]) || isRealNonEmptyValue(r[1]) || isRealNonEmptyValue(r[2]) || isRealNonEmptyValue(r[3]) || isRealNonEmptyValue(r[4]))
+      : (isRealNonEmptyValue(r[0]) || isRealNonEmptyValue(r[1]) || isRealNonEmptyValue(r[2]) || isRealNonEmptyValue(r[4]) || isRealNonEmptyValue(r[5]));
+    if (!hasUpbmIdentity && fErrs.length === 0) continue;
 
     const rawDate = isKopiMentah ? r[3] : r[1];
     const parsedDate = parseDate(rawDate);
@@ -138,7 +148,10 @@ async function scanUpbmTable(item, token) {
     if (rowYear) lastSeenYear = rowYear;
     const effYear = rowYear || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
     if (effYear === null || effYear < MIN_SCAN_YEAR) continue;
-    if (effDate && effDate >= todayStr) continue;
+    const hasRawDate = isRealNonEmptyValue(rawDate);
+    const isTodayOrFuture = (normDate && normDate >= todayStr)
+      || (!normDate && !hasRawDate && fErrs.length === 0 && lastSeenDate && lastSeenDate >= todayStr);
+    if (isTodayOrFuture) continue;
 
     totalRowsScanned++;
     fErrs.forEach((e) => { e.issue_year = effYear; });

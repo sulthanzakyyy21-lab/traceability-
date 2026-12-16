@@ -13,13 +13,14 @@ const {
 
 function parseGbbDate(val) {
   if (val === null || val === undefined || val === '') return null;
+  if (val instanceof Date && !isNaN(val.getTime())) return parseNormalizedDate(val);
   if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val.trim())) return val.trim().split('T')[0];
-  const num = typeof val === 'number' ? val : parseFloat(String(val));
+  const num = typeof val === 'number' ? val : (/^\d{5}(\.\d+)?$/.test(String(val).trim()) ? parseFloat(String(val).trim()) : NaN);
   if (!isNaN(num) && num >= 40000 && num <= 55000) {
-    const d = new Date(Math.floor(num - 25569) * 86400 * 1000);
+    const d = new Date(Math.round((num - 25569) * 86400 * 1000));
     return d.toISOString().split('T')[0];
   }
-  return null;
+  return parseNormalizedDate(val);
 }
 
 function scanGbbTable(item, workbook) {
@@ -69,7 +70,10 @@ function scanGbbTable(item, workbook) {
     if (rowYear) lastSeenYear = rowYear;
     const effYear = rowYear || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
     if (effYear === null || effYear < MIN_SCAN_YEAR) continue;
-    if (effDate && effDate >= todayStr) continue;
+    const hasRawDate = isRealNonEmptyValue(r[dateIdx]);
+    const isTodayOrFuture = (normDate && normDate >= todayStr)
+      || (!normDate && !hasRawDate && fErrs.length === 0 && lastSeenDate && lastSeenDate >= todayStr);
+    if (isTodayOrFuture) continue;
 
     totalRowsScanned++;
     for (const fe of fErrs) {

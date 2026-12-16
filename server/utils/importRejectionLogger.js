@@ -27,12 +27,17 @@ async function writeImportRejections(tableName, rejected, meta = {}) {
     for (let i = 0; i < toStore.length; i += 100) {
       const chunk = toStore.slice(i, i + 100);
       const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
-      const params = chunk.flatMap((r) => [
-        tableName, division, pic, tableLabel, sheetName, sheetUrl,
-        r.rowIndex, r.issueYear || null, r.severity || 'warning', r.column || null,
-        String(r.rawValue ?? '').slice(0, 255),
-        `[${IMPORT_REJECTION_SOURCE}] ${r.reason}`,
-      ]);
+      const params = chunk.flatMap((r) => {
+        const rowUrl = sheetUrl && r.rowIndex
+          ? (sheetUrl.includes('#gid=') ? `${sheetUrl}&range=A${r.rowIndex}` : `${sheetUrl}#gid=0&range=A${r.rowIndex}`)
+          : sheetUrl;
+        return [
+          tableName, division, pic, tableLabel, sheetName, rowUrl,
+          r.rowIndex, r.issueYear || null, r.severity || 'warning', r.column || null,
+          String(r.rawValue ?? '').slice(0, 255),
+          `[${IMPORT_REJECTION_SOURCE}] ${r.reason}`,
+        ];
+      });
       await pool.execute(
         `INSERT INTO scan_error_logs
          (table_name, division, pic, table_label, sheet_name, sheet_url,
@@ -147,7 +152,8 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
         if (!isToday) rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Data packing tidak valid: batch & nama produk kosong', rawValue: String(before[8] || before[3] || ''), column: 'batch', severity: 'warning' });
         continue;
       }
-      if (!rowVals[6] && !isToday) {
+      const hasPackingOutput = (rowVals[9] || 0) > 0 || (rowVals[10] || 0) > 0 || (rowVals[11] || 0) > 0 || (rowVals[12] || 0) > 0;
+      if (!rowVals[6] && hasPackingOutput && !isToday) {
         rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Nomor Batch kosong/bukan angka — data tetap ditarik, harap lengkapi Batch di Sheet', rawValue: String(before[6] || ''), column: 'batch', severity: 'warning' });
       }
     }

@@ -121,7 +121,7 @@
               </div>
               <!-- Tombol Batal Konfirmasi PA: HANYA jika Produksi BELUM konfirmasi -->
               <button
-                v-if="(isPa || isAdmin) && auditVerification?.status_produksi !== 'verified'"
+                v-if="((isPa && authUser?.job_level !== 'manager') || isAdmin) && auditVerification?.status_produksi !== 'verified'"
                 type="button"
                 @click="unverifyPa"
                 class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 hover:border-amber-400 rounded-lg text-[10.5px] font-bold transition cursor-pointer shadow-2xs shrink-0"
@@ -131,8 +131,8 @@
               </button>
             </div>
 
-            <!-- KONDISI B: BELUM DIKONFIRMASI (BISA DIEDIT OLEH PA / ADMIN) -->
-            <div v-else-if="isPa || isAdmin" class="space-y-3">
+            <!-- KONDISI B: BELUM DIKONFIRMASI (BISA DIEDIT OLEH STAFF/SPV PA / ADMIN) -->
+            <div v-else-if="(isPa && authUser?.job_level !== 'manager') || isAdmin" class="space-y-3">
               <div class="space-y-2">
                 <div class="relative">
                   <input
@@ -227,7 +227,7 @@
               </div>
               <!-- Tombol Batal Konfirmasi Produksi: HANYA jika PA BELUM konfirmasi -->
               <button
-                v-if="(isProduksi || isAdmin) && auditVerification?.status_pa !== 'verified'"
+                v-if="((isProduksi && authUser?.job_level !== 'manager') || isAdmin) && auditVerification?.status_pa !== 'verified'"
                 type="button"
                 @click="unverifyProduksi"
                 class="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 hover:border-amber-400 rounded-lg text-[10.5px] font-bold transition cursor-pointer shadow-2xs shrink-0"
@@ -237,8 +237,8 @@
               </button>
             </div>
 
-            <!-- KONDISI B: BELUM DIKONFIRMASI (BISA DIEDIT OLEH PRODUKSI / ADMIN) -->
-            <div v-else-if="isProduksi || isAdmin" class="space-y-3">
+            <!-- KONDISI B: BELUM DIKONFIRMASI (BISA DIEDIT OLEH STAFF/SPV PRODUKSI / ADMIN) -->
+            <div v-else-if="(isProduksi && authUser?.job_level !== 'manager') || isAdmin" class="space-y-3">
               <div class="space-y-2">
                 <textarea
                   v-model="verifForm.helper_packing"

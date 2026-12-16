@@ -61,16 +61,7 @@
           if (isAuth) {
             document.documentElement.classList.add('logged-in');
             if (document.body) document.body.classList.add('logged-in');
-            var rawUser = localStorage.getItem('sja_auth_user');
-            if (rawUser) {
-              var parsedUser = JSON.parse(rawUser);
-              var roleKey = String(parsedUser && parsedUser.role || '').toLowerCase();
-              if (['rmw', 'produksi', 'qc', 'fgw', 'pa'].indexOf(roleKey) !== -1) {
-                document.documentElement.setAttribute('data-div-theme', roleKey);
-              } else {
-                document.documentElement.removeAttribute('data-div-theme');
-              }
-            }
+            document.documentElement.removeAttribute('data-div-theme');
           } else {
             document.documentElement.classList.remove('logged-in');
             document.documentElement.removeAttribute('data-div-theme');
@@ -88,12 +79,14 @@
   <script src="flowSections.js?v=9.19"></script>
   <script src="js/clusterTraceStore.js?v=9.23"></script>
   <script src="js/dataScannerModule.js?v=9.22"></script>
+  <script src="js/forwardUiBuilder.js?v=1.2"></script>
+  <script src="js/forwardTraceModule.js?v=1.7"></script>
   <script src="js/formDownloadHelper.js?v=1.1"></script>
 
   <link rel="stylesheet" href="/css/custom-styles.css?v=9.25">
   <link rel="stylesheet" href="/css/dashboard-bento.css?v=1.4">
   <link rel="stylesheet" href="/css/data-explorer.css?v=1.0">
-  <link rel="stylesheet" href="/css/division-themes.css?v=1.0">
+  <link rel="stylesheet" href="/css/division-themes.css?v=1.1">
 </head>
 <body class="min-h-screen font-sans antialiased text-slate-900 bg-[#14181d]">
 <div id="app" v-cloak class="min-h-screen">
@@ -128,13 +121,28 @@
         v-if="authIsLoggedIn"
         :key="authUser.id + ':' + authUser.role + ':' + authUser.job_level"
         :actor="authUser"
+        :sessions="traceabilitySessions"
+        :active-session-id="activeSessionId"
+        :active-session="activeSession"
         :active-batch="traceForm.noBatch"
         :active-tahun="traceForm.tahun"
         :active-tower="traceForm.tower"
         :focus-role="reviewFocusRole"
         :focus-unit="reviewFocusUnit"
+        :audit-verification="auditVerification"
+        :verif-form="verifForm"
+        :verif-submitting="verifSubmitting"
+        :packing-operator="traceResult?.packing?.operator_packing || ''"
+        @select-session="openSession"
+        @open-report="selectBatchReport"
         @open-trace="jumpFromReviewToFlow"
         @updated="onDivisionWorkspaceUpdated"
+        @verif-draft="submitVerificationDraft"
+        @verif-final="submitVerificationFinal"
+        @verif-unverify-pa="unverifyPa"
+        @verif-unverify-produksi="unverifyProduksi"
+        @verif-unverify-qc="unverifyQc"
+        @verif-admin-correct="submitAdminCorrection"
         @logout="logoutAuth"
       ></division-workspace>
     </div>
@@ -159,7 +167,7 @@
 <!-- include: components/views/division-workspace.html -->
 <script src="/js/divisionWorkspace.js?v=3"></script>
 <script src="/js/accessMatrixData.js?v=2.2"></script>
-<script src="/js/app-main.js?v=10.9"></script>
+<script src="/js/app-main.js?v=10.13"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

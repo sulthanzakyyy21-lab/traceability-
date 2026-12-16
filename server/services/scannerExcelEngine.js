@@ -7,14 +7,16 @@ const {
   extractYearHintFromBatch, isRealNonEmptyValue, makeIssue,
   getTodayWibDateString, parseNormalizedDate,
 } = require('./scannerHelpers');
-const { isPureTemplateRow } = require('../utils/rowValidator');
+const { isPureTemplateRow, isNonProductionEventRow } = require('../utils/rowValidator');
 const { parseStrictSequentialBatch, analyzeBatchSequence } = require('./batchAnomalyDetector');
 
 function readCellInfo(cell) {
   if (!cell) return { raw: null, parsed: null, formulaErr: false };
   if (cell.t === 'e') return { raw: cell.w || String(cell.v || '#ERROR!'), parsed: null, formulaErr: true };
   const rawW = cell.w != null ? String(cell.w).trim() : null;
-  const rawV = cell.v instanceof Date ? excelValueToString(cell.v) : (cell.v != null ? String(cell.v).trim() : null);
+  const rawV = cell.v instanceof Date
+    ? (excelValueToString(cell.v) || `${cell.v.getFullYear()}-${String(cell.v.getMonth() + 1).padStart(2, '0')}-${String(cell.v.getDate()).padStart(2, '0')}`)
+    : (cell.v != null ? String(cell.v).trim() : null);
   const raw = rawW || rawV;
   if (isSpreadsheetFormulaError(raw)) return { raw, parsed: null, formulaErr: true };
   let parsed = null;
@@ -50,11 +52,7 @@ function scanExcelTable(item, workbook) {
   const { sheet, headerRow, colMapping } = findSheetAndColMapping(workbook, item.key, columns, item.sheetName);
 
   if (!sheet || !sheet['!ref']) {
-    return {
-      sheetName: item.sheetName || '-',
-      totalRowsScanned: 0,
-      issues: [makeIssue(item, item.sheetName, 1, 'error', null, null, 'Sheet atau struktur kolom tabel tidak ditemukan di spreadsheet.')],
-    };
+    return { sheetName: item.sheetName || '-', totalRowsScanned: 0, issues: [makeIssue(item, item.sheetName, 1, 'error', null, null, 'Sheet atau struktur kolom tabel tidak ditemukan di spreadsheet.')] };
   }
 
   const actualSheetName = workbook.SheetNames.find((n) => workbook.Sheets[n] === sheet) || item.sheetName || '-';
@@ -159,6 +157,7 @@ function scanExcelTable(item, workbook) {
       pushIssue('error', columns[0], rawCells[0], `Kolom kunci "${columns[0]}" kosong — baris dilewati oleh sinkronisasi database.`, cLetter);
     }
 
+    let hasPackingOutput = false;
     if (isPacking) {
       for (let c = 9; c <= 16; c++) {
         const rv = rawCells[c];
@@ -167,6 +166,9 @@ function scanExcelTable(item, workbook) {
           if (isNaN(p)) {
             const numLetter = colMapping[c] !== -1 ? xlsx.utils.encode_col(colMapping[c]) : null;
             pushIssue('warning', columns[c], rv, `Nilai kolom "${columns[c]}" bukan angka ("${rv}"), sistem akan menganggapnya 0.`, numLetter);
+            if (c <= 12 && !/^(off|stop|libur)$/i.test(String(rv).trim())) hasPackingOutput = true;
+          } else if (c <= 12 && p > 0) {
+            hasPackingOutput = true;
           }
         }
       }
@@ -174,14 +176,14 @@ function scanExcelTable(item, workbook) {
 
     if (checkBatchSeq) {
       const hasBatchFormulaErr = formulaErrors.some((fe) => fe.col === columns[batchColIdx]);
-      seqEntries.push({
-        excelRow,
-        rawBatch: rawCells[batchColIdx],
-        parsedBatch: parsedVals[batchColIdx],
-        effectiveYear,
-        meaningfulCount,
-        hasBatchFormulaErr,
-      });
+      const isBatchEmpty = !isRealNonEmptyValue(rawCells[batchColIdx]) && !hasBatchFormulaErr;
+      const isNonProdStop = isBatchEmpty && ((isPacking && !hasPackingOutput) || isNonProductionEventRow(item.key, rawCells, columns));
+      if (!isNonProdStop) {
+        seqEntries.push({
+          excelRow, rawBatch: rawCells[batchColIdx], parsedBatch: parsedVals[batchColIdx],
+          effectiveYear, meaningfulCount, hasBatchFormulaErr,
+        });
+      }
     }
   }
 

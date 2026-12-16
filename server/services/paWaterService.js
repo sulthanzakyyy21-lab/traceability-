@@ -62,7 +62,7 @@ async function getWaterProcessFlow(tower, targetDate) {
     }
     const avgKekeruhan = kekeruhanCount > 0
       ? (kekeruhanSum / kekeruhanCount % 1 === 0 ? String(kekeruhanSum / kekeruhanCount) : (kekeruhanSum / kekeruhanCount).toFixed(2))
-      : (weeklyRow.Kekeruhan || '0');
+      : (weeklyRow.Kekeruhan !== null && weeklyRow.Kekeruhan !== undefined && String(weeklyRow.Kekeruhan).trim() !== '' ? String(weeklyRow.Kekeruhan) : '-');
 
     const weeklyDate = formatDmy(weeklyRow['Tanggal & Waktu']);
     const dailyDate = formatDmy(activeDaily[0]?.['Tanggal & Waktu']);
@@ -70,10 +70,11 @@ async function getWaterProcessFlow(tower, targetDate) {
       ? `${weeklyDate} dan ${dailyDate}`
       : (dailyDate || weeklyDate || '-');
 
-    const parseNum = (val) => (val === null || val === undefined || val === '') ? '0' : String(val);
+    const parseNum = (val) => (val === null || val === undefined || String(val).trim() === '') ? '-' : String(val);
     const formatMicrobio = (val) => {
-      if (val === null || val === undefined || val === '' || String(val).trim() === '0') return '0 (Negatif)';
+      if (val === null || val === undefined || String(val).trim() === '') return '-';
       const s = String(val).trim();
+      if (s === '0') return '0 (Negatif)';
       return s.toLowerCase() === 'negatif' ? 'Negatif' : s;
     };
 

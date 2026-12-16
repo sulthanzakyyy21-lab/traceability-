@@ -9,63 +9,63 @@ const CLUSTER_CONFIG = [
   {
     key: 'incoming-kemas',
     name: 'Incoming Bahan Kemas',
-    clusterBadge: 'Cluster: Kedatangan & QC Bahan Kemas (FGW)',
+    clusterBadge: 'Cluster: Incoming Bahan Kemas',
     flows: ['Flow 12'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 8Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
   },
   {
     key: 'raw-material',
-    name: 'Silo UPBM & Gudang Bahan Baku',
-    clusterBadge: 'Cluster: Alokasi Silo UPBM & Incoming Bahan',
+    name: 'UPBM & Incoming Bahan',
+    clusterBadge: 'Cluster: UPBM & Incoming Bahan',
     flows: ['Flow 9', 'Flow 11'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/></svg>',
   },
   {
     key: 'roasting',
-    name: 'Roasting & Mass Balance',
-    clusterBadge: 'Cluster: Penyangraian & Rekonsiliasi Hasil',
+    name: 'Roasting & Mass Balance Produksi',
+    clusterBadge: 'Cluster: Roasting & Mass Balance Produksi',
     flows: ['Flow 8', 'Flow 10'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
   },
   {
     key: 'extraction',
-    name: 'Ekstraksi & Water Process',
-    clusterBadge: 'Cluster: Ekstraksi Percolator & Pasokan Air Proses',
+    name: 'Extraction & Water Process',
+    clusterBadge: 'Cluster: Extraction & Water Process',
     flows: ['Flow 6', 'Flow 7'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V2"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/></svg>',
   },
   {
     key: 'evaporasi',
-    name: 'Evaporasi & Final Tank',
-    clusterBadge: 'Cluster: Evaporator Falling Film & Final Tank',
+    name: 'Evaporation',
+    clusterBadge: 'Cluster: Evaporation',
     flows: ['Flow 5'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 12.5-8.58 3.91a2 2 0 0 1-1.66 0L2.6 12.5"/><path d="m22 17.5-8.58 3.91a2 2 0 0 1-1.66 0L2.6 17.5"/></svg>',
   },
   {
     key: 'dryer',
-    name: 'Spray Dryer',
-    clusterBadge: 'Cluster: Pengeringan Spray Dryer Tower',
+    name: 'Dryer',
+    clusterBadge: 'Cluster: Dryer',
     flows: ['Flow 4'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>',
   },
   {
     key: 'rework',
-    name: 'Pengerjaan Ulang (Rework)',
-    clusterBadge: 'Cluster: Pengerjaan Ulang Mutu & QC Rework',
+    name: 'Rework',
+    clusterBadge: 'Cluster: Rework',
     flows: ['Flow 3'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>',
   },
   {
     key: 'packing',
-    name: 'Pengemasan (Packing)',
-    clusterBadge: 'Cluster: Packing Finished Good',
+    name: 'Packing',
+    clusterBadge: 'Cluster: Packing',
     flows: ['Flow 2'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" x2="12" y1="22" y2="12"/></svg>',
   },
   {
     key: 'distribusi',
-    name: 'Distribusi Produk Jadi',
-    clusterBadge: 'Cluster: Finished Good Warehouse & Distribusi',
+    name: 'Distribusi',
+    clusterBadge: 'Cluster: Distribusi',
     flows: ['Flow 1'],
     iconSvg: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>',
   },
@@ -271,8 +271,13 @@ function getTraceItemValue(key, d) {
   if (key === 'water_pic_pa') return d.pa?.water?.pic_pa || '';
 
   // PA Packing COP, EMP, ABE
+  const formatPaCipList = (keyName) => {
+    const rows = getPaChecklistRows(keyName, d);
+    return rows.length ? rows.map(r => `${r.name} (${r.tanggal}) — ${r.metrics}`).join('\n') : '';
+  };
+
   if (key === 'pa_packing_cop_waktu') return d.pa?.cop?.tanggal || '';
-  if (key === 'pa_packing_cop_swab') return d.pa?.cop?.swab || '';
+  if (key === 'pa_packing_cop_swab') return formatPaCipList('pa_packing_cop_swab') || d.pa?.cop?.swab || '';
   if (key === 'pa_packing_cop_pic') return d.pa?.cop?.pic || '';
   if (key === 'pa_packing_env_internal_waktu') return d.pa?.emp?.internal_tanggal || '';
   if (key === 'pa_packing_env_internal_list') return d.pa?.emp?.internal_hasil || '';
@@ -292,18 +297,18 @@ function getTraceItemValue(key, d) {
 
   if (key === 'pa_dryer_cip_waktu') return d.pa?.cip?.dryer?.tanggal || '';
   if (key === 'pa_dryer_cip_lye') return d.pa?.cip?.dryer?.konsentrasi_lye || '';
-  if (key === 'pa_dryer_cip_rinse') return (d.pa?.cip?.dryer?.ph_lab && d.pa.cip.dryer.ph_lab !== '-' && d.pa.cip.dryer.ph_lab !== '0') ? `pH: ${d.pa.cip.dryer.ph_lab} (OK)` : '';
+  if (key === 'pa_dryer_cip_rinse') return formatPaCipList('pa_dryer_cip_rinse') || ((d.pa?.cip?.dryer?.ph_lab && d.pa.cip.dryer.ph_lab !== '-' && d.pa.cip.dryer.ph_lab !== '0') ? `pH: ${d.pa.cip.dryer.ph_lab} (OK)` : '');
   if (key === 'pa_dryer_cip_pic') return d.pa?.cip?.dryer?.pic || '';
 
   if (key === 'pa_evap_cip_waktu') return d.pa?.cip?.evaporation?.tanggal || '';
   if (key === 'pa_evap_cip_lye') return d.pa?.cip?.evaporation?.konsentrasi_lye || '';
-  if (key === 'pa_evap_cip_rinse') return (d.pa?.cip?.evaporation?.ph_lab && d.pa.cip.evaporation.ph_lab !== '-' && d.pa.cip.evaporation.ph_lab !== '0') ? `pH: ${d.pa.cip.evaporation.ph_lab} (OK)` : '';
+  if (key === 'pa_evap_cip_rinse') return formatPaCipList('pa_evap_cip_rinse') || ((d.pa?.cip?.evaporation?.ph_lab && d.pa.cip.evaporation.ph_lab !== '-' && d.pa.cip.evaporation.ph_lab !== '0') ? `pH: ${d.pa.cip.evaporation.ph_lab} (OK)` : '');
   if (key === 'pa_evap_cip_pic') return d.pa?.cip?.evaporation?.pic || '';
 
   if (key === 'pa_finaltank_cip_waktu') return d.pa?.cip?.final_tank?.tanggal || '';
   if (key === 'pa_finaltank_cip_lye') return d.pa?.cip?.final_tank?.konsentrasi_lye || '';
-  if (key === 'pa_finaltank_cip_rinse') return d.pa?.cip?.final_tank?.rinse || '';
-  if (key === 'pa_finaltank_cip_swab') return d.pa?.cip?.final_tank?.swab || '';
+  if (key === 'pa_finaltank_cip_rinse') return formatPaCipList('pa_finaltank_cip_rinse') || d.pa?.cip?.final_tank?.rinse || '';
+  if (key === 'pa_finaltank_cip_swab') return formatPaCipList('pa_finaltank_cip_swab') || d.pa?.cip?.final_tank?.swab || '';
   if (key === 'pa_finaltank_cip_pic') return d.pa?.cip?.final_tank?.pic || '';
 
   if (key === 'pa_ext_cip_waktu') return d.pa?.cip?.extraction?.tanggal || '';
@@ -312,7 +317,7 @@ function getTraceItemValue(key, d) {
     return c ? (c.recordedItems + ' / ' + c.totalItems + ' Titik Terverifikasi (' + c.plantName + ')') : '';
   }
   if (key === 'pa_ext_cip_lye') return d.pa?.cip?.extraction?.konsentrasi_lye || '';
-  if (key === 'pa_ext_cip_rinse') return d.pa?.cip?.extraction?.rinse || '';
+  if (key === 'pa_ext_cip_rinse') return formatPaCipList('pa_ext_cip_rinse') || d.pa?.cip?.extraction?.rinse || '';
   if (key === 'pa_ext_cip_pic') return d.pa?.cip?.extraction?.pic || '';
 
   if (key === 'pa_abe_waktu') return d.pa?.abe?.tanggal || d.pa?.abe_checklist?.sessionDate || '';
@@ -345,14 +350,16 @@ function buildClusterData(traceResult, tower = '1') {
   const hasRmw = Boolean(d.rmw && !d.rmw.error && d.rmw.raw_rows?.length);
   const hasFgwKemas = Boolean(d.fgw && !d.fgw.error && d.fgw.raw_rows?.length);
 
-  // Machine naming
+  // Machine naming (mendukung 1 maupun multi-roaster, mis. "PRB & SCL 1")
+  const mapMachineLabel = (code) => (code === 'SCL 1' ? 'Scolari 1' : (code === 'SCL 2' ? 'Scolari 2' : (code === 'PRB' ? 'Probat' : code)));
   const roastMachineCode = d.roasting?.mesin_goreng || '';
-  const roastMachineName = roastMachineCode === 'SCL 1'
-    ? 'Scolari 1'
-    : (roastMachineCode === 'SCL 2'
-      ? 'Scolari 2'
-      : (roastMachineCode === 'PRB' ? 'Probat' : (roastMachineCode || '')));
+  const roastMachineName = roastMachineCode
+    ? roastMachineCode.split(/\s*&\s*/).map((c) => mapMachineLabel(c.trim())).join(' & ')
+    : '';
   const roastTableKey = d.roasting?.table || (roastMachineCode === 'SCL 1' ? 'roasting_scolari_1' : (roastMachineCode === 'SCL 2' ? 'roasting_scolari_2' : 'roasting_probat'));
+  const roastMachineTables = Array.isArray(d.roasting?.machine_tables) && d.roasting.machine_tables.length > 0
+    ? d.roasting.machine_tables
+    : null;
 
   // Dates
   const roastDate = formatFlowDate(d.roasting?.tanggal || d.roasting?.waktu_proses);
@@ -799,7 +806,7 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Body', value: d.qc?.qc_roast_body || '' },
             { label: 'Sepat', value: d.qc?.qc_roast_sepat || '' },
           ]),
-          prodTable: hasRoasting ? {
+          prodTable: hasRoasting && (!roastMachineTables || roastMachineTables.length <= 1) ? {
             pic: 'Produksi',
             buttonLabel: 'Parameter Kritis Proses',
             title: `Tabel Parameter Kritis Proses • Roasting (${roastMachineName})`,
@@ -807,6 +814,16 @@ function buildClusterData(traceResult, tower = '1') {
             rows: d.roasting?.raw_rows || [],
             columns: d.roasting?.columns || [],
           } : null,
+          prodTables: hasRoasting && roastMachineTables && roastMachineTables.length > 1
+            ? roastMachineTables.map((mt) => ({
+                pic: 'Produksi',
+                buttonLabel: `Roasting ${mt.machine_name} (Silo ${(mt.silos || []).join(', ')})`,
+                title: `Tabel Parameter Kritis Proses • Roasting (${mt.machine_name})`,
+                tableName: mt.table,
+                rows: mt.raw_rows || [],
+                columns: mt.columns || [],
+              }))
+            : null,
           qcTable: null,
           pic: {
             operasional: d.roasting?.operator_produksi || '',
@@ -1676,10 +1693,53 @@ function initScrollReveal() {
   });
 }
 
+function getPaChecklistRows(key, d) {
+  if (!d || !d.pa) return [];
+  const cfgMap = {
+    pa_evap_cip_rinse: { list: d.pa.evaporator_cip_checklist, mode: 'rinse' },
+    pa_finaltank_cip_rinse: { list: d.pa.final_tank_cip_checklist, stage: 'Final Rinse', mode: 'rinse' },
+    pa_finaltank_cip_swab: { list: d.pa.final_tank_cip_checklist, stage: 'Swab ATP', mode: 'swab' },
+    pa_dryer_cip_rinse: { list: d.pa.dryer_cip_checklist, mode: 'rinse' },
+    pa_ext_cip_rinse: { list: d.pa.extraction_cip_checklist, mode: 'rinse' },
+    pa_packing_cop_swab: { list: d.pa.packing_cop_checklist, mode: 'cop' },
+  };
+  const cfg = cfgMap[key];
+  if (!cfg || !cfg.list?.items?.length) return [];
+
+  return cfg.list.items
+    .filter(it => (!cfg.stage || it.stage === cfg.stage) && it.status === 'OK')
+    .map(it => {
+      const name = it.peralatan || it.item || '-';
+      const rawDate = (it.tanggal && it.tanggal !== '-') ? it.tanggal : ((it.waktuCip && it.waktuCip !== '-') ? String(it.waktuCip).slice(0, 10) : '-');
+      const tanggal = String(rawDate || '-').slice(0, 10);
+
+      const tableName = cfg.list.tableName || '';
+      const sheetRow = it.sheetRow || null;
+
+      if (cfg.mode === 'swab') {
+        const swab = (it.swabResult && it.swabResult !== '-') ? it.swabResult : 'OK';
+        return { name, tanggal, metrics: `Swab ATP: ${swab}`, tableName, sheetRow };
+      }
+      if (cfg.mode === 'cop') {
+        const parts = [];
+        if (it.swabResult && it.swabResult !== '-') parts.push(`Swab: ${it.swabResult}`);
+        if (it.phLab && it.phLab !== '-') parts.push(`pH: ${it.phLab}`);
+        if (it.conductivity && it.conductivity !== '-') parts.push(`Cond: ${it.conductivity}`);
+        return { name, tanggal, metrics: parts.length ? parts.join(' | ') : 'OK', tableName, sheetRow };
+      }
+      const ph = (it.phLab && it.phLab !== '-') ? it.phLab : '-';
+      const cond = (it.conductivity && it.conductivity !== '-') ? it.conductivity : '-';
+      const parts = [`pH: ${ph}`, `Cond: ${cond}`];
+      if (it.swabResult && it.swabResult !== '-') parts.push(`Swab: ${it.swabResult}`);
+      return { name, tanggal, metrics: parts.join(' | '), tableName, sheetRow };
+    });
+}
+
 if (typeof window !== 'undefined') {
   window.CLUSTER_CONFIG = CLUSTER_CONFIG;
   window.buildClusterData = buildClusterData;
   window.getTraceItemValue = getTraceItemValue;
+  window.getPaChecklistRows = getPaChecklistRows;
   window.startCounterAnimation = startCounterAnimation;
   window.initScrollReveal = initScrollReveal;
 }
@@ -1689,6 +1749,7 @@ if (typeof module !== 'undefined' && module.exports) {
     CLUSTER_CONFIG,
     buildClusterData,
     getTraceItemValue,
+    getPaChecklistRows,
     formatFlowDate,
   };
 }
