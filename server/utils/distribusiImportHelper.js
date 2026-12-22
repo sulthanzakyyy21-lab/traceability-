@@ -43,17 +43,12 @@ function cleanDate(val) {
 function clampStr(val, maxLen) {
   if (val === null || val === undefined) return null;
   const s = String(val).trim();
-  if (!s || isSpreadsheetFormulaError(s)) return null;
+  if (!s || s === '-' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined' || isSpreadsheetFormulaError(s)) return null;
   return maxLen && s.length > maxLen ? s.slice(0, maxLen) : s;
 }
 
 function sanitizeFgwDistribusiRow(rowVals) {
   if (!Array.isArray(rowVals)) return null;
-  const batch = rowVals[5] ? String(rowVals[5]).trim().toUpperCase() : '';
-  const asal = rowVals[0] ? String(rowVals[0]).trim() : '';
-  const nama = rowVals[2] ? String(rowVals[2]).trim() : '';
-  if (!batch && !asal && !nama) return null;
-
   const out = [...rowVals];
   for (let i = 0; i < out.length; i++) {
     if (DATE_INDICES.has(i)) {
@@ -67,19 +62,16 @@ function sanitizeFgwDistribusiRow(rowVals) {
       out[i] = clampStr(out[i], 255);
     }
   }
-  out[5] = batch && !isSpreadsheetFormulaError(batch) ? batch.slice(0, 120) : null;
+  const batch = clampStr(rowVals[5], 120);
+  out[5] = batch ? batch.toUpperCase() : null;
+  const hasCore = Boolean(out[5]) || Boolean(out[2] && (out[1] || out[19] || (out[8] || 0) > 0 || (out[22] || 0) > 0));
+  if (!hasCore) return null;
   out[24] = out[24] ? String(out[24]).trim().toUpperCase().slice(0, 50) : 'ADA';
   return out;
 }
 
 function sanitizeFgwIncomingKemasRow(rowVals) {
   if (!Array.isArray(rowVals)) return null;
-  const tgl = cleanDate(rowVals[0]);
-  const nama = clampStr(rowVals[1], 100);
-  const suplier = clampStr(rowVals[5], 150);
-  const batch = clampStr(rowVals[6], 120);
-  if (!tgl && !nama && !suplier && !batch) return null;
-
   const out = [...rowVals];
   for (let i = 0; i < out.length; i++) {
     if (KEMAS_DATE_INDICES.has(i)) {
@@ -90,6 +82,9 @@ function sanitizeFgwIncomingKemasRow(rowVals) {
       out[i] = clampStr(out[i], KEMAS_VARCHAR_LIMITS[i] || 0);
     }
   }
+  const hasIdent = Boolean(out[1] || out[5] || out[6]);
+  const hasDetail = Boolean(out[0] || out[3] || out[4] || out[9] != null || out[14] != null || (out[1] && (out[5] || out[6])));
+  if (!hasIdent || !hasDetail) return null;
   if (out[16]) out[16] = out[16].toUpperCase();
   return out;
 }

@@ -88,6 +88,9 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   if (tableName === 'printer_label_t1' || tableName === 'printer_label_t2') {
     return require('./printerLabelSyncService').syncPrinterLabelTable(tableName, { forceFull: Boolean(force) });
   }
+  if (tableName === 'qc_bkm') {
+    return require('./qcBkmSyncService').syncQcBkmTable({ customSheetId, force: Boolean(force) });
+  }
   if (tableName === 'fgw_distribusi' || tableName === 'fgw_incoming_kemas' || tableName === 'transfer_kopi_t1' || tableName === 'transfer_kopi_t2') {
     throw new Error(`Tabel (${tableName}) tidak menggunakan Live Sync — silakan gunakan fitur Upload File.`);
   }
@@ -126,11 +129,11 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   const hash = crypto.createHash('md5').update(buffer).digest('hex');
   const cacheKey = `${targetId}:${tableName}`;
   const unchanged = !force && !isDbEmpty && sheetBufferHashes[cacheKey] === hash;
-  sheetBufferHashes[cacheKey] = hash;
 
   const res = unchanged
     ? { imported: 0, duplicates: 0, message: 'Data tabel mutakhir (tidak ada perubahan).' }
     : await bulkInsertExcelData(tableName, buffer, sheetName, { fullSheetSync: true });
+  if (!unchanged) sheetBufferHashes[cacheKey] = hash;
 
   return {
     table: tableName,

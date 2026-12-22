@@ -24,7 +24,8 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
     }
 
     if (!isSyncCancelled() && (division === 'all' || division === 'qc')) {
-      const towersToSync = (tower === 'all' || tower === 'both') ? ['1', '2'] : [String(tower)];
+      const activeTower = String(tower).toLowerCase();
+      const towersToSync = (activeTower === 'all' || activeTower === 'both') ? ['1', '2'] : ((activeTower === '1' || activeTower === '2') ? [activeTower] : []);
       for (const t of towersToSync) {
         if (isSyncCancelled()) break;
         try {
@@ -40,6 +41,22 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
             allResults.push({ table: tbl, label: tbl, pic: 'QC', tower: `Tower ${t}`, imported: 0, duplicates: 0, message: qcErr.message, success: false });
             reportSyncTableDone(0, 0);
           });
+        }
+      }
+      if (!isSyncCancelled() && (activeTower === 'all' || activeTower === 'both' || activeTower === 'non-tower' || activeTower === 'nontower' || division === 'qc')) {
+        reportSyncTableStart('qc_bkm', 'QC Analisa Biji Kopi Mentah (BKM)', 'QC');
+        try {
+          const { syncQcBkmTable } = require('./qcBkmSyncService');
+          const bkmRes = await syncQcBkmTable({ force, signal });
+          allResults.push(bkmRes);
+          totalImported += bkmRes.imported || 0;
+          totalDuplicates += bkmRes.duplicates || 0;
+          reportSyncTableDone(bkmRes.imported, bkmRes.duplicates);
+        } catch (bkmErr) {
+          if (!isSyncCancelled() && bkmErr.name !== 'AbortError') {
+            allResults.push({ table: 'qc_bkm', label: 'QC Analisa Biji Kopi Mentah (BKM)', pic: 'QC', tower: 'Non-Tower', imported: 0, duplicates: 0, message: bkmErr.message, success: false });
+            reportSyncTableDone(0, 0);
+          }
         }
       }
     }

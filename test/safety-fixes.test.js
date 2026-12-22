@@ -311,10 +311,10 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     walk(serverDir);
   });
 
-  test('FIX-8: Export Form F/QC/01.030 menghasilkan buffer .xlsx valid dengan merge & struktur tabel lengkap', () => {
+  test('FIX-8: Export Form F/QC/01.030 menghasilkan buffer .xlsx valid dengan merge & struktur tabel lengkap', async () => {
     const xlsx = require('xlsx');
     const { buildFormWorkbook } = require('../server/routes/formExportRoute');
-    const buf = buildFormWorkbook({
+    const buf = await buildFormWorkbook({
       filenameBase: 'Form_F-QC-01.030_A370_26',
       woCode: 'WO-2026-001',
       batch: 'A370/26',
@@ -334,10 +334,10 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     });
     assert.ok(Buffer.isBuffer(buf) && buf.length > 500, 'Output harus berupa buffer XLSX valid');
     const wb = xlsx.read(buf, { type: 'buffer' });
-    assert.deepStrictEqual(wb.SheetNames, ['Form F-QC-01.030']);
-    const aoa = xlsx.utils.sheet_to_json(wb.Sheets['Form F-QC-01.030'], { header: 1 });
+    assert.deepStrictEqual(wb.SheetNames, ['1', 'RMW', 'FGW']);
+    const aoa = xlsx.utils.sheet_to_json(wb.Sheets['1'], { header: 1 });
     assert.ok(aoa.some((r) => r.includes('PT. SANTOS JAYA ABADI')));
-    assert.ok(aoa.some((r) => r.includes('Flow 1') && r.includes('Posisi Produk') && r.includes('Dikirim')));
+    assert.ok(aoa.some((r) => r.includes('Flow 1') && r.includes('Posisi Produk : Dikirim')));
   });
 
   test('FIX-9: computeExcelDiff update in-place by sheet_row saat hasRejectedRows aktif (anti-duplikat tarik berulang)', async () => {
@@ -365,8 +365,8 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     }
   });
 
-  test('FIX-10: filterConsistentBeanType membuang baris roasting dengan jenis biji mentah berbeda (kasus A462/26)', () => {
-    const { extractBeanTypeCodes, filterConsistentBeanType } = require('../server/utils/roastingFilterHelper');
+  test('FIX-10: filterConsistentBeanType & selectLatestSiloCycles membuang jenis biji berbeda & siklus silo lama (A462/26 & B480/26)', () => {
+    const { extractBeanTypeCodes, filterConsistentBeanType, selectLatestSiloCycles } = require('../server/utils/roastingFilterHelper');
     assert.deepStrictEqual(extractBeanTypeCodes('019 VP'), ['19']);
     assert.deepStrictEqual(extractBeanTypeCodes('019 VO & 019 VP'), ['19']);
     assert.deepStrictEqual(extractBeanTypeCodes('018 IN'), ['18']);
@@ -380,6 +380,62 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     ];
     const filtered = filterConsistentBeanType(rows);
     assert.deepStrictEqual(filtered.map((r) => r.id), [1, 2, 3]);
+
+    // Kasus B480/26: Silo 9 siklus lama (03/10 pagi) dibuang, hanya siklus terbaru 6->7->8->9 yang diambil
+    const cycleRows = [
+      { id: 10, 'Silo Degassing': '9', Stamp: '2026-10-03 06:17:00', 'Jenis Kopi Mentah': '018 SB' },
+      { id: 11, 'Silo Degassing': '9', Stamp: '2026-10-03 10:02:00', 'Jenis Kopi Mentah': '018 SB' },
+      { id: 12, 'Silo Degassing': '6', Stamp: '2026-10-03 22:08:00', 'Jenis Kopi Mentah': '018 SB' },
+      { id: 13, 'Silo Degassing': '7', Stamp: '2026-10-04 04:08:00', 'Jenis Kopi Mentah': '018 SB' },
+      { id: 14, 'Silo Degassing': '8', Stamp: '2026-10-04 09:46:00', 'Jenis Kopi Mentah': '018 SB' },
+      { id: 15, 'Silo Degassing': '9', Stamp: '2026-10-04 15:52:00', 'Jenis Kopi Mentah': '018 SB' },
+    ];
+    assert.deepStrictEqual(selectLatestSiloCycles(filterConsistentBeanType(cycleRows)).map((r) => r.id), [12, 13, 14, 15]);
+
+    // Kasus A462/26: Jeda istirahat semalam pada Silo 4 tidak memecah siklus, dan Silo 1 kopi sama (019 VP) dipertahankan sementara beda kopi (018 IN) dibuang
+    const a462Rows = [
+      { id: 20, 'Silo Degassing': '4', Stamp: '2026-10-24 05:33:00', 'Jenis Kopi Mentah': '019 VP' },
+      { id: 21, 'Silo Degassing': '4', Stamp: '2026-10-24 17:44:00', 'Jenis Kopi Mentah': '019 VP' },
+      { id: 22, 'Silo Degassing': '4', Stamp: '2026-10-25 05:33:00', 'Jenis Kopi Mentah': '019 VP' },
+      { id: 23, 'Silo Degassing': '1', Stamp: '2026-10-25 09:40:00', 'Jenis Kopi Mentah': '019 VP' },
+      { id: 24, 'Silo Degassing': '1', Stamp: '2026-10-25 20:36:00', 'Jenis Kopi Mentah': '018 IN' },
+    ];
+    assert.deepStrictEqual(selectLatestSiloCycles(filterConsistentBeanType(a462Rows)).map((r) => r.id), [20, 21, 22, 23]);
+
+    const { parseNum } = require('../server/services/roastingDataMapper');
+    assert.strictEqual(parseNum('=501,4+19,7'), 521.1);
+    assert.strictEqual(parseNum('=500.5-10.2'), 490.3);
+    assert.strictEqual(parseNum('=8'), 8);
+    assert.strictEqual(parseNum('=SUM(A1:A5)'), null);
+
+    // Multi-roaster & 48h priority: Scolari 1 (48h) mengalahkan Probat lama (96h) + dukungan 2 roaster sekaligus
+    const { selectBestRoastingMachines } = require('../server/utils/roastingFilterHelper');
+    const b580Pick = selectBestRoastingMachines([5, 6, 7, 8], [
+      { name: 'roasting_probat', machine: 'PRB', machineName: 'Probat', rows48: [], rows96: [{ id: 1, 'Silo Degassing': '5', Stamp: '2026-11-20 20:10:00', 'Jenis Kopi Mentah': '018 VT' }] },
+      { name: 'roasting_scolari_1', machine: 'SCL 1', machineName: 'Scolari 1', rows48: [
+        { id: 2, 'Silo Degassing': '5', Stamp: '2026-11-22 12:45:00', 'Jenis Kopi Mentah': '018 SB' },
+        { id: 3, 'Silo Degassing': '6', Stamp: '2026-11-22 18:08:00', 'Jenis Kopi Mentah': '018 SB' },
+        { id: 4, 'Silo Degassing': '7', Stamp: '2026-11-22 23:36:00', 'Jenis Kopi Mentah': '018 SB' },
+        { id: 5, 'Silo Degassing': '8', Stamp: '2026-11-23 04:06:00', 'Jenis Kopi Mentah': '018 SB' },
+      ], rows96: [] },
+    ]);
+    assert.strictEqual(b580Pick.machineTables.length, 1);
+    assert.strictEqual(b580Pick.machineTables[0].table, 'roasting_scolari_1');
+    assert.deepStrictEqual(b580Pick.machineTables[0].silos, [5, 6, 7, 8]);
+
+    const dualRoast = selectBestRoastingMachines([5, 6, 7, 8], [
+      { name: 'roasting_probat', machine: 'PRB', machineName: 'Probat', rows48: [
+        { id: 10, 'Silo Degassing': '5', Stamp: '2026-11-22 10:00:00', 'Jenis Kopi Mentah': '018 VT' },
+        { id: 11, 'Silo Degassing': '6', Stamp: '2026-11-22 14:00:00', 'Jenis Kopi Mentah': '018 VT' },
+      ], rows96: [] },
+      { name: 'roasting_scolari_1', machine: 'SCL 1', machineName: 'Scolari 1', rows48: [
+        { id: 12, 'Silo Degassing': '7', Stamp: '2026-11-22 16:00:00', 'Jenis Kopi Mentah': '018 VT' },
+        { id: 13, 'Silo Degassing': '8', Stamp: '2026-11-22 20:00:00', 'Jenis Kopi Mentah': '018 VT' },
+      ], rows96: [] },
+    ]);
+    assert.strictEqual(dualRoast.machineTables.length, 2, 'Batch dari 2 roaster harus menghasilkan 2 tabel terpisah');
+    assert.deepStrictEqual(dualRoast.machineTables[0].silos, [5, 6]);
+    assert.deepStrictEqual(dualRoast.machineTables[1].silos, [7, 8]);
   });
 
   test('FIX-11: sanitizeTransferKopiRow, auto-detect tujuan Tower 1/2, dan computeMassBalance menghitung Rasio IC', async () => {
@@ -702,6 +758,236 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     assert.deepStrictEqual(fullFlow.bstb_list, ['REQ-20261214-001']);
     assert.strictEqual(fullFlow.supplier, 'LOUIS DREYFUS COMPANY');
     assert.strictEqual(fullFlow.tgl_serah_terima_upbm, '14/12/2026 SHIFT 1');
+  });
+
+  test('FIX-17: selectUpbmCyclesForRoasting memilih siklus UPBM terbaru per segmen SiloCell sesuai urutan Roasting & jenis biji (B580/26)', () => {
+    const { selectUpbmCyclesForRoasting, formatUpbmInloadTime } = require('../server/utils/upbmSelectionHelper');
+
+    const roastRows = [
+      { Stamp: '2026-11-22 12:45:00', 'SiloCell 2': '500', 'Jenis Kopi Mentah': '018 SB' },
+      { Stamp: '2026-11-22 13:11:00', 'SiloCell 2': '359', 'SiloCell 6': '146', 'Jenis Kopi Mentah': '018 SB' },
+      { Stamp: '2026-11-22 19:15:00', 'SiloCell 6': '439', 'SiloCell 7': '65', 'Jenis Kopi Mentah': '018 SB' },
+      { Stamp: '2026-11-23 00:51:00', 'SiloCell 7': '259', 'SiloCell 1': '249', 'Jenis Kopi Mentah': '018 SB' },
+      { Stamp: '2026-11-23 06:08:00', 'SiloCell 1': '342', 'SiloCell 2': '168', 'Jenis Kopi Mentah': '018 SB' },
+      { Stamp: '2026-11-23 06:22:00', 'SiloCell 2': '500', 'Jenis Kopi Mentah': '018 SB' },
+    ];
+
+    const upbmCandidates = [
+      // Old Cell 1 on 21/11 — MUST be excluded because Cell 1 was refilled on 22/11 07:30 before Roasting used Cell 1 on 23/11 00:51
+      { sheet_row: 13010, tanggal_inload: '2026-11-21', jam_mulai: '00:00:00', jam_selesai: '00:25:00', shift: 'Shift 3', silo_cell: 1, jenis_kopi: '018 SB', no_palet: '562', saldo_in: null },
+      { sheet_row: 13013, tanggal_inload: '2026-11-21', jam_mulai: '01:20:00', jam_selesai: '01:35:00', shift: 'Shift 3', silo_cell: 1, jenis_kopi: '018 SB', no_palet: '642', saldo_in: 12414.7 },
+      // Cell 2 on 21/11 — MUST be included for initial remnant segment (22/11 12:45)
+      { sheet_row: 13014, tanggal_inload: '2026-11-21', jam_mulai: '01:45:00', jam_selesai: '01:55:00', shift: 'Shift 3', silo_cell: 2, jenis_kopi: '018 SB', no_palet: '642', saldo_in: null },
+      { sheet_row: 13018, tanggal_inload: '2026-11-21', jam_mulai: '03:25:00', jam_selesai: '03:50:00', shift: 'Shift 3', silo_cell: 2, jenis_kopi: '018 SB', no_palet: '993', saldo_in: 12212.0 },
+      // Cell 6 & 7 on 21/11
+      { sheet_row: 13031, tanggal_inload: '2026-11-21', jam_mulai: '15:30:00', jam_selesai: '17:40:00', shift: 'Shift 2', silo_cell: 6, jenis_kopi: '018 SB', no_palet: '3/0135', saldo_in: 12632.2 },
+      { sheet_row: 13036, tanggal_inload: '2026-11-21', jam_mulai: '17:45:00', jam_selesai: '19:55:00', shift: 'Shift 2', silo_cell: 7, jenis_kopi: '018 SB', no_palet: '530', saldo_in: 12337.9 },
+      // New Cell 1 on 22/11 07:30
+      { sheet_row: 13053, tanggal_inload: '2026-11-22', jam_mulai: '07:30:00', jam_selesai: '09:45:00', shift: 'Shift 1', silo_cell: 1, jenis_kopi: '018 SB', no_palet: '741', saldo_in: 12623.8 },
+      // New Cell 2 on 22/11 15:30 (after 12:00!)
+      { sheet_row: 13063, tanggal_inload: '2026-11-22', jam_mulai: '15:30:00', jam_selesai: '17:30:00', shift: 'Shift 2', silo_cell: 2, jenis_kopi: '018 SB', no_palet: '397', saldo_in: 12323.7 },
+      // Future Cell 6 on 22/11 23:30 (after Roasting finished Cell 6 at 19:15) — MUST be excluded
+      { sheet_row: 13071, tanggal_inload: '2026-11-22', jam_mulai: '23:30:00', jam_selesai: '23:55:00', shift: 'Shift 3', silo_cell: 6, jenis_kopi: '018 SB', no_palet: '61206', saldo_in: 12697.0 },
+    ];
+
+    const picked = selectUpbmCyclesForRoasting(roastRows, upbmCandidates);
+    assert.deepStrictEqual(picked.map((r) => r.sheet_row), [13014, 13018, 13031, 13036, 13053, 13063]);
+    assert.strictEqual(
+      formatUpbmInloadTime(picked),
+      '21/11/2026 Shift 3 01:45 - 21/11/2026 Shift 2 19:55 & 22/11/2026 Shift 1 07:30 - 22/11/2026 Shift 2 17:30'
+    );
+
+    // Physical overwrite guard: Cell 7 diisi 019 VP (21/10) lalu ditimpa 018 SB (24/10) -> Roasting 019 VP (25/10) tidak boleh melompat mundur ke 21/10
+    const overwritten = selectUpbmCyclesForRoasting(
+      [{ Stamp: '2026-10-25 09:40:00', 'SiloCell 7': '502', 'Jenis Kopi Mentah': '019 VP' }],
+      [
+        { sheet_row: 12169, tanggal_inload: '2026-10-21', jam_mulai: '18:00:00', jam_selesai: '20:30:00', shift: 'Shift 2', silo_cell: 7, jenis_kopi: '019 VP', saldo_in: 12048.7 },
+        { sheet_row: 12229, tanggal_inload: '2026-10-24', jam_mulai: '01:50:00', jam_selesai: '04:00:00', shift: 'Shift 3', silo_cell: 7, jenis_kopi: '018 SB', saldo_in: 12264.3 },
+      ]
+    );
+    assert.deepStrictEqual(overwritten, []);
+  });
+
+  test('FIX-18: Upload manual (FGW & Transfer Kopi) anti-duplikat, update akurat saat geser baris, dan tolak baris kosong', async () => {
+    const { computeUploadDiffBySheetRow, applyInPlaceUpdates } = require('../server/services/excelUploadDiffService');
+    const { sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow } = require('../server/utils/distribusiImportHelper');
+    const { mapRawRowToDb } = require('../server/services/printerLabelSyncService');
+    const { normalizeVal } = require('../server/services/excelDeduplication');
+
+    // 1. Normalisasi waktu mencegah false diff ("8:05" === "08:05:00")
+    assert.strictEqual(normalizeVal('8:05'), '08:05:00');
+    assert.strictEqual(normalizeVal('08:05:00'), '08:05:00');
+
+    // 2. Baris kosong / formula error / hanya '-' wajib ditolak di FGW & Printer Label
+    assert.strictEqual(sanitizeFgwDistribusiRow(['SJA 3', null, null, null, null, '#N/A', null, null, 0, 0]), null);
+    assert.strictEqual(sanitizeFgwDistribusiRow(['-', null, '-', null, null, '-', null, null, 0, 0]), null);
+    assert.strictEqual(sanitizeFgwIncomingKemasRow(['2026-12-01', '-', null, null, null, '-', '-', null, null, null]), null);
+    assert.strictEqual(mapRawRowToDb(['02/12/2026 08:00:00', null, null, null, null, '02/12/2026', null, null], 10), null);
+
+    // 3. Transfer Kopi: upload bulan baru (sheet_row=2) tidak menimpa bulan lama, dan edit berat pada key sama update in-place (0 duplikat)
+    const origQuery = pool.query;
+    const tkCols = ['tanggal', 'jam', 'sumber', 'tujuan', 'berat'];
+    pool.query = async (sql) => {
+      if (String(sql).includes('INFORMATION_SCHEMA')) return [[{ COLUMN_NAME: 'sheet_row' }]];
+      return [[
+        { id: 1, sheet_row: 2, tanggal: '2026-10-25', jam: '20:39:11', sumber: 4, tujuan: 1, berat: '151.200' },
+      ]];
+    };
+    try {
+      // File November mulai di row 2 -> harus INSERT baru, BUKAN menimpa Oktober!
+      const novDiff = await computeUploadDiffBySheetRow('transfer_kopi_t1', tkCols, [['2026-11-01', '08:00:00', 4, 1, 200.5]], [2]);
+      assert.strictEqual(novDiff.toInsert.length, 1);
+      assert.strictEqual(novDiff.toUpdateRows.length, 0);
+
+      // Re-upload Oktober identik -> 0 insert, 0 update
+      const sameDiff = await computeUploadDiffBySheetRow('transfer_kopi_t1', tkCols, [['2026-10-25', '20:39:11', 4, 1, 151.2]], [2]);
+      assert.strictEqual(sameDiff.toInsert.length, 0);
+      assert.strictEqual(sameDiff.toUpdateRows.length, 0);
+      assert.strictEqual(sameDiff.dbDuplicates, 1);
+
+      // Re-upload Oktober dengan revisi berat 151.2 -> 155.0 -> UPDATE in-place, 0 duplikat
+      const editDiff = await computeUploadDiffBySheetRow('transfer_kopi_t1', tkCols, [['2026-10-25', '20:39:11', 4, 1, 155.0]], [5]);
+      assert.strictEqual(editDiff.toInsert.length, 0);
+      assert.strictEqual(editDiff.toUpdateRows.length, 1);
+      assert.strictEqual(editDiff.toUpdateRows[0].id, 1);
+
+      // 4. FGW Distribusi: baris tergeser (sheet_row 10 -> 11) + status diubah ADA -> HABIS tetap update in-place via natural key
+      const fgwCols = ['tanggal_produksi', 'batch', 'pallet', 'start_no', 'end_no', 'no_urut', 'stock'];
+      pool.query = async (sql) => {
+        if (String(sql).includes('INFORMATION_SCHEMA')) return [[{ COLUMN_NAME: 'sheet_row' }]];
+        return [[
+          { id: 50, sheet_row: 10, tanggal_produksi: '2026-11-10', batch: 'B591/26', pallet: 'P01', start_no: '1', end_no: '40', no_urut: 1, stock: 'ADA' },
+        ]];
+      };
+      const fgwShiftEdit = await computeUploadDiffBySheetRow('fgw_distribusi', fgwCols, [
+        ['2026-11-10', 'B591/26', 'P01', '1', '40', 1, 'HABIS'],
+      ], [11]);
+      assert.strictEqual(fgwShiftEdit.toInsert.length, 0);
+      assert.strictEqual(fgwShiftEdit.toUpdateRows.length, 1);
+      assert.strictEqual(fgwShiftEdit.toUpdateRows[0].id, 50);
+
+      // 5. applyInPlaceUpdates memulihkan ER_DUP_ENTRY tanpa crash
+      const calls = [];
+      const mockConn = {
+        execute: async (sql) => {
+          calls.push(sql);
+          if (sql.startsWith('UPDATE ')) { const e = new Error('dup'); e.code = 'ER_DUP_ENTRY'; e.errno = 1062; throw e; }
+          return [{ affectedRows: 1 }];
+        },
+      };
+      const upd = await applyInPlaceUpdates(mockConn, 'fgw_distribusi', ['batch'], [{ id: 50, values: ['B591/26'], sheetRow: 11 }]);
+      assert.strictEqual(upd, 1);
+      assert.ok(calls.some((s) => s.includes('ON DUPLICATE KEY UPDATE')));
+    } finally {
+      pool.query = origQuery;
+    }
+  });
+
+  test('FIX-19: Perbaikan tanggal typo di-update in-place (tanpa duplikat), hapus isi sel jadi NULL, dan rollback penuh saat gagal tengah jalan', async () => {
+    const origQuery = pool.query;
+    const origGetConn = pool.getConnection;
+    const cols = ['tanggal', 'batch', 'keterangan'];
+
+    // A. computeExcelDiff: edit tanggal typo 2025 -> 2026 pada sheet_row=2 wajib update in-place, bukan insert duplikat
+    pool.query = async () => [[
+      { id: 77, sheet_row: 2, tanggal: '2025-12-01', batch: '591', keterangan: 'typo' },
+    ]];
+    try {
+      const diff = await computeExcelDiff('proses_rework_t1', cols, [['2026-12-01', '591', null]], [2], { fullSheetSync: true });
+      assert.strictEqual(diff.toInsert.length, 0);
+      assert.strictEqual(diff.toUpdateRows.length, 1);
+      assert.strictEqual(diff.toUpdateRows[0].id, 77);
+      assert.strictEqual(diff.toUpdateRows[0].values[2], null);
+
+      // B. specialSyncHelper: rollback atomik bila SQL gagal di tengah transaksi + VALUES() menimpa nilai lama ke NULL
+      const events = [];
+      pool.query = async (sql) => {
+        if (String(sql).includes('INFORMATION_SCHEMA')) return [[{ COLUMN_NAME: 'sheet_row' }]];
+        return [[{ id: 88, sheet_row: 2, tanggal: '2026-12-01', batch: '591', keterangan: 'lama' }]];
+      };
+      pool.getConnection = async () => ({
+        beginTransaction: async () => { events.push('BEGIN'); },
+        execute: async (sql) => {
+          events.push(sql);
+          if (sql.startsWith('INSERT ') || sql.startsWith('UPDATE ')) throw new Error('Simulated mid-sync failure');
+          return [{ affectedRows: 1 }];
+        },
+        commit: async () => { events.push('COMMIT'); },
+        rollback: async () => { events.push('ROLLBACK'); },
+        release: () => { events.push('RELEASE'); },
+      });
+      await assert.rejects(
+        () => reconcileAndUpsertRows('proses_rework_t1', cols, [['2026-12-01', '591', null]], [2], { dateColName: 'tanggal', fullSheetSync: true }),
+        /Simulated mid-sync failure/
+      );
+      assert.ok(events.includes('BEGIN'));
+      assert.ok(events.some((s) => typeof s === 'string' && s.includes('VALUES(`keterangan`)') && !s.includes('COALESCE')));
+      assert.ok(events.includes('ROLLBACK'));
+      assert.strictEqual(events.includes('COMMIT'), false);
+      assert.ok(events.includes('RELEASE'));
+    } finally {
+      pool.query = origQuery;
+      pool.getConnection = origGetConn;
+    }
+  });
+
+  test('FIX-20: QC BKM (Analisa Kualitas Biji Kopi Mentah) parsing, relasi truk, scanner, dan integrasi Flow 9 GBB', async () => {
+    const { parseQcBkmRow } = require('../server/services/qcBkmSyncService');
+    const { queryQcBkmForDeliveries } = require('../server/services/qcBkmQueryService');
+    const { scanQcBkmRows } = require('../server/services/scannerQcBkmEngine');
+    const { getGbbFlow } = require('../server/services/gbbService');
+
+    const raw = new Array(40).fill('');
+    raw[0] = 'AR-20261221-552'; raw[1] = '5'; raw[2] = '12'; raw[3] = '21/12/2026';
+    raw[4] = 'BE 8624 AAU'; raw[5] = 'PT LDC INDONESIA '; raw[6] = '18 LT'; raw[7] = '475';
+    raw[9] = 'Tidak Ada'; raw[10] = 'Normal'; raw[11] = 'Normal';
+    raw[12] = '11,24'; raw[13] = '11,64'; raw[14] = '11,44'; raw[15] = '11,54';
+    raw[16] = '73,75%'; raw[17] = '0,53%'; raw[37] = '221,26'; raw[38] = 'DITERIMA';
+    const parsed = parseQcBkmRow(raw);
+    assert.strictEqual(parsed[0], 'AR-20261221-552');
+    assert.strictEqual(parsed[3], '2026-12-21');
+    assert.strictEqual(parsed[15], 11.54);
+    assert.strictEqual(parsed[16], '73.75%');
+    assert.strictEqual(parsed[17], '0.53%');
+    assert.strictEqual(parsed[38], 'DITERIMA');
+    assert.strictEqual(parseQcBkmRow(['', '', '', '', '', '', '']), null);
+
+    // Relasi normalisasi spasi plat nomor (BE8624AAU <-> BE 8624 AAU)
+    const mockDb = {
+      query: async (sql) => {
+        if (String(sql).includes('CREATE TABLE')) return [{}];
+        return [[{
+          id: 552, sheet_row: 553, no_kedatangan: 'AR-20261221-552', tgl_iso: '2026-12-21', tanggal: '21/12/2026',
+          no_kendaraan: 'BE 8624 AAU', jenis_kopi: '18 LT', serangga_hidup: 'Tidak Ada', biji_berbau: 'Normal',
+          warna: 'Normal', rata_rata_kadar_air: '11.54', biji_ok_pct: '73.75%', kadar_kotoran_fm_pct: '0.53%', status: 'DITERIMA',
+        }]];
+      },
+    };
+    const bkm = await queryQcBkmForDeliveries([{ tgl: '21/12/2026', no_pol: 'BE8624AAU', jenis_kopi: '18LT' }], mockDb);
+    assert.strictEqual(bkm.serangga_hidup, 'Tidak Ada');
+    assert.strictEqual(bkm.biji_ok, '73.75%');
+    assert.strictEqual(bkm.fm, '0.53%');
+    assert.strictEqual(bkm.status, 'DITERIMA');
+
+    // Scanner mendeteksi tanggal rusak & plat kosong sambil mengabaikan baris kosong
+    const scanRes = scanQcBkmRows([raw, ['AR-BAD', '1', '12', 'bukan-tgl', '', 'SUP', '18 LT', '', '', '', '', '', '', '', '', '', '', '', ...new Array(22).fill('')]], { todayStr: '2026-12-22' });
+    assert.strictEqual(scanRes.totalRowsScanned, 2);
+    assert.ok(scanRes.issues.some((i) => i.column === 'Tanggal'));
+    assert.ok(scanRes.issues.some((i) => i.column === 'No. Kendaraan'));
+
+    // Integrasi getGbbFlow mengisi seluruh field Analisa Kualitas Biji Kopi Mentah
+    const gbb = await getGbbFlow(591, 2026, '18LT', '2026-12-21', ['1001'], {}, [{ tanggal_inload: '2026-12-21', shift: 'Shift 1', jenis_kopi: '18LT', no_palet: '1001' }], {
+      queryOutboundByUpbmKeys: async () => ({ outboundRows: [{ id_lot: 'LOT-1', id_permintaan: 'REQ-1', tgl_keluar: '21/12/2026', shift_keluar: 'SHIFT 1' }], matchStrategy: 'upbm_key_exact_palet' }),
+      queryInboundByLotIds: async () => [{ surat_jalan: 'SJ-1', tgl: '21/12/2026', supplier: 'PT LDC', no_pol: 'BE8624AAU', jenis_kopi: '18LT', total_kg: 28000, status_mutu: '100%', kadar_air: '11.5' }],
+      queryQcBkmForDeliveries: async () => bkm,
+    });
+    assert.strictEqual(gbb.serangga_hidup, 'Tidak Ada');
+    assert.strictEqual(gbb.biji_berbau, 'Normal');
+    assert.strictEqual(gbb.warna, 'Normal');
+    assert.strictEqual(gbb.biji_ok, '73.75%');
+    assert.strictEqual(gbb.fm, '0.53%');
+    assert.strictEqual(gbb.status, 'DITERIMA');
+    assert.strictEqual(gbb.qc_bkm_rows.length, 1);
   });
 
 });

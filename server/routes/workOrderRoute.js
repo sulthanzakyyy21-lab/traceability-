@@ -18,7 +18,7 @@ router.get('/', async (req, res) => {
 
 router.post('/', verifyToken, requireRole('admin'), async (req, res) => {
   try {
-    if (String(req.body?.status || '').toLowerCase() === 'completed') {
+    if (String(req.body?.status || '').toLowerCase() === 'completed' && String(req.body?.jenis || 'Backward') !== 'Forward') {
       const gate = await evaluateFlowPicGate(pool, {
         batch: req.body.noBatch || req.body.targetBatch,
         tahun: req.body.tahun || 2026,

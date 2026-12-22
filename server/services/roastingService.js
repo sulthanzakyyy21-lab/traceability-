@@ -1,8 +1,10 @@
 const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { formatDT, uniqueJoin } = require('../utils/traceHelpers');
-const { filterConsistentBeanType } = require('../utils/roastingFilterHelper');
+const { selectBestRoastingMachines } = require('../utils/roastingFilterHelper');
 const { computeMassBalance } = require('../utils/transferKopiHelper');
+const { enrichUpbmRowsWithLot } = require('./upbmLotEnricher');
+const { toIsoDate, selectUpbmCyclesForRoasting, formatUpbmInloadTime } = require('../utils/upbmSelectionHelper');
 
 async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, packingOutputKg, batch, options = {}) {
   if (!siloNumbers || siloNumbers.length === 0 || !extractionStartStr) {
@@ -12,32 +14,41 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
   try {
     const siloPlaceholders = siloNumbers.map(() => '?').join(', ');
     const roastingTables = [
-      { name: 'roasting_probat', machine: 'PRB' },
-      { name: 'roasting_scolari_1', machine: 'SCL 1' },
-      { name: 'roasting_scolari_2', machine: 'SCL 2' },
+      { name: 'roasting_probat', machine: 'PRB', machineName: 'Probat' },
+      { name: 'roasting_scolari_1', machine: 'SCL 1', machineName: 'Scolari 1' },
+      { name: 'roasting_scolari_2', machine: 'SCL 2', machineName: 'Scolari 2' },
     ];
-    let roastRows = [], matchedMachine = 'PRB', matchedTable = 'roasting_probat';
 
-    for (const t of roastingTables) {
-      let [rows] = await pool.query(
+    const candidates = await Promise.all(roastingTables.map(async (t) => {
+      const [rows48] = await pool.query(
         `SELECT * FROM \`${t.name}\` WHERE CAST(\`Silo Degassing\` AS UNSIGNED) IN (${siloPlaceholders})
          AND Stamp >= DATE_SUB(?, INTERVAL 48 HOUR) AND Stamp <= ? ORDER BY Stamp ASC`,
         [...siloNumbers, extractionStartStr, extractionStartStr]
       );
-      if (rows.length === 0) {
-        [rows] = await pool.query(
-          `SELECT * FROM \`${t.name}\` WHERE CAST(\`Silo Degassing\` AS UNSIGNED) IN (${siloPlaceholders})
+      return { ...t, rows48, rows96: [] };
+    }));
+
+    const found48Silos = new Set(candidates.flatMap((c) => c.rows48.map((r) => parseInt(String(r['Silo Degassing'] || '').replace(/\D+/g, ''), 10))));
+    const missingSilos = siloNumbers.filter((s) => !found48Silos.has(Number(s)));
+    if (missingSilos.length > 0) {
+      const mPh = missingSilos.map(() => '?').join(', ');
+      await Promise.all(candidates.map(async (c) => {
+        const [rows96] = await pool.query(
+          `SELECT * FROM \`${c.name}\` WHERE CAST(\`Silo Degassing\` AS UNSIGNED) IN (${mPh})
            AND Stamp >= DATE_SUB(?, INTERVAL 96 HOUR) AND Stamp <= ? ORDER BY Stamp ASC`,
-          [...siloNumbers, extractionStartStr, extractionStartStr]
+          [...missingSilos, extractionStartStr, extractionStartStr]
         );
-      }
-      if (rows.length > 0) {
-        roastRows = filterConsistentBeanType(rows);
-        matchedMachine = t.machine;
-        matchedTable = t.name;
-        break;
-      }
+        c.rows96 = rows96;
+      }));
     }
+
+    const { combinedRows: roastRows, machineTables: rawMachineTables } = selectBestRoastingMachines(siloNumbers, candidates);
+    const machineTables = rawMachineTables.map((m) => ({
+      ...m,
+      columns: TABLE_COLUMNS_MAP[m.table] || TABLE_COLUMNS_MAP['roasting_probat'] || [],
+    }));
+    const matchedMachine = machineTables.map((m) => m.machine).join(' & ') || 'PRB';
+    const matchedTable = machineTables[0]?.table || 'roasting_probat';
 
     if (roastRows.length === 0) {
       return {
@@ -81,6 +92,7 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
       jenis_biji_mentah: jenisKopi.join(', ') || null, silo_cell_terpakai: siloCellDisplay || null,
       total_kopi_mentah_kg: null, total_kopi_matang_kg: null, yield_roasting: '', yield_roasting_num: null,
       columns: TABLE_COLUMNS_MAP[matchedTable] || TABLE_COLUMNS_MAP['roasting_probat'] || [], raw_rows: roastRows,
+      machine_tables: machineTables,
     };
 
     // UPBM data derived pure from MySQL tables (upbm_pengisian_silo)
@@ -89,62 +101,31 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
 
     if (usedSiloCells.length > 0) {
       try {
-        const firstRoastDate = roastRows[0].Tanggal || roastRows[0].Stamp;
-        const firstRoastDateStr = String(firstRoastDate).split('T')[0].split(' ')[0];
-        const rawClean = (jenisKopi[0] || 'SK').replace(/\s+/g, '').replace(/^[0]+/, '').toUpperCase();
+        const firstRoastDateStr = toIsoDate(roastRows[0].Tanggal || roastRows[0].Stamp);
+        const lastRoastDateStr = toIsoDate(roastRows[roastRows.length - 1].Tanggal || roastRows[roastRows.length - 1].Stamp) || firstRoastDateStr;
 
-        const [psRows] = await pool.query(
-          `SELECT * FROM upbm_pengisian_silo 
-           WHERE silo_cell IN (?) 
-             AND (
-               (tanggal_inload = DATE_SUB(DATE(?), INTERVAL 1 DAY))
-               OR (tanggal_inload = DATE(?) AND jam_selesai <= '12:00:00')
-             )
-             AND REPLACE(UPPER(jenis_kopi), ' ', '') LIKE ?
-           ORDER BY tanggal_inload ASC, stamp_waktu ASC, jam_mulai ASC`,
-          [usedSiloCells, firstRoastDateStr, firstRoastDateStr, `%${rawClean}%`]
+        const [candidateUpbm] = await pool.query(
+          `SELECT * FROM upbm_pengisian_silo
+           WHERE silo_cell IN (?)
+             AND tanggal_inload >= DATE_SUB(DATE(?), INTERVAL 3 DAY)
+             AND tanggal_inload <= DATE(?)
+           ORDER BY tanggal_inload ASC, jam_mulai ASC, id ASC`,
+          [usedSiloCells, firstRoastDateStr, lastRoastDateStr]
         );
 
+        const psRows = selectUpbmCyclesForRoasting(roastRows, candidateUpbm);
         if (psRows.length > 0) {
-          upbmRawRows = psRows;
+          upbmRawRows = await enrichUpbmRowsWithLot(psRows, pool.promise ? pool.promise() : pool);
           upbmPalets = [...new Set(psRows.map((p) => p.no_palet).filter(Boolean))];
-
-          const formatDmy = (iso) => {
-            const p = String(iso || '').split('-');
-            return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
-          };
-
-          const byDate = {};
+          const formatDmy = (iso) => { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; };
           psRows.forEach((r) => {
-            if (!byDate[r.tanggal_inload]) byDate[r.tanggal_inload] = [];
-            byDate[r.tanggal_inload].push(r);
-
             if (r.no_palet) {
-              const p = String(r.tanggal_inload || '').split('-');
-              const ddmmyyyy = p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : r.tanggal_inload;
-              const k = `${ddmmyyyy} ${r.shift || ''}`.trim();
+              const k = `${formatDmy(toIsoDate(r.tanggal_inload))} ${r.shift || ''}`.trim();
               if (!paletShiftMap[r.no_palet]) paletShiftMap[r.no_palet] = [];
               if (!paletShiftMap[r.no_palet].includes(k)) paletShiftMap[r.no_palet].push(k);
             }
           });
-
-          const dateKeys = Object.keys(byDate).sort();
-          const runs = dateKeys.map((d, idx) => {
-            const dRows = byDate[d];
-            const first = dRows[0];
-            const last = dRows[dRows.length - 1];
-            const jAwal = String(first.jam_mulai || '').slice(0, 5);
-            const jAkhir = String(last.jam_selesai || '').slice(0, 5);
-            // If shift 3 started after midnight from the previous production day
-            let dStartStr = formatDmy(d);
-            if (first.shift === 'Shift 3' && idx > 0) {
-              const prevDate = dateKeys[idx - 1];
-              dStartStr = formatDmy(prevDate);
-            }
-            return `${dStartStr} ${first.shift || ''} ${jAwal} - ${formatDmy(d)} ${last.shift || ''} ${jAkhir}`.replace(/\s+/g, ' ').trim();
-          });
-
-          upbmInloadTime = runs.length > 2 ? runs.slice(0, 2).join(' & ') : (runs.length > 0 ? runs.join(' & ') : null);
+          upbmInloadTime = formatUpbmInloadTime(psRows);
         }
       } catch (_) {}
     }

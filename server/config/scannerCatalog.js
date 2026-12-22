@@ -1,5 +1,6 @@
 const {
   DEFAULT_PA_SHEET_ID,
+  DEFAULT_QC_BKM_SHEET_ID,
   DEFAULT_QC_SHEETS,
   DEFAULT_PROD_SHEETS,
   PROD_TABLE_MAP,
@@ -26,38 +27,23 @@ const ROASTING_KEYS = [
 ];
 
 const UPBM_META = {
-  upbm_data_kopi_mentah: {
-    label: 'Data Inload Kopi Mentah UPBM',
-    sheetName: 'Cheklist Data Kopi Mentah',
-    sheetId: DEFAULT_PROD_SHEETS.roasting,
-    division: 'RMW',
-    pic: 'RMW',
-  },
-  upbm_pengisian_silo: {
-    label: 'Laporan Pengisian Silo UPBM',
-    sheetName: 'Checklist Laporan Pengisian Silo',
-    sheetId: DEFAULT_PROD_SHEETS.roasting,
-    division: 'Produksi',
-    pic: 'Produksi',
-  },
+  upbm_data_kopi_mentah: { label: 'Data Inload Kopi Mentah UPBM', sheetName: 'Cheklist Data Kopi Mentah', sheetId: DEFAULT_PROD_SHEETS.roasting, division: 'RMW', pic: 'RMW' },
+  upbm_pengisian_silo: { label: 'Laporan Pengisian Silo UPBM', sheetName: 'Checklist Laporan Pengisian Silo', sheetId: DEFAULT_PROD_SHEETS.roasting, division: 'Produksi', pic: 'Produksi' },
 };
 
 const GBB_META = {
-  gbb_penerimaan: {
-    label: 'Penerimaan Kopi Mentah',
-    sheetName: 'INPUT_PENERIMAAN_KOPI',
-    sheetId: DEFAULT_GBB_SHEET_ID,
-  },
-  gbb_transaksi_keluar: {
-    label: 'Pengeluaran ke UPBM',
-    sheetName: 'INPUT_TRANSAKSI_KELUAR',
-    sheetId: DEFAULT_GBB_SHEET_ID,
-  },
+  gbb_penerimaan: { label: 'Penerimaan Kopi Mentah', sheetName: 'INPUT_PENERIMAAN_KOPI', sheetId: DEFAULT_GBB_SHEET_ID },
+  gbb_transaksi_keluar: { label: 'Pengeluaran ke UPBM', sheetName: 'INPUT_TRANSAKSI_KELUAR', sheetId: DEFAULT_GBB_SHEET_ID },
 };
 
 const FGW_META = {
   fgw_distribusi: { label: 'Distribusi Finished Goods (FGW)', sheetName: 'DATABASE' },
   fgw_incoming_kemas: { label: 'Incoming & Pengeluaran Bahan Kemas (FGW)', sheetName: 'DATA KEMAS PACKING' },
+};
+
+const TRANSFER_KOPI_META = {
+  transfer_kopi_t1: { label: 'Transfer Kopi Goreng - Tower 1', sheetName: 'Sheet1', tower: 'Tower 1' },
+  transfer_kopi_t2: { label: 'Transfer Kopi Goreng - Tower 2', sheetName: 'Sheet1', tower: 'Tower 2' },
 };
 
 function buildSheetUrl(sheetId, gid) {
@@ -126,6 +112,20 @@ function buildCatalog() {
     }
   }
 
+  items.push({
+    key: 'qc_bkm',
+    label: TABLE_METADATA.qc_bkm?.label || 'QC Analisa Biji Kopi Mentah (BKM)',
+    division: 'QC',
+    pic: 'QC',
+    tower: 'Non-Tower',
+    pipeline: 'qc_bkm',
+    sheetId: DEFAULT_QC_BKM_SHEET_ID,
+    sheetName: 'BKM',
+    gid: getTableGid('qc_bkm'),
+    sheetUrl: buildSheetUrl(DEFAULT_QC_BKM_SHEET_ID, getTableGid('qc_bkm')),
+    isQc: true,
+  });
+
   for (const [key, meta] of Object.entries(PA_TABLE_METADATA)) {
     items.push({
       key,
@@ -144,19 +144,7 @@ function buildCatalog() {
 
   for (const [key, info] of Object.entries(GBB_META)) {
     const gid = getTableGid(key);
-    items.push({
-      key,
-      label: info.label,
-      division: 'RMW',
-      pic: 'RMW',
-      tower: 'Non-Tower',
-      pipeline: 'gbb',
-      sheetId: info.sheetId,
-      sheetName: info.sheetName,
-      gid,
-      sheetUrl: buildSheetUrl(info.sheetId, gid),
-      isQc: false,
-    });
+    items.push({ key, label: info.label, division: 'RMW', pic: 'RMW', tower: 'Non-Tower', pipeline: 'gbb', sheetId: info.sheetId, sheetName: info.sheetName, gid, sheetUrl: buildSheetUrl(info.sheetId, gid), isQc: false });
   }
 
   for (const [key, info] of Object.entries(UPBM_META)) {
@@ -169,10 +157,10 @@ function buildCatalog() {
   }
 
   for (const [key, info] of Object.entries(FGW_META)) {
-    items.push({
-      key, label: info.label, division: 'FGW', pic: 'FGW', tower: 'Non-Tower',
-      pipeline: 'fgw', sheetId: null, sheetName: info.sheetName, gid: null, sheetUrl: null, isQc: false,
-    });
+    items.push({ key, label: info.label, division: 'FGW', pic: 'FGW', tower: 'Non-Tower', pipeline: 'fgw', sheetId: null, sheetName: info.sheetName, gid: null, sheetUrl: null, isQc: false });
+  }
+  for (const [key, info] of Object.entries(TRANSFER_KOPI_META)) {
+    items.push({ key, label: info.label, division: 'Produksi', pic: 'Produksi', tower: info.tower, pipeline: 'transfer_kopi', sheetId: null, sheetName: info.sheetName, gid: null, sheetUrl: null, isQc: false });
   }
 
   return items;

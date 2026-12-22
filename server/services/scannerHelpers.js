@@ -76,7 +76,7 @@ function parseBatchNumber(val) {
 function isRealNonEmptyValue(val) {
   if (val === null || val === undefined) return false;
   const s = String(val).trim();
-  if (!s || s === '-' || s === '0' || s === '00:00:00' || s === '0:00:00') return false;
+  if (!s || s === '-' || /^0+(?:[.,]0+)?\s*%?$/.test(s) || s === '00:00:00' || s === '0:00:00') return false;
   if (s.startsWith('=') || s.startsWith('1899') || s.startsWith('1900') || s.startsWith('0000-00-00')) return false;
   if (s.startsWith('30/12/1899') || s.startsWith('12/30/1899') || s.startsWith('00/01/1900') || s.startsWith('1/0/1900')) return false;
   if (s === '1/0/00' || s === '0/0/00' || s.includes('/00/')) return false;
@@ -130,21 +130,30 @@ function getTodayWibDateString() {
 function parseNormalizedDate(val) {
   if (val === null || val === undefined || val === '') return null;
   if (val instanceof Date && !isNaN(val.getTime())) {
-    return `${val.getFullYear()}-${pad2(val.getMonth() + 1)}-${pad2(val.getDate())}`;
+    const y = val.getFullYear();
+    if (y < 2000 || y > 2035) return null;
+    return `${y}-${pad2(val.getMonth() + 1)}-${pad2(val.getDate())}`;
   }
   const num = typeof val === 'number' ? val : (/^\d{5}(\.\d+)?$/.test(String(val).trim()) ? parseFloat(String(val).trim()) : NaN);
   if (!isNaN(num) && num >= 40000 && num <= 55000) {
     const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+    const y = d.getUTCFullYear();
+    if (y < 2000 || y > 2035) return null;
     return d.toISOString().slice(0, 10);
   }
   const s = String(val).trim();
   if (!s || s.startsWith('=') || isCorruptedDateString(s)) return null;
   const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-  if (iso) return `${iso[1]}-${pad2(iso[2])}-${pad2(iso[3])}`;
+  if (iso) {
+    const y = parseInt(iso[1], 10);
+    if (y < 2000 || y > 2035) return null;
+    return `${iso[1]}-${pad2(iso[2])}-${pad2(iso[3])}`;
+  }
   const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
   if (dmy) {
     let p1 = parseInt(dmy[1], 10), p2 = parseInt(dmy[2], 10), yr = parseInt(dmy[3], 10);
     if (yr < 100) yr = 2000 + yr;
+    if (yr < 2000 || yr > 2035) return null;
     if (p1 > 12 && p2 <= 12) return `${yr}-${pad2(p2)}-${pad2(p1)}`;
     if (p1 <= 12 && p2 > 12) return `${yr}-${pad2(p1)}-${pad2(p2)}`;
     if (p1 <= 31 && p2 <= 12) return `${yr}-${pad2(p2)}-${pad2(p1)}`;

@@ -13,13 +13,14 @@ const {
 
 function parseGbbDate(val) {
   if (val === null || val === undefined || val === '') return null;
+  if (val instanceof Date && !isNaN(val.getTime())) return parseNormalizedDate(val);
   if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val.trim())) return val.trim().split('T')[0];
-  const num = typeof val === 'number' ? val : parseFloat(String(val));
+  const num = typeof val === 'number' ? val : (/^\d{5}(\.\d+)?$/.test(String(val).trim()) ? parseFloat(String(val).trim()) : NaN);
   if (!isNaN(num) && num >= 40000 && num <= 55000) {
-    const d = new Date(Math.floor(num - 25569) * 86400 * 1000);
+    const d = new Date(Math.round((num - 25569) * 86400 * 1000));
     return d.toISOString().split('T')[0];
   }
-  return null;
+  return parseNormalizedDate(val);
 }
 
 function scanGbbTable(item, workbook) {
@@ -69,24 +70,27 @@ function scanGbbTable(item, workbook) {
     if (rowYear) lastSeenYear = rowYear;
     const effYear = rowYear || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
     if (effYear === null || effYear < MIN_SCAN_YEAR) continue;
-    if (effDate && effDate >= todayStr) continue;
+    const hasRawDate = isRealNonEmptyValue(r[dateIdx]);
+    const isTodayOrFuture = (normDate && normDate >= todayStr)
+      || (!normDate && !hasRawDate && fErrs.length === 0 && lastSeenDate && lastSeenDate >= todayStr);
+    if (isTodayOrFuture) continue;
 
     totalRowsScanned++;
     for (const fe of fErrs) {
-      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', fe.col, fe.raw, `Kesalahan rumus spreadsheet (${fe.raw}) pada ${fe.col}.`, fe.colLetter, effYear));
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', fe.col, fe.raw, `Error rumus (${fe.raw})`, fe.colLetter, effYear));
     }
     if (nonEmpty < 2) continue;
 
     const keyVal = r[0] !== undefined && r[0] !== null ? String(r[0]).trim() : '';
     if (!keyVal) {
-      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', keyColLabel, r[0], `Kolom kunci ${keyColLabel} kosong — baris dilewati saat sinkronisasi database.`, 'A', effYear));
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', keyColLabel, r[0], `${keyColLabel} kosong`, 'A', effYear));
     }
 
     if (!parsedDate) {
       const rawD = r[dateIdx];
       const msg = isCorruptedDateString(rawD)
-        ? `Format ${dateColLabel} rusak ("${rawD}").`
-        : (rawD ? `Format ${dateColLabel} tidak valid ("${rawD}").` : `Kolom ${dateColLabel} kosong.`);
+        ? `Format ${dateColLabel} rusak ("${rawD}")`
+        : (rawD ? `Format ${dateColLabel} tidak valid ("${rawD}")` : `${dateColLabel} kosong`);
       issues.push(makeIssue(item, item.sheetName, excelRow, 'error', dateColLabel, rawD, msg, XLSX.utils.encode_col(dateIdx), effYear));
     }
 
@@ -94,7 +98,7 @@ function scanGbbTable(item, workbook) {
     if (rawWeight !== undefined && rawWeight !== null && String(rawWeight).trim() !== '' && String(rawWeight).trim() !== '-' && !isSpreadsheetFormulaError(rawWeight)) {
       const wNum = parseFloat(String(rawWeight).replace(',', '.'));
       if (isNaN(wNum)) {
-        issues.push(makeIssue(item, item.sheetName, excelRow, 'warning', weightColLabel, rawWeight, `Nilai ${weightColLabel} bukan angka ("${rawWeight}").`, XLSX.utils.encode_col(weightIdx), effYear));
+        issues.push(makeIssue(item, item.sheetName, excelRow, 'warning', weightColLabel, rawWeight, `${weightColLabel} bukan angka ("${rawWeight}")`, XLSX.utils.encode_col(weightIdx), effYear));
       }
     }
   }

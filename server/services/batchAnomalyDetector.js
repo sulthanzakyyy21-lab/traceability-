@@ -70,7 +70,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
     if (res.status === 'formula') continue;
     if (res.status === 'empty') {
       if (entry.meaningfulCount >= 3) {
-        emitBatchIssue(entry, 'error', colName, entry.rawBatch, 'Nomor Batch kosong pada baris aktif — baris gagal masuk pelacakan batch.', bLetter, null);
+        emitBatchIssue(entry, 'error', colName, entry.rawBatch, 'Nomor Batch kosong', bLetter, null);
       }
       continue;
     }
@@ -78,7 +78,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
       const ctx = resolveNeighborContext(prevBatch, nextBatches, entry.rawBatch);
       emitBatchIssue(
         entry, 'error', colName, entry.rawBatch,
-        `Format nomor batch tidak valid ("${entry.rawBatch}") — kemungkinan salah ketik nomor batch.`,
+        `Format Batch tidak valid ("${entry.rawBatch}")`,
         bLetter, ctx
       );
       continue;
@@ -94,7 +94,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
       if (diffDown > 0 && diffDown <= 30) {
         emitBatchIssue(
           entry, 'error', colName, entry.rawBatch,
-          `Urutan Batch mundur (Batch ${bNum} setelah Batch ${prevBatch}) — periksa salah ketik nomor batch.`,
+          `Urutan batch mundur (Batch ${bNum} setelah ${prevBatch})`,
           bLetter, String(bNum)
         );
       } else if (diffDown > 30) {
@@ -103,7 +103,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
         if (immediateBack || backCount >= 2) {
           emitBatchIssue(
             entry, 'error', colName, entry.rawBatch,
-            `Nomor Batch anjlok drastis ke ${bNum} di tengah urutan ${prevBatch} — kemungkinan salah ketik nomor batch.`,
+            `Batch di luar urutan (${bNum} setelah ${prevBatch})`,
             bLetter, `${bNum},${prevBatch}`
           );
           continue;
@@ -116,7 +116,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
           if (returnedBelow === prevBatch) ctxSet.add(String(prevBatch));
           emitBatchIssue(
             entry, 'error', colName, entry.rawBatch,
-            `Nomor Batch melompat ke ${bNum} mendahului Batch ${returnedBelow} (setelah ${prevBatch}) — kemungkinan salah ketik nomor batch.`,
+            `Batch melompat ke ${bNum} (sebelum ${returnedBelow})`,
             bLetter, [...ctxSet].join(',')
           );
           continue;
@@ -127,7 +127,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
           const ctx = [String(bNum), ...missed].join(',');
           emitBatchIssue(
             entry, 'error', colName, entry.rawBatch,
-            `Nomor Batch melompat dari ${prevBatch} ke ${bNum} (terlewat Batch ${missed.join(', ')}) — pabrik tidak skip batch, periksa salah ketik atau baris hilang.`,
+            `Batch melompat dari ${prevBatch} ke ${bNum}`,
             bLetter, ctx
           );
         } else {
@@ -136,7 +136,7 @@ function analyzeBatchSequence(entries, columns, batchColIdx, colMapping, emitBat
           if (immediateBack || backCount >= 2) {
             emitBatchIssue(
               entry, 'error', colName, entry.rawBatch,
-              `Nomor Batch melonjak drastis ke ${bNum} di tengah urutan ${prevBatch} — kemungkinan salah ketik nomor batch.`,
+              `Batch di luar urutan (${bNum} setelah ${prevBatch})`,
               bLetter, `${bNum},${prevBatch}`
             );
             continue;

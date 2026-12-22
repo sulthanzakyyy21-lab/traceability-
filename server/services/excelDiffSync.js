@@ -56,40 +56,6 @@ async function computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums,
     }
   }
 
-  const toInsert = [];
-  const toUpdateRows = [];
-  const canDelete = fullSheetSync && allowDelete && !hasRejectedRows;
-  if (fullSheetSync && !canDelete && unmatchedInserts.length > 0) {
-    const unclaimedBySheetRow = new Map();
-    for (const bucket of sigBuckets.values()) {
-      for (const er of bucket) {
-        const sr = Number(er.sheet_row);
-        if (Number.isFinite(sr) && sr > 0) {
-          if (!unclaimedBySheetRow.has(sr)) unclaimedBySheetRow.set(sr, []);
-          unclaimedBySheetRow.get(sr).push(er);
-        }
-      }
-    }
-    for (const item of unmatchedInserts) {
-      const sr = Number(item.sheetRow);
-      const srBucket = Number.isFinite(sr) && sr > 0 ? unclaimedBySheetRow.get(sr) : null;
-      if (srBucket && srBucket.length > 0) {
-        const target = srBucket.shift();
-        toUpdateRows.push({ id: target.id, values: item.values, sheetRow: sr });
-        const sigKey = buildSignature(target, columns);
-        const sb = sigBuckets.get(sigKey);
-        if (sb) {
-          const idx = sb.findIndex((r) => r.id === target.id);
-          if (idx !== -1) sb.splice(idx, 1);
-        }
-      } else {
-        toInsert.push(item);
-      }
-    }
-  } else {
-    toInsert.push(...unmatchedInserts);
-  }
-
   let toDeleteIds = [];
   if (fullSheetSync && allowDelete && !hasRejectedRows && rowsToProcess.length > 0) {
     const dateIndices = findDateColIndices(columns);
@@ -136,6 +102,35 @@ async function computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums,
         toDeleteIds = candidateDeletes;
       }
     }
+  }
+
+  const deletedSet = new Set(toDeleteIds);
+  const toInsert = [];
+  const toUpdateRows = [];
+  if (fullSheetSync && unmatchedInserts.length > 0) {
+    const unclaimedBySheetRow = new Map();
+    for (const bucket of sigBuckets.values()) {
+      for (const er of bucket) {
+        if (deletedSet.has(er.id)) continue;
+        const sr = Number(er.sheet_row);
+        if (Number.isFinite(sr) && sr > 0) {
+          if (!unclaimedBySheetRow.has(sr)) unclaimedBySheetRow.set(sr, []);
+          unclaimedBySheetRow.get(sr).push(er);
+        }
+      }
+    }
+    for (const item of unmatchedInserts) {
+      const sr = Number(item.sheetRow);
+      const srBucket = Number.isFinite(sr) && sr > 0 ? unclaimedBySheetRow.get(sr) : null;
+      if (srBucket && srBucket.length > 0) {
+        const target = srBucket.shift();
+        toUpdateRows.push({ id: target.id, values: item.values, sheetRow: sr });
+      } else {
+        toInsert.push(item);
+      }
+    }
+  } else {
+    toInsert.push(...unmatchedInserts);
   }
 
   return { toInsert, toUpdateRows, toDeleteIds, sheetRowUpdates, dbDuplicates };

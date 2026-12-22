@@ -68,8 +68,8 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '15mb' }));
-app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+app.use(express.json({ limit: '35mb' }));
+app.use(express.urlencoded({ extended: true, limit: '35mb' }));
 
 // Serve static frontend files (Dual-Running: /app for React, / for stable fallback)
 // The React preview has no scoped session handling: route users to the authenticated workspace.

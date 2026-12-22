@@ -57,7 +57,6 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
   }
 
   const wb = xlsx.read(buffer, { type: 'buffer', cellDates: true, cellNF: true, cellText: true });
-  hashCache[targetId] = bufHash;
 
   const results = [];
   let imported = 0;
@@ -93,6 +92,7 @@ async function syncTowerTables(towerKey, customSheetId, hashCache = {}, force = 
   }
 
   if (!isCancelled?.() && results.length > 0 && results.every((r) => r.success)) {
+    hashCache[targetId] = bufHash;
     await saveSheetModifiedTime(targetId, driveCheck.modifiedTime);
   }
   return { tower: towerKey, sheetId: targetId, results, imported, duplicates };

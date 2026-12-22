@@ -39,7 +39,7 @@ function excelValueToString(val) {
     let y = dObj.getFullYear();
     if (y === 1899 || y === 1900) return `${pad(dObj.getHours())}:${pad(dObj.getMinutes())}:${pad(dObj.getSeconds())}`;
     if (y === 2055) y = 2025;
-    if (y > 2030 || y < 2000) y = new Date().getFullYear();
+    if (y > 2035 || y < 2000) return null;
     const mo = pad(dObj.getMonth() + 1), d = pad(dObj.getDate());
     const finalH = pad(dObj.getHours()), finalMi = pad(dObj.getMinutes()), finalS = pad(dObj.getSeconds());
     if (finalH === '00' && finalMi === '00' && dObj.getSeconds() <= 15) {
@@ -62,7 +62,7 @@ function excelValueToString(val) {
     const rest = dateMatch[4] ? dateMatch[4].trim() : '';
     if (yr < 100) yr = 2000 + yr;
     if (yr === 2055) yr = 2025;
-    if (yr < 2000 || yr > 2035) yr = new Date().getFullYear();
+    if (yr < 2000 || yr > 2035) return null;
     const isMMDD = (p1 <= 12 && p2 > 12);
     const day = isMMDD ? p2 : p1;
     const month = isMMDD ? p1 : p2;

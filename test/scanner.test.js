@@ -12,23 +12,30 @@ const { TABLE_COLUMNS_MAP } = require('../server/tableConfig');
 
 describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
-  test('SCAN-1: Katalog mencakup tepat 53 tabel dalam 5 divisi (termasuk FGW & Printer Label) dengan PIC sesuai Data Explorer', () => {
-    assert.strictEqual(SCANNER_CATALOG.length, 53, 'Katalog harus mencakup tepat 53 tabel');
+  test('SCAN-1: Katalog mencakup tepat 56 tabel dalam 5 divisi (termasuk FGW, Printer Label, Transfer Kopi T1/T2, & QC BKM)', () => {
+    assert.strictEqual(SCANNER_CATALOG.length, 56, 'Katalog harus mencakup tepat 56 tabel');
     assert.deepStrictEqual(DIVISIONS, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const byDiv = {};
     for (const item of SCANNER_CATALOG) {
       byDiv[item.division] = (byDiv[item.division] || 0) + 1;
-      if (item.pipeline !== 'fgw') {
+      if (item.pipeline !== 'fgw' && item.pipeline !== 'transfer_kopi') {
         assert.ok(item.sheetUrl && item.sheetUrl.startsWith('https://docs.google.com/spreadsheets/d/'), `sheetUrl wajib valid untuk ${item.key}`);
       }
     }
 
-    assert.strictEqual(byDiv.Produksi, 18);
-    assert.strictEqual(byDiv.QC, 22);
+    assert.strictEqual(byDiv.Produksi, 20);
+    assert.strictEqual(byDiv.QC, 23);
     assert.strictEqual(byDiv.PA, 8);
     assert.strictEqual(byDiv.RMW, 3);
     assert.strictEqual(byDiv.FGW, 2);
+
+    assert.strictEqual(SCANNER_CATALOG_MAP.qc_bkm.pic, 'QC');
+    assert.strictEqual(SCANNER_CATALOG_MAP.qc_bkm.pipeline, 'qc_bkm');
+
+    assert.strictEqual(SCANNER_CATALOG_MAP.transfer_kopi_t1.pic, 'Produksi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.transfer_kopi_t1.pipeline, 'transfer_kopi');
+    assert.strictEqual(SCANNER_CATALOG_MAP.transfer_kopi_t2.pic, 'Produksi');
 
     assert.strictEqual(SCANNER_CATALOG_MAP.dryer_tower_1.pic, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.roasting_probat.pic, 'Produksi');
@@ -46,10 +53,10 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(SCANNER_CATALOG_MAP.fgw_incoming_kemas.pic, 'FGW');
   });
 
-  test('SCAN-2: Resolve scope mendukung Semua (53), per divisi, dan per 1 tabel spesifik', () => {
-    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 53);
-    assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 22);
-    assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 18);
+  test('SCAN-2: Resolve scope mendukung Semua (56), per divisi, dan per 1 tabel spesifik', () => {
+    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 56);
+    assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 23);
+    assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 20);
     assert.strictEqual(resolveTargetItems({ division: 'RMW' }).length, 3);
     assert.strictEqual(resolveTargetItems({ division: 'FGW' }).length, 2);
     const single = resolveTargetItems({ tableName: 'packing_tower_1' });
@@ -435,11 +442,11 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
     assert.strictEqual((await req(null, '/catalog')).status, 401);
     const adminCat = await (await req(1, '/catalog')).json();
-    assert.strictEqual(adminCat.totalTables, 53);
+    assert.strictEqual(adminCat.totalTables, 56);
     assert.deepStrictEqual(adminCat.divisions, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const qcCat = await (await req(2, '/catalog')).json();
-    assert.strictEqual(qcCat.totalTables, 22);
+    assert.strictEqual(qcCat.totalTables, 23);
     assert.deepStrictEqual(qcCat.divisions, ['QC']);
 
     const fgwCat = await (await req(3, '/catalog')).json();
@@ -675,6 +682,186 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.ok(res.issues.some((x) => x.excel_row === 4 && x.batch_context === '462' && x.reason.includes('tidak valid')));
     assert.ok(res.issues.some((x) => x.excel_row === 5 && x.batch_context === '462' && x.reason.includes('tanggal')));
     assert.ok(res.issues.some((x) => x.excel_row === 6 && x.batch_context === '462' && x.reason.includes('#VALUE!')));
+  });
+
+  test('SCAN-22: Akurasi FGW issue_year/cutoff/split-batch, parseTime >=24:00, GBB DMY date, & Transfer Kopi T1/T2', () => {
+    const { scanFgwRows } = require('../server/services/scannerFgwEngine');
+    const { parseTime } = require('../server/services/roastingDataMapper');
+    const { scanTransferKopiRows } = require('../server/services/scannerTransferKopiEngine');
+
+    assert.strictEqual(parseTime(1), '00:00:00');
+    assert.strictEqual(parseTime(1.0034722222222223), '00:05:00');
+    assert.strictEqual(parseTime(1.9777777777777779), '23:28:00');
+    assert.strictEqual(parseTime(25.275), null);
+
+    const fgwSplit = scanFgwRows(SCANNER_CATALOG_MAP.fgw_distribusi, [
+      { _rowNo: 28519, tanggal_produksi: '2026-05-09', batch: 'A188/26', nama_barang: 'SIC 18 T', jumlah_in_box: 4, jumlah_out_box: 4, sisa_box: 10, tanggal_keluar: '2026-07-18', no_sj: 'FGW/26/VII/043', tujuan: 'SJA 1', stock: 'HABIS' },
+      { _rowNo: 28520, tanggal_produksi: '2026-12-14', batch: '', nama_barang: 'SIC 18 T', jumlah_in_box: 10, jumlah_out_box: 0, sisa_box: 10, stock: 'ADA' },
+    ], 'DATABASE', '2026-12-14');
+    assert.strictEqual(fgwSplit.totalRowsScanned, 1, 'Baris hari H harus dilewati cutoff');
+    assert.strictEqual(fgwSplit.issues.length, 0, 'Baris split-batch HABIS tidak boleh false positive');
+
+    const fgwYr = scanFgwRows(SCANNER_CATALOG_MAP.fgw_distribusi, [
+      { _rowNo: 10, tanggal_produksi: '2026-05-09', batch: '', nama_barang: 'SIC 18 T', jumlah_in_box: 10, jumlah_out_box: 0, sisa_box: 10, stock: 'ADA' },
+    ], 'DATABASE', '2026-12-14');
+    assert.strictEqual(fgwYr.issues[0].issue_year, 2026, 'issue_year FGW harus terisi benar (bukan null)');
+
+    const gbbWb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(gbbWb, xlsx.utils.aoa_to_sheet([
+      ['id_lot', 'tanggal_masuk', 'gudang', 'id_lokasi', 'no_lot', 'jenis_kopi', 'kadar_air', 'no_pol', 'supplier', 'no_palet', 'unused', 'karung', 'bruto', 'netto'],
+      ['LOT-DMY', '14/06/2026', 'G1', 'L1', '1', 'Robusta', '12', 'L1', 'SupA', 'P1', '', '50', '3000', '2950'],
+    ]), 'INPUT_PENERIMAAN_KOPI');
+    const gbbRes = scanGbbTable(SCANNER_CATALOG_MAP.gbb_penerimaan, gbbWb);
+    assert.strictEqual(gbbRes.issues.length, 0, 'Tanggal DD/MM/YYYY di GBB harus valid');
+
+    const tkRes = scanTransferKopiRows(SCANNER_CATALOG_MAP.transfer_kopi_t1, [
+      { id: 1, sheet_row: 2, tanggal: '2026-10-10', jam: '08:00:00', sumber: '2', tujuan: '1', berat: 100.5 },
+      { id: 2, sheet_row: 3, tanggal: '2026-10-10', jam: null, sumber: '2', tujuan: '2', berat: 0 },
+      { id: 3, sheet_row: 4, tanggal: '2026-12-14', jam: null, sumber: '2', tujuan: '1', berat: 0 },
+    ], 'Sheet1', '2026-12-14');
+    assert.strictEqual(tkRes.totalRowsScanned, 2);
+    assert.ok(tkRes.issues.some((x) => x.excel_row === 3 && x.column_name === 'berat' && x.severity === 'error'));
+    assert.ok(tkRes.issues.some((x) => x.excel_row === 3 && x.column_name === 'tujuan' && x.severity === 'error'));
+
+    const meshCols = TABLE_COLUMNS_MAP.qc_mesh_t1;
+    const mkMesh = (stamp, tgl, batch, p1, p2, p3) => {
+      const r = new Array(meshCols.length).fill('');
+      r[0] = stamp; r[2] = tgl; r[4] = batch;
+      r[16] = p1; r[17] = p2; r[18] = p3;
+      return r;
+    };
+    const wbMesh = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbMesh, xlsx.utils.aoa_to_sheet([
+      meshCols,
+      mkMesh('2026-12-10 08:00:00', '2026-12-10', 'A530/26', '10.00%', '80.00%', '10.00%'),
+      mkMesh('1/0/1900 0:00:00', '', '', '0.00%', '0.00%', '0.00%'),
+      mkMesh('1/0/1900 0:00:00', '', '', '0.00', '0,00%', '0%'),
+    ]), 'Mesh');
+    const meshRes = scanExcelTable(SCANNER_CATALOG_MAP.qc_mesh_t1, wbMesh);
+    assert.strictEqual(meshRes.totalRowsScanned, 1, 'Baris ekor template 0.00%/0.00 dengan Stamp 1/0/1900 wajib diabaikan');
+    assert.strictEqual(meshRes.issues.length, 0);
+
+    const pCols = TABLE_COLUMNS_MAP.packing_tower_1;
+    const mkPack = (tgl, waktu, batch, prod, okBox, holdBox) => {
+      const r = new Array(pCols.length).fill('');
+      r[0] = `${tgl} ${waktu}`; r[1] = tgl; r[2] = waktu; r[3] = 'SUPANDI'; r[4] = 'Shift 3'; r[5] = 'Team C';
+      r[6] = batch; r[8] = prod; r[9] = okBox; r[10] = holdBox;
+      return r;
+    };
+    const wbPack = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbPack, xlsx.utils.aoa_to_sheet([
+      pCols,
+      mkPack('2026-12-13', '21:00:00', '542', 'SIC 25 BR', '17', '0'),
+      mkPack('2026-12-13', '22:00:00', '', '', '', '0'),                // Jam Stop Packing (output 0) -> tidak error
+      mkPack('2026-12-13', '23:00:00', '', 'SIC 25 BR', '0', '0'),      // Jam Stop Packing (output 0) -> tidak error
+      mkPack('2026-12-14', '04:00:00', '', 'SIC 25 BR', '7', '0'),      // Ada output 7 box tapi Batch kosong -> ERROR
+      mkPack('2026-12-14', '05:00:00', '542', 'SIC 25 BR', '13', '0'),
+    ]), 'Laporan Hasil Produksi - T1');
+    const packRes = scanExcelTable(SCANNER_CATALOG_MAP.packing_tower_1, wbPack);
+    assert.strictEqual(packRes.issues.length, 1, 'Hanya baris dengan output > 0 tanpa batch yang boleh error');
+    assert.strictEqual(packRes.issues[0].excel_row, 5);
+
+    const extCols = TABLE_COLUMNS_MAP.extraction_tower_1;
+    const mkExt = (id, tgl, batch, mode, deg, perc, aromaAmt, ket) => {
+      const r = new Array(extCols.length).fill('');
+      r[0] = id; r[1] = `${tgl} 08:00:00`; r[2] = tgl; r[3] = 'Shift 1'; r[4] = 'Team A';
+      r[5] = batch; r[6] = mode; r[7] = deg; r[8] = perc; r[11] = aromaAmt; r[extCols.length - 1] = ket;
+      return r;
+    };
+    const wbExt = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbExt, xlsx.utils.aoa_to_sheet([
+      extCols,
+      mkExt('1', '2026-11-10', '500', 'IC2', '1', '1', '2000', ''),
+      mkExt('2', '2026-11-10', '', 'STOP', 'Stop', 'Stop', '', 'STOP TOTAL'), // Stop event -> tidak error
+      mkExt('3', '2026-11-10', '', 'IC2', '1', '1', '2219', ''),              // Ada hasil ekstrak tapi batch kosong -> ERROR
+      mkExt('4', '2026-11-10', '501', 'IC2', '1', '1', '2100', ''),
+    ]), 'Checklist Hasil Ekstraksi');
+    const extRes = scanExcelTable(SCANNER_CATALOG_MAP.extraction_tower_1, wbExt);
+    assert.strictEqual(extRes.issues.length, 1, 'Hanya baris ekstraksi ber-output tanpa batch yang boleh error');
+    assert.strictEqual(extRes.issues[0].excel_row, 4);
+
+    const evCols = TABLE_COLUMNS_MAP.evaporation_tower_1;
+    const mkEv = (tgl, batch, sepTank, tsSep, ket) => {
+      const r = new Array(evCols.length).fill('');
+      r[0] = `${tgl} 08:00:00`; r[1] = tgl; r[2] = 'Shift 1'; r[3] = 'Team A'; r[4] = batch;
+      r[6] = sepTank; r[8] = tsSep; r[18] = ket;
+      return r;
+    };
+    const wbEv = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wbEv, xlsx.utils.aoa_to_sheet([
+      evCols,
+      mkEv('2026-11-10', '500', 'C01', '11.2', ''),
+      mkEv('2026-11-10', '', 'CIP', '', 'change mode'),  // CIP -> tidak error
+      mkEv('2026-11-10', '', 'H20', '', ''),             // H20 -> tidak error
+      mkEv('2026-11-10', '', 'C0800', '11.25', ''),      // Produksi nyata tanpa batch -> ERROR
+      mkEv('2026-11-10', '501', 'C02', '11.0', ''),
+    ]), 'Checklist Hasil Evaporasi');
+    const evRes = scanExcelTable(SCANNER_CATALOG_MAP.evaporation_tower_1, wbEv);
+    assert.strictEqual(evRes.issues.length, 1, 'Hanya baris evaporasi produk nyata tanpa batch yang boleh error');
+    assert.strictEqual(evRes.issues[0].excel_row, 5);
+  });
+
+  test('SCAN-23: Tahun rusak (mis. 17/12/2825) tidak pernah diubah paksa menjadi tahun sekarang dan wajib tertangkap Scanner', () => {
+    const { excelValueToString } = require('../server/utils/excelDateHelper');
+    assert.strictEqual(excelValueToString('17/12/2825'), null);
+    assert.strictEqual(excelValueToString(new Date(2825, 11, 17, 23, 59, 0)), null);
+    assert.strictEqual(excelValueToString('17/12/2025'), '2025-12-17');
+
+    const pCols = TABLE_COLUMNS_MAP.packing_tower_2;
+    const mkP = (tgl, nama, batch, box) => {
+      const r = new Array(pCols.length).fill('');
+      r[0] = `${tgl} 23:00:00`; r[1] = tgl; r[2] = '23:00:00'; r[3] = nama; r[4] = 'Shift 3'; r[5] = 'Team D'; r[6] = batch; r[7] = '221'; r[8] = 'SIC 18 C1'; r[9] = box;
+      return r;
+    };
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([
+      pCols,
+      mkP('17/12/2025', 'EKO', '580', 30),
+      mkP('17/12/2825', 'ANANG ZK', '580', 28), // Row 3: typo tahun 2825
+      mkP('18/12/2025', 'ANANG ZK', '580', 28),
+    ]), 'Laporan Hasil Produksi - T2');
+    const res = scanExcelTable(SCANNER_CATALOG_MAP.packing_tower_2, wb);
+    const dateErr = res.issues.find((i) => i.excel_row === 3 && i.severity === 'error');
+    assert.ok(dateErr, 'Baris dengan tahun rusak 17/12/2825 wajib tertangkap sebagai Error Kritis');
+    assert.ok(dateErr.reason.includes('17/12/2825'));
+  });
+
+  test('SCAN-24: Tabel PA (FWT) dengan 2 kolom terisi (Tanggal & Waktu + 1 parameter harian/mingguan) valid saat scan & import', () => {
+    const { parseSheetRowsWithRejections } = require('../server/utils/importRejectionLogger');
+    const { excelValueToString } = require('../server/utils/excelDateHelper');
+    const excelCellToString = (cell) => (cell ? excelValueToString(cell.v) : null);
+    const fwtItem = SCANNER_CATALOG_MAP.pa_fwt_t1;
+    const fwtCols = TABLE_COLUMNS_MAP.pa_fwt_t1;
+
+    const mkFwt = (ts, ph, kesadahan, noted) => {
+      const r = new Array(fwtCols.length).fill('');
+      r[0] = ts;
+      if (ph !== undefined) r[1] = ph;
+      if (kesadahan !== undefined) r[4] = kesadahan;
+      if (noted !== undefined) r[fwtCols.length - 1] = noted;
+      return r;
+    };
+
+    const wb = xlsx.utils.book_new();
+    const sheet = xlsx.utils.aoa_to_sheet([
+      fwtCols,
+      mkFwt('2026-06-15 08:00:00', '7.2'),            // Row 2: 2 kolom (Tanggal & Waktu + pH) -> VALID
+      mkFwt('2026-06-15 10:00:00', undefined, '45'),  // Row 3: 2 kolom (Tanggal & Waktu + Kesadahan mingguan) -> VALID
+      mkFwt('2026-06-15 12:00:00'),                   // Row 4: 1 kolom (hanya Tanggal & Waktu) -> warning minimal 2
+    ]);
+    xlsx.utils.book_append_sheet(wb, sheet, fwtItem.sheetName);
+
+    const scanRes = scanExcelTable(fwtItem, wb);
+    assert.strictEqual(scanRes.issues.length, 0, 'Baris FWT dengan 2 kolom terisi tidak boleh memicu warning dan baris timestamp-only dilewati sebagai template');
+
+    const colMapping = fwtCols.map((_, idx) => idx);
+    const { incomingRows, rejectedRows } = parseSheetRowsWithRejections(sheet, fwtCols, colMapping, 1, 3, {
+      xlsx,
+      isPa: true,
+      excelCellToString,
+    });
+    assert.strictEqual(incomingRows.length, 2, 'Dua baris FWT dengan 2 kolom terisi wajib lolos import');
+    assert.strictEqual(rejectedRows.length, 0, 'Tidak boleh ada penolakan import untuk baris FWT valid 2 kolom');
   });
 
 });

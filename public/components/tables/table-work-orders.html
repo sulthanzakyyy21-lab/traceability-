@@ -53,8 +53,16 @@
 
                 <!-- TARGET BATCH / BAHAN -->
                 <td class="py-3.5 px-3 whitespace-nowrap">
-                  <span class="font-extrabold text-teal-800">{{ s.noBatch || s.targetBatch || s.forward?.namaBahan || '-' }}</span>
-                  <span class="text-slate-400 ml-1">(Tower {{ s.tower || 1 }} &bull; {{ s.tahun || '2026' }})</span>
+                  <template v-if="s.jenis === 'Forward'">
+                    <span class="font-extrabold text-teal-800">{{ s.forward?.namaBahan || ('Biji Kopi Mentah ' + (s.forward?.jenisKopi || s.noBatch || '-')) }}</span>
+                    <span class="block text-[11px] text-slate-500">
+                      {{ s.forward?.supplierBahan || s.forward?.supplier || '-' }} &bull; {{ s.forward?.tglKedatangan || s.forward?.tanggalDmy || s.forward?.tanggalMasuk || '-' }}<template v-if="s.forward?.noPol"> &bull; {{ s.forward.noPol }}</template>
+                    </span>
+                  </template>
+                  <template v-else>
+                    <span class="font-extrabold text-teal-800">{{ s.noBatch || s.targetBatch || s.forward?.namaBahan || '-' }}</span>
+                    <span class="text-slate-400 ml-1">(Tower {{ s.tower || 1 }} &bull; {{ s.tahun || '2026' }})</span>
+                  </template>
                 </td>
 
                 <!-- SCENARIO CASE (Dari DB MySQL work_orders.scenario) -->

@@ -13,12 +13,11 @@ function computeExpectedSyncCount(division = 'all', tower = 'all') {
       if ((activeTower === 'non-tower' || activeTower === 'nontower') && cfg.tower !== 'Non-Tower') continue;
       count++;
     }
-    if (activeTower === 'all' || activeTower === 'both') count += 4;
-    else if (activeTower === '1' || activeTower === '2') count += 2;
   }
   if (division === 'all' || division === 'qc') {
-    const towers = (tower === 'all' || tower === 'both') ? ['1', '2'] : [String(tower)];
+    const towers = (activeTower === 'all' || activeTower === 'both') ? ['1', '2'] : ((activeTower === '1' || activeTower === '2') ? [activeTower] : []);
     for (const t of towers) count += (QC_TABLES_BY_TOWER[t] || []).length;
+    if (['all', 'both', 'non-tower', 'nontower'].includes(activeTower) || division === 'qc') count += 1;
   }
   if (division === 'all' || division === 'pa') {
     for (const meta of Object.values(PA_TABLE_METADATA)) {
@@ -63,12 +62,16 @@ async function hasEmptyTablesInScope(division, tower) {
       }
     }
     if (division === 'all' || division === 'qc') {
-      const towers = (tower === 'all' || tower === 'both') ? ['1', '2'] : [String(tower)];
+      const towers = (activeTower === 'all' || activeTower === 'both') ? ['1', '2'] : ((activeTower === '1' || activeTower === '2') ? [activeTower] : []);
       for (const t of towers) {
         for (const tbl of (QC_TABLES_BY_TOWER[t] || [])) {
           const [r] = await pool.query(`SELECT 1 FROM \`${tbl}\` LIMIT 1`);
           if (r.length === 0) return true;
         }
+      }
+      if (['all', 'both', 'non-tower', 'nontower'].includes(activeTower) || division === 'qc') {
+        const [r] = await pool.query('SELECT 1 FROM `qc_bkm` LIMIT 1');
+        if (r.length === 0) return true;
       }
     }
     if (division === 'all' || division === 'pa') {

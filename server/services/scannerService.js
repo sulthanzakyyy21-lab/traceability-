@@ -8,22 +8,13 @@ const { scanRoastingTable, scanUpbmTable } = require('./scannerRoastingUpbmEngin
 const { scanPrinterLabelTable } = require('./scannerPrinterLabelEngine');
 const { scanGbbTable } = require('./scannerGbbEngine');
 const { scanFgwFromDatabase } = require('./scannerFgwEngine');
+const { scanTransferKopiFromDatabase } = require('./scannerTransferKopiEngine');
+const { scanQcBkmTable } = require('./scannerQcBkmEngine');
 const {
-  saveTableScanResult,
-  loadPersistedScanResults,
-  clearPersistedScanResults,
+  saveTableScanResult, loadPersistedScanResults, clearPersistedScanResults,
 } = require('./scannerStorageService');
 
-let scanState = {
-  isScanning: false,
-  cancelling: false,
-  scope: null,
-  completedCount: 0,
-  totalCount: 0,
-  currentTable: null,
-  currentLabel: null,
-  startedAt: null,
-};
+let scanState = { isScanning: false, cancelling: false, scope: null, completedCount: 0, totalCount: 0, currentTable: null, currentLabel: null, startedAt: null };
 let scanCancelRequested = false;
 let scanAbortController = null;
 
@@ -75,9 +66,9 @@ async function runDataErrorScan(options = {}) {
 
   const targets = resolveTargetItems(options);
   if (!options.tableName && (!options.division || options.division === 'all')) {
-    await clearPersistedScanResults(null, false);
+    await clearPersistedScanResults(null, true);
   } else {
-    for (const t of targets) await clearPersistedScanResults(t.key, false);
+    for (const t of targets) await clearPersistedScanResults(t.key, true);
   }
   const startTime = Date.now();
   scanCancelRequested = false;
@@ -132,25 +123,25 @@ async function runDataErrorScan(options = {}) {
           res = scanGbbTable(item, gbbWbCache);
         } else if (item.pipeline === 'fgw') {
           res = await scanFgwFromDatabase(item);
+        } else if (item.pipeline === 'transfer_kopi') {
+          res = await scanTransferKopiFromDatabase(item);
+        } else if (item.pipeline === 'qc_bkm') {
+          res = await scanQcBkmTable(item, signal);
         }
 
         if (scanCancelRequested || signal.aborted) break;
 
-        const errCnt = (res.issues || []).filter((x) => x.severity === 'error').length;
-        const warnCnt = (res.issues || []).filter((x) => x.severity === 'warning').length;
-        scannedErrors += errCnt;
-        scannedWarnings += warnCnt;
-        if (errCnt > 0 || warnCnt > 0) affectedTables++;
-
-        await saveTableScanResult(item, {
+        const saved = await saveTableScanResult(item, {
           sheetName: res.sheetName,
           totalRowsScanned: res.totalRowsScanned,
           issues: res.issues,
           failed: false,
-          message: errCnt === 0 && warnCnt === 0
-            ? `Bersih (${res.totalRowsScanned} baris dipindai sejak 2025).`
-            : `Ditemukan ${errCnt} error & ${warnCnt} peringatan dari ${res.totalRowsScanned} baris.`,
         });
+        const errCnt = saved?.errorCount || 0;
+        const warnCnt = saved?.warningCount || 0;
+        scannedErrors += errCnt;
+        scannedWarnings += warnCnt;
+        if (errCnt > 0 || warnCnt > 0) affectedTables++;
       } catch (tblErr) {
         if (scanCancelRequested || signal.aborted || tblErr?.name === 'AbortError') break;
         affectedTables++;
@@ -189,9 +180,4 @@ async function runDataErrorScan(options = {}) {
   }
 }
 
-module.exports = {
-  runDataErrorScan,
-  cancelDataErrorScan,
-  getScanProgress,
-  resolveTargetItems,
-};
+module.exports = { runDataErrorScan, cancelDataErrorScan, getScanProgress, resolveTargetItems };

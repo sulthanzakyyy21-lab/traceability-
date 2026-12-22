@@ -11,6 +11,14 @@ const EXPECTED_COLUMNS = [
   { name: 'admin_corrected_by', ddl: 'ADD COLUMN `admin_corrected_by` VARCHAR(50) NULL DEFAULT NULL AFTER `verified_by_produksi_username`' },
   { name: 'admin_corrected_at', ddl: 'ADD COLUMN `admin_corrected_at` DATETIME NULL DEFAULT NULL AFTER `admin_corrected_by`' },
   { name: 'admin_correction_note', ddl: 'ADD COLUMN `admin_correction_note` VARCHAR(255) NULL DEFAULT NULL AFTER `admin_corrected_at`' },
+  { name: 'no_coa', ddl: 'ADD COLUMN `no_coa` VARCHAR(100) NULL DEFAULT NULL AFTER `helper_packing`' },
+  { name: 'verifikasi_kendaraan', ddl: 'ADD COLUMN `verifikasi_kendaraan` VARCHAR(30) NULL DEFAULT NULL AFTER `no_coa`' },
+  { name: 'pic_qc', ddl: 'ADD COLUMN `pic_qc` VARCHAR(100) NULL DEFAULT NULL AFTER `pic_produksi`' },
+  { name: 'status_qc', ddl: 'ADD COLUMN `status_qc` VARCHAR(20) NOT NULL DEFAULT \'draft\' AFTER `status_produksi`' },
+  { name: 'verified_at_qc', ddl: 'ADD COLUMN `verified_at_qc` DATETIME NULL DEFAULT NULL AFTER `verified_at_produksi`' },
+  { name: 'verified_by_qc_user_id', ddl: 'ADD COLUMN `verified_by_qc_user_id` INT NULL DEFAULT NULL AFTER `verified_by_produksi_username`' },
+  { name: 'verified_by_qc_username', ddl: 'ADD COLUMN `verified_by_qc_username` VARCHAR(50) NULL DEFAULT NULL AFTER `verified_by_qc_user_id`' },
+  { name: 'manual_pics', ddl: 'ADD COLUMN `manual_pics` TEXT NULL DEFAULT NULL AFTER `admin_correction_note`' },
 ];
 
 async function migrateVerificationSchema() {

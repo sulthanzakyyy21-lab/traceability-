@@ -5,33 +5,33 @@
 ═════════════════════════════════════════════════════════════════════════ */
 
 html[data-div-theme="rmw"] {
-  --div-primary: #4D7C0F;
-  --div-primary-dark: #3F6212;
-  --div-primary-light: #65A30D;
-  --div-soft: #ECFCCB;
-  --div-soft-border: #BEF264;
-  --div-bg-tint: #F4F7EE;
-  --div-shadow: rgba(77, 124, 15, 0.34);
+  --div-primary: #7C3AED;
+  --div-primary-dark: #6D28D9;
+  --div-primary-light: #8B5CF6;
+  --div-soft: #EDE9FE;
+  --div-soft-border: #C4B5FD;
+  --div-bg-tint: #F5F3FF;
+  --div-shadow: rgba(124, 58, 237, 0.32);
 }
 
 html[data-div-theme="produksi"] {
-  --div-primary: #C2410C;
-  --div-primary-dark: #9A3412;
-  --div-primary-light: #EA580C;
-  --div-soft: #FFEDD5;
-  --div-soft-border: #FDBA74;
-  --div-bg-tint: #FBF1EA;
-  --div-shadow: rgba(194, 65, 12, 0.34);
+  --div-primary: #059669;
+  --div-primary-dark: #047857;
+  --div-primary-light: #10B981;
+  --div-soft: #D1FAE5;
+  --div-soft-border: #6EE7B7;
+  --div-bg-tint: #EFFAF4;
+  --div-shadow: rgba(5, 150, 105, 0.32);
 }
 
 html[data-div-theme="qc"] {
-  --div-primary: #0F766E;
-  --div-primary-dark: #115E59;
-  --div-primary-light: #14B8A6;
-  --div-soft: #CCFBF1;
-  --div-soft-border: #99F6E4;
-  --div-bg-tint: #EEF6F5;
-  --div-shadow: rgba(15, 118, 110, 0.34);
+  --div-primary: #D97706;
+  --div-primary-dark: #B45309;
+  --div-primary-light: #F59E0B;
+  --div-soft: #FEF3C7;
+  --div-soft-border: #FCD34D;
+  --div-bg-tint: #FDF9EE;
+  --div-shadow: rgba(217, 119, 6, 0.32);
 }
 
 html[data-div-theme="fgw"] {

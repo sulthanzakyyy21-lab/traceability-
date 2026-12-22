@@ -88,6 +88,8 @@ async function checkBatchErrorGate(batch, tower, tahun, dbPool = pool) {
         sheet_url: m.sheet_url,
         excel_row: m.excel_row,
         issue_year: m.issue_year,
+        batch_context: m.batch_context || null,
+        severity: m.severity || 'error',
         column_name: m.column_name,
         raw_value: m.raw_value,
         reason: m.reason,

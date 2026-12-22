@@ -1,15 +1,11 @@
 /**
- * specialSyncHelper.js
- * Helper bersama untuk UPBM, GBB, dan Roasting:
- * - Mengisi sheet_row agar nomor baris Data Explorer identik dengan Google Sheets.
- * - Melakukan rekonsiliasi/hapus baris usang bila key/data diedit di Sheet (Smart Diff Sync).
- * Standar SJA-PRAS v1.0: < 200 baris.
+ * specialSyncHelper.js — Smart Diff Sync + in-place update untuk UPBM, GBB, Roasting, Kemasan, Rework.
  */
 
 const pool = require('../db');
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { buildSignature } = require('./excelDeduplication');
-const { deleteStaleRows, applySheetRowUpdates } = require('./excelDiffSync');
+const { deleteStaleRows, applySheetRowUpdates, applyRowUpdates } = require('./excelDiffSync');
 const { parseNormalizedDate } = require('./scannerHelpers');
 
 function buildRowKey(rowOrObj, cols, keyIndices, isObj) {
@@ -81,8 +77,7 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
   }
 
   const incomingKeySet = new Set(keyIndices.length > 0 ? validRows.map((r) => buildRowKey(r, cols, keyIndices, false)) : []);
-  const toUpsert = [];
-  const sheetRowUpdates = [];
+  const unmatched = [], sheetRowUpdates = [];
 
   for (let i = 0; i < validRows.length; i++) {
     const sig = buildSignature(validRows[i], cols);
@@ -93,7 +88,7 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
         sheetRowUpdates.push({ id: matched.id, sheetRow: sheetNums[i] });
       }
     } else {
-      toUpsert.push({ values: validRows[i], sheetRow: sheetNums[i] });
+      unmatched.push({ values: validRows[i], sheetRow: sheetNums[i] });
     }
   }
 
@@ -104,13 +99,7 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
       if (fullSheetSync) {
         if (minWindowDate && maxWindowDate) {
           if (erDate) return erDate >= minWindowDate && erDate <= maxWindowDate;
-          return (
-            er.sheet_row != null &&
-            minValidRow != null &&
-            maxValidRow != null &&
-            Number(er.sheet_row) >= minValidRow &&
-            Number(er.sheet_row) <= maxValidRow
-          );
+          return er.sheet_row != null && minValidRow != null && maxValidRow != null && Number(er.sheet_row) >= minValidRow && Number(er.sheet_row) <= maxValidRow;
         }
         return !dateColName || (!erDate && er.sheet_row != null);
       }
@@ -136,15 +125,38 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
     }
   }
 
-  if (toUpsert.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {
+  const deletedSet = new Set(toDeleteIds);
+  const toUpsert = [], toUpdateRows = [];
+  if (unmatched.length > 0) {
+    const bySheetRow = new Map();
+    for (const bucket of sigBuckets.values()) {
+      for (const er of bucket) {
+        if (deletedSet.has(er.id)) continue;
+        const sr = Number(er.sheet_row);
+        if (Number.isFinite(sr) && sr > 0) {
+          if (!bySheetRow.has(sr)) bySheetRow.set(sr, []);
+          bySheetRow.get(sr).push(er);
+        }
+      }
+    }
+    for (const item of unmatched) {
+      const sr = Number(item.sheetRow);
+      const srBucket = Number.isFinite(sr) && sr > 0 ? bySheetRow.get(sr) : null;
+      if (srBucket && srBucket.length > 0) {
+        const target = srBucket.shift();
+        toUpdateRows.push({ id: target.id, values: item.values, sheetRow: sr });
+      } else {
+        toUpsert.push(item);
+      }
+    }
+  }
+
+  if (toUpsert.length === 0 && toUpdateRows.length === 0 && toDeleteIds.length === 0 && sheetRowUpdates.length === 0) {
     return { inserted: 0, updated: 0, deleted: 0, total: validRows.length };
   }
 
   const nonKeyCols = cols.filter((c) => !keyCols.includes(c));
-  const updateParts = [
-    ...nonKeyCols.map((c) => `\`${c}\` = COALESCE(VALUES(\`${c}\`), \`${tableName}\`.\`${c}\`)`),
-    '`sheet_row` = VALUES(`sheet_row`)',
-  ];
+  const updateParts = [...nonKeyCols.map((c) => `\`${c}\` = VALUES(\`${c}\`)`), '`sheet_row` = VALUES(`sheet_row`)'];
   const insertColSql = [...cols.map((c) => `\`${c}\``), '`sheet_row`'].join(', ');
 
   const conn = await pool.getConnection();
@@ -163,6 +175,7 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
       updated += Math.max(0, chunkUp);
     }
     await applySheetRowUpdates(conn, tableName, sheetRowUpdates);
+    updated += await applyRowUpdates(conn, tableName, cols, toUpdateRows);
     await conn.commit();
   } catch (err) {
     await conn.rollback();

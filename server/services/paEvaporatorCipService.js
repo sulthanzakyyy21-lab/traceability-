@@ -33,57 +33,29 @@ async function getEvaporatorCipChecklist(tower, targetDate) {
 
   try {
     const [rows] = await pool.query(
-      `SELECT * FROM \`${tbl}\` WHERE \`${dateCol}\` <= ? ORDER BY \`${dateCol}\` DESC, id DESC LIMIT 500`,
-      [cutoff]
+      `SELECT * FROM \`${tbl}\` WHERE (COALESCE(\`Stamp\`, \`${dateCol}\`) <= ? OR \`${dateCol}\` <= ?) AND (LOWER(\`Peralatan\`) LIKE '%evap%' OR LOWER(\`Peralatan\`) LIKE '%phe%') ORDER BY COALESCE(\`Stamp\`, \`${dateCol}\`) DESC, id DESC`,
+      [cutoff, cutoff]
     );
 
-    const evapRows = rows.filter(r => {
-      const p = cleanStr(r.Peralatan);
-      return EVAPORATOR_CHECKLIST.some(def => cleanStr(def.item) === p);
-    });
-
-    if (evapRows.length === 0) {
-      return {
-        tower: isT2 ? 'Tower 2' : 'Tower 1',
-        plantName: isT2 ? 'Plant 2' : 'Plant 1',
-        tableName: tbl,
-        totalItems: EVAPORATOR_CHECKLIST.length,
-        recordedItems: 0,
-        latestCipDate: '-',
-        averages: null,
-        items: EVAPORATOR_CHECKLIST.map(def => ({
-          no: def.no,
-          item: def.item,
-          peralatan: def.item,
-          floor: def.floor,
-          tanggal: '-',
-          teamGroup: '-',
-          waktu: '-',
-          waktuCip: '-',
-          samplingKe: '1',
-          visual: 'OK',
-          phLab: '-',
-          conductivity: '-',
-          swabResult: '-',
-          phInline: '-',
-          verifikasiTangki: '-',
-          status: 'Belum tercatat'
-        }))
-      };
-    }
-
-    const latestEvapRow = evapRows[0];
-    const latestDateTime = new Date(latestEvapRow.Stamp || latestEvapRow[dateCol]).getTime();
-
-    const sessionRows = evapRows.filter(r => {
-      const dt = new Date(r.Stamp || r[dateCol]).getTime();
-      return Math.abs(latestDateTime - dt) <= 36 * 3600 * 1000;
-    });
+    const hasSwab = (v) => {
+      if (v === null || v === undefined) return false;
+      const s = String(v).trim();
+      if (!s || s === '-' || s === '0') return false;
+      const n = parseFloat(s.replace(',', '.'));
+      return isNaN(n) ? true : n > 0;
+    };
+    const getRowDate = (r) => (!isT2 && r && r.Stamp) ? r.Stamp : (r[dateCol] || r.Stamp);
 
     let recordedCount = 0;
+    const foundDates = [];
     const items = EVAPORATOR_CHECKLIST.map(def => {
-      const matched = sessionRows.filter(r => cleanStr(r.Peralatan) === cleanStr(def.item));
-      if (matched.length === 0) {
+      const matched = rows.filter(r => cleanStr(r.Peralatan) === cleanStr(def.item));
+      const row = matched.find(r => parseFloat(r['pH Lab']) > 0 && parseFloat(r.Conductivity) > 0)
+        || matched.find(r => parseFloat(r['pH Lab']) > 0 || parseFloat(r.Conductivity) > 0)
+        || matched[0]
+        || null;
+
+      if (!row) {
         return {
           no: def.no,
           item: def.item,
@@ -93,8 +65,8 @@ async function getEvaporatorCipChecklist(tower, targetDate) {
           teamGroup: '-',
           waktu: '-',
           waktuCip: '-',
-          samplingKe: '1',
-          visual: 'OK',
+          samplingKe: '-',
+          visual: '-',
           phLab: '-',
           conductivity: '-',
           swabResult: '-',
@@ -105,9 +77,9 @@ async function getEvaporatorCipChecklist(tower, targetDate) {
       }
 
       recordedCount++;
-      const row = matched[0];
       const timeVal = row.Waktu ? String(row.Waktu).slice(0, 5) : '';
-      const datePart = formatDmy(row.Stamp || row[dateCol]).slice(0, 10);
+      const datePart = formatDmy(getRowDate(row)).slice(0, 10);
+      foundDates.push(datePart);
 
       return {
         no: def.no,
@@ -118,18 +90,19 @@ async function getEvaporatorCipChecklist(tower, targetDate) {
         teamGroup: '-',
         waktu: timeVal || '-',
         waktuCip: timeVal ? `${datePart} ${timeVal}` : datePart,
-        samplingKe: '1',
-        visual: 'OK',
+        samplingKe: '-',
+        visual: '-',
         phLab: parseFloat(row['pH Lab']) > 0 ? String(row['pH Lab']) : '-',
         conductivity: parseFloat(row.Conductivity) > 0 ? String(row.Conductivity) : '-',
-        swabResult: (row.Swab !== null && row.Swab !== undefined && row.Swab !== '' && row.Swab !== '0') ? String(row.Swab) : '-',
+        swabResult: hasSwab(row.Swab) ? String(row.Swab) : '-',
         phInline: parseFloat(row['pH in line']) > 0 ? String(row['pH in line']) : '-',
         verifikasiTangki: '-',
+        sheetRow: row.sheet_row || null,
         status: 'OK'
       };
     });
 
-    const latestDatePart = formatDmy(latestEvapRow.Stamp || latestEvapRow[dateCol]).slice(0, 10);
+    const latestDatePart = foundDates.find(d => d && d !== '-') || '-';
 
     return {
       tower: isT2 ? 'Tower 2' : 'Tower 1',

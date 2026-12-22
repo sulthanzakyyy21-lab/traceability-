@@ -1,6 +1,7 @@
 window.SJA_ACCESS_MATRIX = {
   roles: [
     { key: 'admin', label: 'Super Admin', short: 'Admin', scope: 'Administrasi, Sync, Explorer & Setting' },
+    { key: 'manager_all', label: 'Manager (Semua Divisi)', short: 'Manager', scope: 'Persetujuan Checklist Semua Divisi (Produksi, QC, PA, FGW, RMW)' },
     { key: 'produksi', label: 'Produksi', short: 'Produksi', scope: 'Traceability + Pemeriksaan Blok Produksi' },
     { key: 'qc', label: 'Analis QC', short: 'QC', scope: 'Traceability + Pemeriksaan Blok QC' },
     { key: 'pa', label: 'Analis PA', short: 'PA', scope: 'Traceability + Pemeriksaan Blok PA' },
@@ -28,7 +29,7 @@ window.SJA_ACCESS_MATRIX = {
         admin: { level: 'limited', text: 'Pantau status' },
         staff: { level: 'scoped', text: 'Dept. sendiri' },
         spv: { level: 'scoped', text: 'Dept. sendiri' },
-        manager: { level: 'scoped', text: 'Dept. sendiri (Tinjau)' },
+        manager: { level: 'full', text: 'Semua Divisi (Tinjau)' },
         viewer: { level: 'limited', text: 'Status semua' }
       }
     },
@@ -44,13 +45,13 @@ window.SJA_ACCESS_MATRIX = {
       }
     },
     {
-      module: 'Pemeriksaan Tahap 2: Setujui / Kembalikan Blok PIC',
-      endpoint: 'POST /api/review/:unit (approve / return)',
+      module: 'Pemeriksaan Tahap 2: Setujui / Kembalikan Checklist Divisi (1 Klik)',
+      endpoint: 'POST /api/review/division (approve / return)',
       access: {
         admin: { level: 'none', text: 'Tidak' },
         staff: { level: 'none', text: 'Tidak' },
         spv: { level: 'none', text: 'Tidak' },
-        manager: { level: 'scoped', text: 'Akun berbeda pengaju' },
+        manager: { level: 'full', text: 'Semua Divisi (1 klik / per blok)' },
         viewer: { level: 'none', text: 'Tidak' }
       }
     },
@@ -61,7 +62,7 @@ window.SJA_ACCESS_MATRIX = {
         admin: { level: 'full', text: 'Semua Area' },
         staff: { level: 'scoped', text: 'Area sendiri' },
         spv: { level: 'scoped', text: 'Area sendiri' },
-        manager: { level: 'scoped', text: 'Area sendiri' },
+        manager: { level: 'full', text: 'Semua Area' },
         viewer: { level: 'none', text: 'Terkunci' }
       }
     },
@@ -106,27 +107,27 @@ window.SJA_ACCESS_MATRIX = {
       label: 'Produksi',
       units: 'Packing, Rework, Dryer, Evaporation, Extraction (disahkan) · Roasting, UPBM, Mass Balance (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa bukti & ajukan ke Manager',
-      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
-      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
+      staff: 'Isi parameter, periksa bukti & ajukan ke Manager',
+      spv: 'Isi parameter, periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: '1 klik Setujui Checklist Divisi / Kembalikan (tanpa edit parameter)'
     },
     {
       role: 'qc',
       label: 'Analis QC',
       units: 'Packing, Rework, Dryer, Evaporation, Extraction (disahkan) · Distribusi, Roasting, Incoming Bahan/Kemas (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa bukti & ajukan ke Manager',
-      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
-      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
+      staff: 'Isi parameter, periksa bukti & ajukan ke Manager',
+      spv: 'Isi parameter, periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: '1 klik Setujui Checklist Divisi / Kembalikan (tanpa edit parameter)'
     },
     {
       role: 'pa',
       label: 'Analis PA',
       units: 'Packing, Rework, Dryer, Evaporation, Extraction (tanggal packing) · Water Process (SOP belum sah)',
       hasSource: true,
-      staff: 'Periksa bukti & ajukan ke Manager',
-      spv: 'Periksa bukti & ajukan ke Manager (hak sama Staff)',
-      manager: 'Keputusan kedua: setujui / kembalikan (akun berbeda)'
+      staff: 'Isi parameter, periksa bukti & ajukan ke Manager',
+      spv: 'Isi parameter, periksa bukti & ajukan ke Manager (hak sama Staff)',
+      manager: '1 klik Setujui Checklist Divisi / Kembalikan (tanpa edit parameter)'
     },
     {
       role: 'fgw',
@@ -135,7 +136,7 @@ window.SJA_ACCESS_MATRIX = {
       hasSource: true,
       staff: 'Periksa Distribusi & ajukan ke Manager',
       spv: 'Periksa Distribusi & ajukan ke Manager',
-      manager: 'Setujui / kembalikan Distribusi (akun berbeda)'
+      manager: '1 klik Setujui Checklist FGW / Kembalikan (akun berbeda)'
     },
     {
       role: 'rmw',
@@ -150,11 +151,14 @@ window.SJA_ACCESS_MATRIX = {
 
   summarizeRole(role, jobLevel) {
     if (role === 'admin') return 'Akses Penuh Administrasi, Sync, Explorer & Setting';
+    if (role === 'manager_all' || jobLevel === 'manager') {
+      return 'Manager (Semua Divisi) · Tinjau bukti MySQL & setujui/kembalikan checklist seluruh divisi (Produksi, QC, PA, FGW, RMW)';
+    }
     if (role === 'viewer') return 'Lihat Traceability Lengkap & Pantau Status Semua Blok (Tanpa Mutasi)';
     const div = this.divisionMatrix.find((d) => d.role === role);
     if (!div) return 'Peran tidak dikenali';
     if (!jobLevel) return `${div.label} · Jabatan belum ditetapkan (Aksi pemeriksaan terkunci)`;
-    const lvlAction = jobLevel === 'staff' ? div.staff : jobLevel === 'spv' ? div.spv : div.manager;
+    const lvlAction = jobLevel === 'staff' ? div.staff : div.spv;
     return `Traceability Lengkap + ${div.label}: ${lvlAction}`;
   }
 };

@@ -22,11 +22,11 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_dryer_vf2_brix'] = avg(vf2Rows, 'Brix (°brix)');
     qcMap['qc_dryer_vf2_ph'] = avg(vf2Rows, ['pH', 'Ph']);
     qcMap['qc_dryer_vf2_floating'] = avg(vf2Rows, 'Floating Particles', 0);
-    qcMap['qc_dryer_vf2_wangi'] = avg(vf2Rows, 'Cup Test Wangi', 1);
-    qcMap['qc_dryer_vf2_pahit'] = avg(vf2Rows, 'Cup Test Pahit', 1);
-    qcMap['qc_dryer_vf2_asam'] = avg(vf2Rows, 'Cup Test Asam', 1);
-    qcMap['qc_dryer_vf2_body'] = avg(vf2Rows, 'Cup Test Body', 1);
-    qcMap['qc_dryer_vf2_sepat'] = avg(vf2Rows, 'Cup Test Sepet', 1);
+    qcMap['qc_dryer_vf2_wangi'] = avg(vf2Rows, 'Cup Test Wangi', 2, true);
+    qcMap['qc_dryer_vf2_pahit'] = avg(vf2Rows, 'Cup Test Pahit', 2, true);
+    qcMap['qc_dryer_vf2_asam'] = avg(vf2Rows, 'Cup Test Asam', 2, true);
+    qcMap['qc_dryer_vf2_body'] = avg(vf2Rows, 'Cup Test Body', 2, true);
+    qcMap['qc_dryer_vf2_sepat'] = avg(vf2Rows, 'Cup Test Sepet', 2, true);
     qcMap['qc_dryer_vf2_pic'] = allDryerPic;
   }
 
@@ -46,11 +46,11 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_packing_floating'] = avg(allDryerRows, 'Floating Particles', 0);
     qcMap['qc_packing_fluidity'] = getUniqueVal(allDryerRows, 'Fluidity') || '-';
     qcMap['qc_packing_solubility'] = avg(allDryerRows, 'Solubility (s)');
-    qcMap['qc_packing_wangi'] = avg(allDryerRows, 'Cup Test Wangi', 1);
-    qcMap['qc_packing_pahit'] = avg(allDryerRows, 'Cup Test Pahit', 1);
-    qcMap['qc_packing_asam'] = avg(allDryerRows, 'Cup Test Asam', 1);
-    qcMap['qc_packing_body'] = avg(allDryerRows, 'Cup Test Body', 1);
-    qcMap['qc_packing_sepat'] = avg(allDryerRows, 'Cup Test Sepet', 1);
+    qcMap['qc_packing_wangi'] = avg(allDryerRows, 'Cup Test Wangi', 2, true);
+    qcMap['qc_packing_pahit'] = avg(allDryerRows, 'Cup Test Pahit', 2, true);
+    qcMap['qc_packing_asam'] = avg(allDryerRows, 'Cup Test Asam', 2, true);
+    qcMap['qc_packing_body'] = avg(allDryerRows, 'Cup Test Body', 2, true);
+    qcMap['qc_packing_sepat'] = avg(allDryerRows, 'Cup Test Sepet', 2, true);
 
     // Particle Size Mesh per kolom
     const meshCols = [
@@ -87,9 +87,9 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_evap_viskositas'] = '-';
     qcMap['qc_evap_density'] = avg(evapRows, 'Density (g/L)', 0);
     qcMap['qc_evap_screening'] = avg(evapRows, 'Screening Test', 0);
-    qcMap['qc_evap_wangi'] = avg(evapRows, 'Cup Test Wangi', 1);
-    qcMap['qc_evap_pahit'] = avg(evapRows, 'Cup Test Pahit', 2);
-    qcMap['qc_evap_asam'] = avg(evapRows, 'Cup Test Asam', 1);
+    qcMap['qc_evap_wangi'] = avg(evapRows, 'Cup Test Wangi', 2, true);
+    qcMap['qc_evap_pahit'] = avg(evapRows, 'Cup Test Pahit', 2, true);
+    qcMap['qc_evap_asam'] = avg(evapRows, 'Cup Test Asam', 2, true);
     qcMap['qc_evap_pic'] = getUniquePic(evapRows);
   }
 
@@ -106,9 +106,9 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_ft_viskositas'] = avg(ftRows, 'Viskositas cP', 1);
     qcMap['qc_ft_density'] = avg(ftRows, 'Density (g/L)', 0);
     qcMap['qc_ft_screening'] = avg(ftRows, 'Screening Test', 0);
-    qcMap['qc_ft_wangi'] = avg(ftRows, 'Cup Test Wangi', 1);
-    qcMap['qc_ft_pahit'] = avg(ftRows, 'Cup Test Pahit', 2);
-    qcMap['qc_ft_asam'] = avg(ftRows, 'Cup Test Asam', 1);
+    qcMap['qc_ft_wangi'] = avg(ftRows, 'Cup Test Wangi', 2, true);
+    qcMap['qc_ft_pahit'] = avg(ftRows, 'Cup Test Pahit', 2, true);
+    qcMap['qc_ft_asam'] = avg(ftRows, 'Cup Test Asam', 2, true);
     qcMap['qc_ft_pic'] = getUniquePic(ftRows);
   }
 
@@ -141,9 +141,9 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_aroma_brix_ts'] = ts !== '-' ? `${brix} / ${ts}` : brix;
     qcMap['qc_aroma_ph'] = avg(aromaRows, 'pH', 3);
     qcMap['qc_aroma_suhu'] = avg(aromaRows, 'T (°C)', 1);
-    qcMap['qc_aroma_wangi'] = avg(aromaRows, 'Cup Test Wangi', 1);
-    qcMap['qc_aroma_pahit'] = avg(aromaRows, 'Cup Test Pahit', 2);
-    qcMap['qc_aroma_asam'] = avg(aromaRows, 'Cup Test Asam', 2);
+    qcMap['qc_aroma_wangi'] = avg(aromaRows, 'Cup Test Wangi', 2, true);
+    qcMap['qc_aroma_pahit'] = avg(aromaRows, 'Cup Test Pahit', 2, true);
+    qcMap['qc_aroma_asam'] = avg(aromaRows, 'Cup Test Asam', 2, true);
     qcMap['qc_aroma_pic'] = getUniquePic(aromaRows);
   }
 
@@ -156,9 +156,9 @@ function formatQcTrace(qcFlow, packingFlow, roastingFlow) {
     qcMap['qc_hydro_brix_ts'] = ts !== '-' ? `${brix} / ${ts}` : brix;
     qcMap['qc_hydro_ph'] = avg(hydroRows, 'pH', 3);
     qcMap['qc_hydro_suhu'] = avg(hydroRows, 'T (°C)', 1);
-    qcMap['qc_hydro_wangi'] = avg(hydroRows, 'Cup Test Wangi', 1);
-    qcMap['qc_hydro_pahit'] = avg(hydroRows, 'Cup Test Pahit', 2);
-    qcMap['qc_hydro_asam'] = avg(hydroRows, 'Cup Test Asam', 1);
+    qcMap['qc_hydro_wangi'] = avg(hydroRows, 'Cup Test Wangi', 2, true);
+    qcMap['qc_hydro_pahit'] = avg(hydroRows, 'Cup Test Pahit', 2, true);
+    qcMap['qc_hydro_asam'] = avg(hydroRows, 'Cup Test Asam', 2, true);
     qcMap['qc_hydro_pic'] = getUniquePic(hydroRows);
   }
 

@@ -1,0 +1,122 @@
+        <!-- 4A. TABEL FLOW PROCESS FORWARD (100% IDENTIK DENGAN FORM F/QC/01.030 BACKWARD, DIBALIK HULU -> HILIR) -->
+        <div v-if="auditSession.jenis === 'Forward'" class="space-y-2">
+          <!-- Toolbar Non-Cetak: Status Muat Detail Produksi/PA/QC + Filter Batch Opsional -->
+          <div v-if="forwardResult?.affected_batches?.length"
+            class="no-print flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span v-if="forwardReportLoadedCount < forwardResult.affected_batches.length"
+                class="inline-flex items-center gap-1.5 font-bold text-teal-800">
+                <svg class="w-3.5 h-3.5 spin text-teal-700" fill="none" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle>
+                  <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" class="opacity-75"></path>
+                </svg>
+                <span>Memuat detail Produksi, PA &amp; QC: {{ forwardReportLoadedCount }}/{{ forwardResult.affected_batches.length }} batch...</span>
+              </span>
+              <span v-else class="font-bold text-emerald-800">
+                Seluruh {{ forwardResult.affected_batches.length }} batch lengkap (Produksi, PA, QC) &bull; Siap Cetak / Unduh
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-semibold text-slate-600">Tampilkan:</span>
+              <select v-model="forwardReportBatchFilter"
+                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#0f625c]">
+                <option value="">Semua Batch ({{ forwardResult.affected_batches.length }} Batch)</option>
+                <option v-for="b in forwardResult.affected_batches" :key="b.noBatchFull" :value="b.noBatchFull">
+                  {{ b.noBatchFull }} — {{ b.nama_produk }} (T{{ b.tower }})
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <table class="flow-table min-w-[760px]">
+            <thead>
+              <tr>
+                <th style="width: 11%;" class="th-flow">Flow Process</th>
+                <th style="width: 42%;" class="th-proc">Penjelasan Proses</th>
+                <th style="width: 22%;" class="th-docs">Nomor &amp; Judul Dokumen</th>
+                <th style="width: 9%;" class="th-pic">PIC</th>
+                <th style="width: 7%;" class="th-temuan">Temuan</th>
+                <th style="width: 9%;" class="th-saran">Saran Perbaikan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-for="sec in forwardDocumentSections" :key="sec.name">
+                <template v-for="(block, bIdx) in sec.blocks" :key="bIdx">
+                  <tr v-for="(item, iIdx) in block.items" :key="iIdx" class="flow-item-tr" :class="item.isLastOfBatch ? 'batch-divider-tr' : ''">
+                    <td v-if="bIdx === 0 && iIdx === 0" :rowspan="sec.totalRows" class="flow-name-cell">
+                      {{ sec.name }}
+                    </td>
+                    <td class="proc-cell" :class="item.isHeader ? 'proc-header-cell' : ''"
+                      :data-param-key="isParamKritis(item.key) ? item.key : null"
+                      :data-param-batch="isParamKritis(item.key) ? (item.batchNo || '') : null">
+                      <div v-if="item.isHeader" class="proc-header-title">
+                        {{ item.label }}
+                      </div>
+                      <div v-else>
+                        <div v-if="item.paChecklistRows && item.paChecklistRows.length > 0" class="proc-checklist-block">
+                          <div class="proc-checklist-header">
+                            <span class="proc-label">
+                              {{ item.label }}
+                              <span v-if="item.batchBadge" class="batch-badge-pill">{{ item.batchBadge }}</span>
+                            </span>
+                            <span class="proc-colon">:</span>
+                          </div>
+                          <div class="proc-checklist-lines" :data-export-text="item.value">
+                            <div v-for="(row, rIdx) in item.paChecklistRows" :key="rIdx" class="proc-checklist-item">
+                              <span class="pci-name">{{ row.name }}</span>
+                              <span class="pci-date">{{ row.tanggal }}</span>
+                              <span class="pci-metrics">{{ row.metrics }}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div v-else class="proc-row-line">
+                          <span class="proc-label">
+                            {{ item.label }}
+                            <span v-if="item.batchBadge" class="batch-badge-pill">{{ item.batchBadge }}</span>
+                          </span>
+                          <span class="proc-colon">:</span>
+                          <div class="flex-1 min-w-0">
+                            <template v-if="isParamKritis(item.key)">
+                              <div v-if="getParamTablesForKey(item.key, item.batchNo).length > 0" class="no-print flex flex-wrap items-center gap-1.5">
+                                <button
+                                  v-for="(ptbl, ptIdx) in getParamTablesForKey(item.key, item.batchNo)"
+                                  :key="ptIdx"
+                                  type="button"
+                                  @click="openInspectParamTable(ptbl)"
+                                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
+                                  :title="ptbl.modalTitle"
+                                >
+                                  <span class="font-bold">{{ ptbl.shortLabel }}</span>
+                                  <span class="text-[10.5px] font-mono text-black">({{ ptbl.columns.length }} kol &bull; {{ ptbl.rows.length }} baris)</span>
+                                </button>
+                              </div>
+                              <span v-if="getParamTablesForKey(item.key, item.batchNo).length > 0" class="print-only text-[9.5px] text-black font-semibold">
+                                Terverifikasi SCADA
+                              </span>
+                              <span v-else class="text-neutral-600 text-xs">-</span>
+                            </template>
+                            <span v-else class="proc-value" :class="item.value && item.value !== '-' && item.value !== 'Data tidak ditemukan' ? 'proc-value-active' : ''">
+                              {{ item.value || '-' }}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td v-if="iIdx === 0" :rowspan="block.items.length" class="doc-cell">
+                      <div v-for="docLine in block.docs" :key="docLine" class="doc-badge-item">{{ docLine }}</div>
+                    </td>
+                    <td v-if="iIdx === 0" :rowspan="block.items.length" class="pic-cell text-center">
+                      <span v-if="block.pic" class="pic-tag text-black font-bold">{{ block.pic }}</span>
+                      <span v-else class="text-neutral-600">-</span>
+                    </td>
+                    <td v-if="iIdx === 0" :rowspan="block.items.length" class="temuan-cell text-center text-neutral-600">-</td>
+                    <td v-if="iIdx === 0" :rowspan="block.items.length" class="saran-cell text-center text-neutral-600">-</td>
+                  </tr>
+                </template>
+              </template>
+              <tr v-if="!forwardDocumentSections || forwardDocumentSections.length === 0" class="flow-item-tr">
+                <td colspan="6" class="proc-cell text-center py-4">Data penelusuran Forward belum dimuat. Klik "Mulai Audit" atau buka kembali sesi Forward.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>

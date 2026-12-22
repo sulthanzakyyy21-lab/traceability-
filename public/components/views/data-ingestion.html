@@ -6,11 +6,12 @@
         <h1 class="clean-title">Data Ingestion</h1>
         <p class="clean-sub">Tambahkan data ke database lewat file, Google Sheets, atau input manual. Semua data diperiksa dulu sebelum dikirim.</p>
 
-        <!-- 3 Tabs Navigation -->
-        <div class="clean-tabs">
-          <button class="clean-tab" :class="{ 'on': ingestionTab === 'file' }" @click="setIngestionTab('file')">Upload File</button>
-          <button class="clean-tab" :class="{ 'on': ingestionTab === 'sheet' }" @click="setIngestionTab('sheet')">Live Sync</button>
-          <button class="clean-tab" :class="{ 'on': ingestionTab === 'manual' }" @click="setIngestionTab('manual')">Manual Entry</button>
+        <!-- 3 Tabs Navigation (Sliding Colored Capsule) -->
+        <div id="cleanTabsContainer" class="clean-tabs">
+          <div id="cleanTabsPill" class="clean-tabs-pill" aria-hidden="true"></div>
+          <button type="button" data-ingestion-tab="file" class="clean-tab" :class="{ 'on': ingestionTab === 'file' }" @click="setIngestionTab('file')">Upload File</button>
+          <button type="button" data-ingestion-tab="sheet" class="clean-tab" :class="{ 'on': ingestionTab === 'sheet' }" @click="setIngestionTab('sheet')">Live Sync</button>
+          <button type="button" data-ingestion-tab="manual" class="clean-tab" :class="{ 'on': ingestionTab === 'manual' }" @click="setIngestionTab('manual')">Manual Entry</button>
         </div>
 
         <!-- 3 Steps Stepper -->
@@ -70,16 +71,23 @@
               />
               <div
                 class="clean-drop"
-                @click="triggerFileInput"
+                :class="{ 'is-loading': inspectState.loading }"
+                @click="!inspectState.loading && triggerFileInput()"
                 @dragover.prevent
-                @drop.prevent="onDropFile"
+                @drop.prevent="!inspectState.loading && onDropFile($event)"
               >
                 <div v-if="!inspectState.loading">
                   <b>Pilih file Excel</b> atau seret ke sini<br />
-                  <span class="clean-hint">.xlsx, .xls, atau .csv. Tabel tujuan dikenali otomatis oleh sistem.</span>
+                  <span class="clean-hint">.xlsx, .xls, atau .csv. Tabel tujuan dikenali otomatis dan langsung diperiksa.</span>
                 </div>
-                <div v-else class="py-2">
-                  <span class="font-bold">Menganalisis struktur file &amp; kolom...</span>
+                <div v-else class="clean-inspect-loader" role="status" aria-live="polite">
+                  <div class="clean-inspect-spinner" aria-hidden="true"></div>
+                  <div class="text-sm font-extrabold text-[#0f625c]">Sedang Memeriksa Data File…</div>
+                  <div class="text-xs text-slate-600 max-w-md">
+                    <span v-if="inspectState.fileName" class="font-mono font-bold text-slate-800">{{ inspectState.fileName }}</span>
+                    <span class="block mt-0.5">Menganalisis struktur kolom &amp; membandingkan baris dengan database MySQL, mohon tunggu.</span>
+                  </div>
+                  <div class="clean-inspect-bar" aria-hidden="true"></div>
                 </div>
               </div>
 
@@ -96,10 +104,9 @@
                 {{ inspectState.error }}
               </div>
 
-              <div class="clean-bar">
+              <div v-if="inspectState.data && !inspectState.loading" class="clean-bar">
                 <button
                   class="clean-btn"
-                  :disabled="!inspectState.data || inspectState.loading"
                   @click="goToInspectPreview"
                 >
                   Lanjut ke pemeriksaan

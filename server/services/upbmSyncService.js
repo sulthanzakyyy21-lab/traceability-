@@ -29,14 +29,18 @@ function parseBatchCount(val, saldoOut) {
 }
 
 async function fetchWithRetry(url, token, retries = 3) {
+  let lastErr = null;
   for (let i = 0; i < retries; i++) {
     try {
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) return (await res.json()).values || [];
-    } catch (_) {}
+      lastErr = new Error(`HTTP ${res.status} saat membaca spreadsheet UPBM`);
+    } catch (err) {
+      lastErr = err;
+    }
     await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
   }
-  return [];
+  throw lastErr || new Error(`Gagal membaca Google Sheets UPBM setelah ${retries} percobaan.`);
 }
 
 const KM_COLS = [

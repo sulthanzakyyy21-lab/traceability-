@@ -12,6 +12,7 @@ const { formatQcTrace } = require('../services/qcFormatter');
 const { checkBatchErrorGate } = require('../services/batchErrorGateService');
 
 router.use('/', require('./traceBatchLookup'));
+router.use('/forward', require('./forwardTrace'));
 
 /**
  * GET /api/trace/years
@@ -151,7 +152,7 @@ router.get('/', async (req, res) => {
 
     // 6. PA stage (Water Process, CIP Sanitasi, Environmental & Air)
     const { getPaFlow } = require('../services/paService');
-    result.pa = await getPaFlow(batch, tahun, effectiveTower, extractionResult?.extractionStartStr, result.packing?.tanggal, result.dryer?.tanggal);
+    result.pa = await getPaFlow(batch, tahun, effectiveTower, extractionResult?.extractionStartStr, result.packing?.tanggal, result.dryer?.tanggal, result.evaporation?.tanggal);
 
     // 6.5. Incoming Raw Material stage (RMW / GBB) & UPBM BSTB linking
     const { getGbbFlow } = require('../services/gbbService');
@@ -169,8 +170,8 @@ router.get('/', async (req, res) => {
     if (packingPatch && result.packing) Object.assign(result.packing, packingPatch);
     result.fgw = fgw;
 
-    // 7. Manual Verifications from DB & Non-blocking Scanner Anomaly Info
     const { getVerification } = require('../services/verificationService');
+    const { applyManualPicsToTrace } = require('../services/manualPicService');
     const [verif, gate] = await Promise.all([
       getVerification(normalizedBatchFull, tahun, effectiveTower),
       checkBatchErrorGate(batch, effectiveTower, tahun).catch(() => ({ blocked: false, errors: [] })),
@@ -178,14 +179,14 @@ router.get('/', async (req, res) => {
     result.anomalies = gate.errors || [];
     result.verification = verif;
     if (verif) {
-      if (verif.helper_packing && result.packing) {
-        result.packing.helper_packing = verif.helper_packing;
-      }
+      if (verif.helper_packing && result.packing) result.packing.helper_packing = verif.helper_packing;
       if (verif.konsentrasi_lye && result.pa?.cip) {
-        ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach(k => {
-          if (result.pa.cip[k]) result.pa.cip[k].konsentrasi_lye = verif.konsentrasi_lye;
-        });
+        ['evaporation', 'final_tank', 'extraction', 'dryer', 'rework'].forEach((k) => { if (result.pa.cip[k]) result.pa.cip[k].konsentrasi_lye = verif.konsentrasi_lye; });
       }
+      if (verif.no_coa || verif.verifikasi_kendaraan || verif.pic_qc) {
+        result.distribusi = { ...(result.distribusi || {}), ...(verif.no_coa ? { no_coa: verif.no_coa } : {}), ...(verif.verifikasi_kendaraan ? { verifikasi_kendaraan: verif.verifikasi_kendaraan } : {}), ...(verif.pic_qc ? { pic_qc: verif.pic_qc } : {}) };
+      }
+      applyManualPicsToTrace(result, verif);
     }
 
     res.json(result);

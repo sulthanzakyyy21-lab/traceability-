@@ -273,7 +273,7 @@
           class="bento-kpi cascade-entry"
           :class="[
             'delay-kpi-' + (idx + 1),
-            (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
+            scanActiveDivision === card.division ? 'is-hot' : ''
           ]"
         >
           <!-- Card Header -->
@@ -285,22 +285,25 @@
 
             <!-- Dynamic Division Thematic Icon -->
             <div class="bento-kpi-icon">
-              <!-- Produksi Wave Chart Icon -->
-              <svg v-if="card.division === 'Produksi'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+              <!-- Produksi: Factory -->
+              <svg v-if="card.division === 'Produksi'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
               </svg>
-              <!-- QC Beaker / Flask Icon -->
-              <svg v-else-if="card.division === 'QC'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6"/><path d="M10 9h4"/><path d="M10 3v6L5 19a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3L14 9V3"/>
+              <!-- QC: Lab Flask -->
+              <svg v-else-if="card.division === 'QC'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 3h6"/><path d="M10 9h4"/><path d="M10 3v6L5 19a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3L14 9V3"/>
               </svg>
-              <!-- PA Cube Icon -->
-              <svg v-else-if="card.division === 'PA'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+              <!-- PA (Process Assurance): Shield Check -->
+              <svg v-else-if="card.division === 'PA'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
               </svg>
-              <!-- RMW Grid Icon -->
-              <svg v-else class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 4v16"/>
+              <!-- RMW (Raw Material Warehouse): Warehouse -->
+              <svg v-else-if="card.division === 'RMW'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/>
+              </svg>
+              <!-- FGW (Finished Goods Warehouse / Distribusi): Delivery Truck -->
+              <svg v-else class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>
               </svg>
             </div>
           </div>
@@ -321,7 +324,7 @@
             <span
               class="bento-chip"
               :class="[
-                (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi'))
+                scanActiveDivision === card.division
                   ? ''
                   : (card.scannedTables === 0 ? '' : (card.errorCount === 0 && card.division === 'PA' ? 'ok' : (card.warningCount > 0 ? '' : (card.errorCount > 0 ? 'err' : 'ok'))))
               ]"
@@ -337,20 +340,24 @@
 
       </section>
 
-      <!-- ── 2B. ROW 4 KARTU KPI FOKUS AREA (KHUSUS AKUN PER-DIVISI — OPSI 1) ── -->
-      <section v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4" aria-label="Ringkasan Integritas Area">
-        <!-- KPI 1: Error Aktif (Teal Primary) -->
+      <!-- ── 2B. ROW 4 KARTU KPI FOKUS AREA (KHUSUS AKUN PER-DIVISI — SLIDING HIGHLIGHT) ── -->
+      <section v-else class="bento-kpi-grid bento-kpi-grid-4" id="areaKpiGrid" aria-label="Ringkasan Integritas Area">
+        <!-- Physical Sliding Highlight Layer (Meluncur Halus Saat Pindah Filter KPI Area) -->
+        <div class="bento-kpi-slider div-kpi-primary" id="areaKpiSlider"></div>
+
+        <!-- KPI 1: Error Aktif -->
         <div
+          data-area-kpi="error"
           @click="setScanViewFilter('error')"
-          class="div-kpi-primary relative overflow-hidden rounded-[24px] p-5 text-white cursor-pointer cascade-entry delay-kpi-1 transition-all duration-200 hover:-translate-y-1 active:scale-[0.98]"
-          style="background: linear-gradient(135deg, #0f5c55 0%, #1a7e73 100%); box-shadow: 0 14px 28px -6px rgba(15, 92, 85, 0.35);"
+          class="bento-kpi cascade-entry delay-kpi-1"
+          :class="{ 'is-hot': scanViewFilter === 'error' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-white/95">Error Aktif</div>
-              <div class="text-xs text-white/75 mt-0.5">{{ areaSummary.scannedTables }}/{{ areaSummary.totalTables }} tabel dipindai</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Error Aktif</b>
+              <span>{{ areaSummary.scannedTables }}/{{ areaSummary.totalTables }} tabel dipindai</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-white/15 border border-white/25 grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -358,92 +365,93 @@
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-2">
-            <span class="text-4xl font-extrabold font-mono tracking-tight leading-none">{{ Number(areaSummary.errorCount || 0).toLocaleString('id-ID') }}</span>
-            <span class="text-xs font-semibold text-white/80">baris error</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ Number(areaSummary.errorCount || 0).toLocaleString('id-ID') }}</span>
+            <small>baris error</small>
           </div>
-          <div>
-            <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold font-mono">
-              Klik untuk filter error
-            </span>
+          <div class="bento-kpi-foot">
+            <span class="bento-chip err">Klik untuk filter error</span>
           </div>
         </div>
 
         <!-- KPI 2: Peringatan Aktif -->
         <div
+          data-area-kpi="warning"
           @click="setScanViewFilter('warning')"
           class="bento-kpi cascade-entry delay-kpi-2"
-          style="padding: 20px;"
+          :class="{ 'is-hot': scanViewFilter === 'warning' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-[#13201e]">Peringatan</div>
-              <div class="text-xs text-[#637572] mt-0.5">Perlu verifikasi format</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Peringatan</b>
+              <span>Perlu verifikasi format</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-[#fff3d6] text-[#d48200] grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
                 <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
                 <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-2">
-            <span class="text-4xl font-extrabold font-mono text-[#13201e] tracking-tight leading-none">{{ Number(areaSummary.warningCount || 0).toLocaleString('id-ID') }}</span>
-            <span class="text-xs font-semibold text-[#637572]">peringatan</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ Number(areaSummary.warningCount || 0).toLocaleString('id-ID') }}</span>
+            <small>peringatan</small>
           </div>
-          <div>
+          <div class="bento-kpi-foot">
             <span class="bento-chip">{{ areaSummary.warnPctText }} dari total anomali</span>
           </div>
         </div>
 
         <!-- KPI 3: Tabel Bermasalah -->
         <div
+          data-area-kpi="problems"
           @click="setScanViewFilter('problems')"
           class="bento-kpi cascade-entry delay-kpi-3"
-          style="padding: 20px;"
+          :class="{ 'is-hot': scanViewFilter === 'problems' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-[#13201e]">Tabel Bermasalah</div>
-              <div class="text-xs text-[#637572] mt-0.5">Memerlukan perbaikan</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Tabel Bermasalah</b>
+              <span>Memerlukan perbaikan</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-[#fde8ec] text-[#e12d4b] grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
                 <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-1.5">
-            <span class="text-4xl font-extrabold font-mono text-[#13201e] tracking-tight leading-none">{{ areaSummary.problemTables }}</span>
-            <span class="text-sm font-bold text-[#637572]">/ {{ areaSummary.totalTables }} tabel</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ areaSummary.problemTables }}</span>
+            <small>/ {{ areaSummary.totalTables }} tabel</small>
           </div>
-          <div>
+          <div class="bento-kpi-foot">
             <span class="bento-chip err">{{ areaSummary.problemPctText }} perlu tindak lanjut</span>
           </div>
         </div>
 
         <!-- KPI 4: Tabel Bersih -->
         <div
+          data-area-kpi="all"
           @click="setScanViewFilter('all')"
           class="bento-kpi cascade-entry delay-kpi-4"
-          style="padding: 20px;"
+          :class="{ 'is-hot': scanViewFilter === 'all' }"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs font-extrabold uppercase tracking-wider text-[#13201e]">Tabel Bersih</div>
-              <div class="text-xs text-[#637572] mt-0.5">Tervalidasi tanpa error</div>
+          <div class="bento-kpi-head">
+            <div class="bento-kpi-title">
+              <b>Tabel Bersih</b>
+              <span>Tervalidasi tanpa error</span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-[#dff6ec] text-[#169c68] grid place-items-center shrink-0">
+            <div class="bento-kpi-icon">
               <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </div>
           </div>
-          <div class="mt-4 mb-2.5 flex items-baseline gap-1.5">
-            <span class="text-4xl font-extrabold font-mono text-[#13201e] tracking-tight leading-none">{{ areaSummary.cleanTables }}</span>
-            <span class="text-xs font-semibold text-[#637572]">tabel siap audit</span>
+          <div class="bento-kpi-num font-mono">
+            <span>{{ areaSummary.cleanTables }}</span>
+            <small>tabel siap audit</small>
           </div>
-          <div>
+          <div class="bento-kpi-foot">
             <span class="bento-chip ok">{{ areaSummary.cleanPctText }} selesai bersih</span>
           </div>
         </div>
@@ -452,9 +460,9 @@
       <!-- ── 3. BENTO MIDDLE SECTION (BARS & GAUGE - STAGGER 3) ── -->
       <section class="bento-mid-grid cascade-entry delay-bento">
 
-        <!-- Card Kiri (Admin): Masalah per divisi | (Per-Divisi): Top Tabel Bermasalah -->
+        <!-- Card Kiri (Overview): Masalah per divisi | (Per-Divisi): Top Tabel Bermasalah -->
         <div class="bento-card flex flex-col justify-between">
-          <div v-if="isAdmin">
+          <div v-if="isAdmin && scanActiveDivision === 'all'">
             <div class="bento-card-head">
               <div>
                 <h2>Masalah per divisi</h2>
@@ -508,7 +516,7 @@
           <div v-else>
             <div class="bento-card-head">
               <div>
-                <h2>Top tabel bermasalah &mdash; {{ userDashboardArea }}</h2>
+                <h2>Top tabel bermasalah &mdash; {{ userDashboardArea || scanActiveDivision }}</h2>
                 <p class="hint">
                   5 tabel dengan jumlah anomali tertinggi. Klik baris untuk langsung periksa detail.
                 </p>
@@ -561,7 +569,7 @@
           <div>
             <div class="bento-card-head">
               <div>
-                <h2>Progres pemindaian</h2>
+                <h2>Progres pemindaian<span v-if="isAdmin && scanActiveDivision !== 'all'" class="font-semibold text-[#0f5c55]"> &mdash; {{ scanActiveDivision }}</span></h2>
                 <p class="hint">
                   Terakhir dipindai {{ formatScanTimestamp(scanData?.lastScannedAt) }}
                 </p>
@@ -591,7 +599,7 @@
 
                 <div class="bento-ring-center">
                   <div class="bento-ring-val">
-                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || (isAdmin ? 53 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
+                    {{ animRingStats.problem }}<span>/{{ animRingStats.totalTables || scanData?.totalTables || (isAdmin ? 55 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
                   </div>
                   <div class="bento-ring-sub">
                     {{ animRingStats.percentText || (animRingStats.percent + '%') }} bermasalah
@@ -1028,12 +1036,22 @@
             >
               Ditolak Import ({{ (scanDrawerTable?.issues || []).filter(i => (i.reason || '').startsWith('[IMPORT]')).length }})
             </button>
+            <button
+              v-if="(scanDrawerTable?.whitelisted_issues || []).length > 0 || scanDrawerLvl === 'whitelisted'"
+              type="button"
+              class="bento-d-chip"
+              :class="{ 'active': scanDrawerLvl === 'whitelisted' }"
+              @click="setScanDrawerLvl('whitelisted')"
+              style="color:#15803d"
+            >
+              Ditandai Valid ({{ (scanDrawerTable?.whitelisted_issues || []).length }})
+            </button>
           </div>
         </div>
 
         <!-- Drawer Scrollable Body (List of Anomalies) -->
         <div class="bento-drawer-body">
-          <div v-if="!scanDrawerTable?.issues || scanDrawerTable?.issues.length === 0" class="text-center py-12 text-[#637572]">
+          <div v-if="scanDrawerLvl !== 'whitelisted' && (!scanDrawerTable?.issues || scanDrawerTable?.issues.length === 0)" class="text-center py-12 text-[#637572]">
             <svg class="w-9 h-9 mx-auto mb-2 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
               <polyline points="20 6 9 17 4 12"/>
             </svg>
@@ -1045,20 +1063,27 @@
             <svg class="w-9 h-9 mx-auto mb-2 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8">
               <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
             </svg>
-            <p class="font-bold text-[#13201e] mb-1">Tidak ada anomali yang cocok</p>
-            <span class="text-xs">Coba ubah kata kunci pencarian atau chip filter di atas.</span>
+            <p class="font-bold text-[#13201e] mb-1">{{ scanDrawerLvl === 'whitelisted' ? 'Belum ada data yang ditandai valid' : 'Tidak ada anomali yang cocok' }}</p>
+            <span class="text-xs">{{ scanDrawerLvl === 'whitelisted' ? 'Anomali yang dicentang "Data Tidak Error" akan muncul di tab ini.' : 'Coba ubah kata kunci pencarian atau chip filter di atas.' }}</span>
           </div>
 
           <!-- Anomaly Items (Progressive render: 60 per tahap agar buka drawer instan) -->
           <div
             v-for="iss in scanDrawerVisibleIssues"
-            :key="iss.id || (iss.table_name + '-' + iss.excel_row + '-' + iss.column_name)"
+            :key="(scanDrawerLvl === 'whitelisted' ? 'wl-' : '') + (iss.id || (iss.table_name + '-' + iss.excel_row + '-' + iss.column_name))"
             class="bento-anomaly-item"
           >
             <div class="bento-anomaly-head">
               <span class="bento-anomaly-row-num">Baris {{ iss.excel_row }}</span>
               <span
-                v-if="(iss.reason || '').startsWith('[IMPORT]')"
+                v-if="scanDrawerLvl === 'whitelisted'"
+                class="bento-badge"
+                style="background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0"
+              >
+                Data Tidak Error (Valid)
+              </span>
+              <span
+                v-else-if="(iss.reason || '').startsWith('[IMPORT]')"
                 class="bento-badge"
                 style="background:#fff7ed;color:#c2410c;border:1px solid #ffedd5"
               >
@@ -1084,14 +1109,46 @@
               <div v-if="iss.raw_value">
                 <code
                   class="bento-anomaly-val-code"
-                  :style="{ color: iss.severity === 'error' ? 'var(--bento-err)' : 'var(--bento-warn)' }"
+                  :style="{ color: scanDrawerLvl === 'whitelisted' ? '#15803d' : (iss.severity === 'error' ? 'var(--bento-err)' : 'var(--bento-warn)') }"
                 >
                   {{ iss.raw_value }}
                 </code>
               </div>
+
+              <span v-if="scanDrawerLvl === 'whitelisted'" class="bento-anomaly-lbl">Diverifikasi:</span>
+              <div v-if="scanDrawerLvl === 'whitelisted'" class="text-[11px] font-semibold text-emerald-800">
+                {{ iss.approved_by || '-' }} &bull; {{ formatScanTimestamp(iss.approved_at) }}
+              </div>
             </div>
 
             <div class="bento-anomaly-foot">
+              <button
+                v-if="scanDrawerLvl !== 'whitelisted' && canMarkScanValid(scanDrawerTable)"
+                type="button"
+                :disabled="whitelistingKey === ((iss.table_name || scanDrawerTable?.table_name) + ':' + iss.excel_row + ':' + (iss.column_name || ''))"
+                @click="markScanIssueValid(scanDrawerTable, iss)"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-emerald-800 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                title="Centang jika data ini memang valid (bukan error) agar tidak muncul lagi saat scan ulang"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                  <rect x="3" y="3" width="18" height="18" rx="4"/>
+                  <polyline points="8.5 12.5 11 15 16 9.5"/>
+                </svg>
+                <span>Data Tidak Error</span>
+              </button>
+              <button
+                v-else-if="scanDrawerLvl === 'whitelisted' && canMarkScanValid(scanDrawerTable)"
+                type="button"
+                :disabled="whitelistingKey === ('wl:' + iss.id)"
+                @click="restoreWhitelistedIssue(scanDrawerTable, iss)"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-amber-300 bg-amber-50 hover:bg-amber-600 hover:text-white hover:border-amber-600 text-amber-800 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                title="Batalkan tanda valid dan kembalikan ke daftar error aktif"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                </svg>
+                <span>Batalkan (Kembalikan Error)</span>
+              </button>
               <button
                 type="button"
                 class="bento-btn-anomaly-action"

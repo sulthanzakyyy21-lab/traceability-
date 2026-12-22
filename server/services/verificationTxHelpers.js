@@ -42,6 +42,29 @@ function buildDivisionUpdate(actor, payload, existing) {
         sets.push('`verified_at_produksi` = NULL', '`verified_by_produksi_user_id` = NULL', '`verified_by_produksi_username` = NULL');
       }
     }
+  } else if (actor.role === 'qc') {
+    if (action === 'unverify_qc') {
+      sets.push('`status_qc` = ?', '`verified_at_qc` = NULL', '`verified_by_qc_user_id` = NULL', '`verified_by_qc_username` = NULL');
+      params.push('draft');
+    } else {
+      const noCoa = hasField(payload, 'no_coa') ? String(payload.no_coa || '').trim() : String(existing.no_coa || '').trim();
+      const verifKend = hasField(payload, 'verifikasi_kendaraan') ? String(payload.verifikasi_kendaraan || '').trim() : String(existing.verifikasi_kendaraan || '').trim();
+      const isVerify = payload.status_qc === 'verified' || action === 'verify_qc';
+      if (verifKend && !['OK', 'Not OK'].includes(verifKend)) {
+        throw createHttpError(400, 'Verifikasi kendaraan pengiriman harus bernilai OK atau Not OK.');
+      }
+      if (isVerify && (!noCoa || !verifKend)) {
+        throw createHttpError(400, 'Nomor CoA dan Verifikasi kendaraan pengiriman wajib diisi sebelum konfirmasi QC.');
+      }
+      sets.push('`no_coa` = ?', '`verifikasi_kendaraan` = ?', '`pic_qc` = ?', '`status_qc` = ?');
+      params.push(noCoa || null, verifKend || null, actorName, isVerify ? 'verified' : 'draft');
+      if (isVerify) {
+        sets.push('`verified_at_qc` = NOW()', '`verified_by_qc_user_id` = ?', '`verified_by_qc_username` = ?');
+        params.push(actor.id, actor.username);
+      } else {
+        sets.push('`verified_at_qc` = NULL', '`verified_by_qc_user_id` = NULL', '`verified_by_qc_username` = NULL');
+      }
+    }
   } else if (actor.role === 'admin') {
     const note = String(payload.reason || `Koreksi admin (${actor.username})`).slice(0, 255);
     if (action === 'unverify_pa' || hasField(payload, 'konsentrasi_lye')) {
@@ -58,6 +81,20 @@ function buildDivisionUpdate(actor, payload, existing) {
         params.push(String(payload.helper_packing || '').trim() || null);
       }
       sets.push('`status_produksi` = ?', '`verified_at_produksi` = NULL', '`verified_by_produksi_user_id` = NULL', '`verified_by_produksi_username` = NULL');
+      params.push('draft');
+    }
+    if (action === 'unverify_qc' || hasField(payload, 'no_coa') || hasField(payload, 'verifikasi_kendaraan')) {
+      if (hasField(payload, 'no_coa')) {
+        sets.push('`no_coa` = ?');
+        params.push(String(payload.no_coa || '').trim() || null);
+      }
+      if (hasField(payload, 'verifikasi_kendaraan')) {
+        const vk = String(payload.verifikasi_kendaraan || '').trim();
+        if (vk && !['OK', 'Not OK'].includes(vk)) throw createHttpError(400, 'Verifikasi kendaraan pengiriman harus bernilai OK atau Not OK.');
+        sets.push('`verifikasi_kendaraan` = ?');
+        params.push(vk || null);
+      }
+      sets.push('`status_qc` = ?', '`verified_at_qc` = NULL', '`verified_by_qc_user_id` = NULL', '`verified_by_qc_username` = NULL');
       params.push('draft');
     }
     if (sets.length === 0) throw createHttpError(400, 'Tidak ada perubahan koreksi admin yang valid.');
