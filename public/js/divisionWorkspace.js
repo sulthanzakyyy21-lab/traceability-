@@ -1,11 +1,11 @@
 window.DivisionWorkspace = {
   template: '#division-workspace-template',
   props: ['actor', 'sessions', 'activeSessionId', 'activeSession', 'activeBatch', 'activeTahun', 'activeTower', 'focusRole', 'focusUnit', 'auditVerification', 'verifForm', 'verifSubmitting', 'packingOperator'],
-  emits: ['logout', 'open-trace', 'open-report', 'select-session', 'updated', 'verif-draft', 'verif-final', 'verif-unverify-pa', 'verif-unverify-produksi', 'verif-unverify-qc', 'verif-admin-correct'],
+  emits: ['logout', 'open-trace', 'open-report', 'select-session', 'updated', 'verif-draft', 'verif-final', 'verif-unverify-pa', 'verif-unverify-produksi', 'verif-unverify-qc', 'verif-admin-correct', 'manual-pics-saved'],
   data() {
     const divisions = ['produksi', 'qc', 'pa', 'fgw', 'rmw'];
-    const isAdminActor = this.actor?.role === 'admin';
-    const initialDept = isAdminActor
+    const canSwitch = this.actor?.role === 'admin' || this.actor?.job_level === 'manager';
+    const initialDept = canSwitch
       ? (divisions.includes(this.focusRole) ? this.focusRole : 'produksi')
       : (divisions.includes(this.actor?.role) ? this.actor.role : 'produksi');
     return {
@@ -27,6 +27,40 @@ window.DivisionWorkspace = {
       summary: null,
       loaded: null,
       busy: false,
+      busyBlockId: null,
+      busyDivisionRole: null,
+      savingPicBlockId: null,
+      manualPicDraft: {},
+      blockPicFields: {
+        flow1_fgw: [{ key: 'flow1_fgw', label: 'PIC FGW (Distribusi)' }],
+        flow2_qc: [{ key: 'flow2_qc_mikro', label: 'PIC QC (Mikrobiologi Packing)' }],
+        flow2_pa: [
+          { key: 'flow2_pa_cop', label: 'PIC Prod & PA (COP Packing)' },
+          { key: 'flow2_pa_emp_int', label: 'PIC Prod & PA (EMP Internal)' },
+          { key: 'flow2_pa_emp_ext', label: 'PIC Prod & PA (EMP Eksternal)' },
+          { key: 'flow2_pa_abe', label: 'PIC Prod & PA (ABE Packing)' },
+        ],
+        flow3_pa: [{ key: 'flow3_pa', label: 'PIC PA (CIP Tank Rework)' }],
+        flow4_pa: [{ key: 'flow4_pa', label: 'PIC PA (CIP Spray Dryer)' }],
+        flow5_pa: [
+          { key: 'flow5_pa_evap', label: 'PIC PA (CIP Evaporator)' },
+          { key: 'flow5_pa_ft', label: 'PIC PA (CIP Final Tank)' },
+        ],
+        flow6_pa: [{ key: 'flow6_pa', label: 'PIC PA (CIP Ekstraktor)' }],
+        flow7_pa: [{ key: 'flow7_pa', label: 'PIC PA (Water Process WTP)' }],
+        flow8_qc: [{ key: 'flow8_qc', label: 'PIC QC (Roasting)' }],
+        flow9_produksi: [{ key: 'flow9_upbm', label: 'Operator / PIC UPBM' }],
+        flow11_rmw: [{ key: 'flow11_rmw', label: 'PIC RMW (Incoming Bahan)' }],
+        flow11_qc: [{ key: 'flow11_qc', label: 'PIC QC (Incoming Bahan)' }],
+        flow12_fgw: [
+          { key: 'flow12_fgw_karton', label: 'PIC FGW (Incoming Karton)' },
+          { key: 'flow12_fgw_plastik', label: 'PIC GBJ / FGW (Incoming Plastik)' },
+        ],
+        flow12_qc: [
+          { key: 'flow12_qc_karton', label: 'PIC QC (Incoming Karton)' },
+          { key: 'flow12_qc_plastik', label: 'PIC QC (Incoming Plastik)' },
+        ],
+      },
       message: '',
       reasons: {},
       confirm: {},
@@ -49,8 +83,11 @@ window.DivisionWorkspace = {
     };
   },
   computed: {
+    canSwitchAllDepts() {
+      return this.isAdmin || this.isManager;
+    },
     filteredBlocks() {
-      const activeRole = this.isAdmin ? this.selectedDept : (this.actor?.role || this.selectedDept);
+      const activeRole = this.canSwitchAllDepts ? this.selectedDept : (this.actor?.role || this.selectedDept);
       return this.sections.filter((s) => s.role === activeRole);
     },
     isManager() {
@@ -78,7 +115,7 @@ window.DivisionWorkspace = {
       return this.actor?.role === 'admin';
     },
     activeDeptStatus() {
-      const activeRole = this.isAdmin ? this.selectedDept : (this.actor?.role || this.selectedDept);
+      const activeRole = this.canSwitchAllDepts ? this.selectedDept : (this.actor?.role || this.selectedDept);
       return this.divisions.find((d) => d.role === activeRole) || null;
     },
     activeDivisionsWithData() {
@@ -87,7 +124,7 @@ window.DivisionWorkspace = {
   },
   watch: {
     focusRole(val) {
-      if (this.isAdmin && val && this.depts.some((d) => d.key === val)) this.selectedDept = val;
+      if (this.canSwitchAllDepts && val && this.depts.some((d) => d.key === val)) this.selectedDept = val;
     },
     activeBatch() {
       this.syncFromProps();
@@ -102,10 +139,19 @@ window.DivisionWorkspace = {
       this.syncFromProps();
     },
     'auditVerification.status_pa'() {
-      if (this.loaded && !this.busy) this.load({ ...this.loaded }).catch(() => {});
+      if (this.loaded && !this.busy) this.load({ ...this.loaded }, { silent: true }).catch(() => {});
     },
     'auditVerification.status_produksi'() {
-      if (this.loaded && !this.busy) this.load({ ...this.loaded }).catch(() => {});
+      if (this.loaded && !this.busy) this.load({ ...this.loaded }, { silent: true }).catch(() => {});
+    },
+    'auditVerification.status_qc'() {
+      if (this.loaded && !this.busy) this.load({ ...this.loaded }, { silent: true }).catch(() => {});
+    },
+    auditVerification: {
+      immediate: true,
+      handler() {
+        this.syncManualPicsFromVerification();
+      },
     },
   },
   mounted() {
@@ -153,16 +199,68 @@ window.DivisionWorkspace = {
       if (role === 'rmw') return 'bg-violet-600';
       return 'bg-[#0f625c]';
     },
+    deptStatusFor(role) {
+      return this.divisions.find((d) => d.role === role) || null;
+    },
     isSameSubmitterManager(s) {
       return (
-        this.actor?.role === s.role &&
-        this.actor?.job_level === 'manager' &&
+        this.isManager &&
         s.status === 'submitted' &&
         Number(s.submitted_by) === Number(this.actor?.id)
       );
     },
     isPaCipBlock(id) {
       return ['flow3_pa', 'flow4_pa', 'flow5_pa', 'flow6_pa'].includes(id);
+    },
+    getBlockPicFields(blockId) {
+      return this.blockPicFields[blockId] || [];
+    },
+    canEditBlockPic(block) {
+      if (!block) return false;
+      if (this.isAdmin) return true;
+      if (this.isManager) return false;
+      return this.actor?.role === block.role;
+    },
+    syncManualPicsFromVerification() {
+      const raw = this.auditVerification?.manual_pics;
+      let parsed = {};
+      if (raw && typeof raw === 'object') parsed = { ...raw };
+      else if (typeof raw === 'string' && raw.trim()) {
+        try { parsed = JSON.parse(raw); } catch { parsed = {}; }
+      }
+      const next = {};
+      Object.values(this.blockPicFields).flat().forEach((f) => {
+        next[f.key] = parsed[f.key] || '';
+      });
+      this.manualPicDraft = next;
+    },
+    async saveBlockPics(block) {
+      if (!block || !this.loaded || this.savingPicBlockId) return;
+      const fields = this.getBlockPicFields(block.id);
+      if (!fields.length) return;
+      const pics = {};
+      fields.forEach((f) => { pics[f.key] = String(this.manualPicDraft[f.key] || '').trim(); });
+      this.savingPicBlockId = block.id;
+      this.message = '';
+      try {
+        const headers = { 'Content-Type': 'application/json', ...(window.sjaAuth?.getAuthHeaders ? window.sjaAuth.getAuthHeaders() : {}) };
+        const res = await this.request('/api/trace/verify/pics', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            no_batch: this.loaded.batch,
+            tahun: this.loaded.tahun,
+            tower: this.loaded.tower,
+            pics,
+          }),
+        });
+        this.$emit('manual-pics-saved', res);
+        this.message = `Data PIC manual (${block.flowTitle}) berhasil disimpan dan disinkronkan ke Form F/QC/01.030.`;
+      } catch (e) {
+        this.message = e.message || 'Gagal menyimpan data PIC manual.';
+      } finally {
+        this.savingPicBlockId = null;
+      }
     },
     dataBadgeClass(st) {
       if (st === 'available') return 'bg-emerald-50 text-emerald-800';
@@ -181,15 +279,17 @@ window.DivisionWorkspace = {
       if (!response.ok) throw new Error(body.error || body.message || 'Permintaan gagal.');
       return body;
     },
-    async load(ctx) {
-      this.sections = [];
-      this.divisions = [];
-      this.summary = null;
-      this.loaded = null;
-      this.confirm = {};
-      this.reasons = {};
-      this.divisionReason = '';
-      this.showReturnBox = false;
+    async load(ctx, { silent = false } = {}) {
+      if (!silent) {
+        this.sections = [];
+        this.divisions = [];
+        this.summary = null;
+        this.loaded = null;
+        this.confirm = {};
+        this.reasons = {};
+        this.divisionReason = '';
+        this.showReturnBox = false;
+      }
       const result = await this.request('/api/review?' + new URLSearchParams(ctx));
       this.loaded = { ...ctx };
       this.summary = result.summary || null;
@@ -205,10 +305,16 @@ window.DivisionWorkspace = {
     },
     async search() {
       if (this.busy || !this.form.batch) return;
+      const sameCtx = Boolean(
+        this.loaded
+        && this.loaded.batch === this.form.batch
+        && String(this.loaded.tahun) === String(this.form.tahun)
+        && String(this.loaded.tower) === String(this.form.tower)
+      );
       this.message = '';
       this.busy = true;
       try {
-        await this.load({ ...this.form });
+        await this.load({ ...this.form }, { silent: sameCtx });
       } catch (e) {
         this.message = e.message;
       } finally {
@@ -216,9 +322,9 @@ window.DivisionWorkspace = {
       }
     },
     async act(s, action) {
-      if (this.busy || !this.loaded || !s.actions?.includes(action)) return;
+      if (this.busy || this.busyBlockId || !this.loaded || !s.actions?.includes(action)) return;
       const ctx = { ...this.loaded };
-      this.busy = true;
+      this.busyBlockId = s.id;
       this.message = '';
       try {
         await this.request('/api/review/' + encodeURIComponent(s.id), {
@@ -226,45 +332,50 @@ window.DivisionWorkspace = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...ctx, action, revision: s.revision, reason: this.reasons[s.id] }),
         });
-        await this.load(ctx);
+        delete this.confirm[s.id];
+        delete this.reasons[s.id];
+        await this.load(ctx, { silent: true });
         this.message = action === 'submit'
           ? 'Pemeriksaan tahap pertama berhasil diajukan ke Manager.'
           : action === 'approve'
             ? 'Blok berhasil disetujui Manager.'
             : 'Blok berhasil dikembalikan ke Staff/SPV.';
       } catch (e) {
-        this.sections = [];
-        this.loaded = null;
-        this.message = e.message + ' Tarik kembali data untuk melihat status terbaru.';
+        this.message = e.message + ' Status terbaru dimuat ulang.';
+        try { await this.load(ctx, { silent: true }); } catch {}
       } finally {
-        this.busy = false;
+        this.busyBlockId = null;
       }
     },
-    async decideDivision(action) {
-      if (this.busy || !this.loaded || !this.isManager) return;
+    async decideDivision(action, targetRole) {
+      if (this.busy || this.busyBlockId || this.busyDivisionRole || !this.loaded || !this.isManager) return;
       if (action === 'return' && !this.divisionReason.trim()) return;
+      const role = targetRole || this.selectedDept || this.actor?.role;
       const ctx = { ...this.loaded };
       const revisions = {};
-      this.filteredBlocks.forEach((s) => {
-        if (s.status === 'submitted' && s.revision) revisions[s.id] = s.revision;
+      this.sections.forEach((s) => {
+        if (s.role === role && s.status === 'submitted' && s.revision) revisions[s.id] = s.revision;
       });
-      this.busy = true;
+      this.busyDivisionRole = role;
       this.message = '';
       try {
         await this.request('/api/review/division', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...ctx, action, revisions, reason: this.divisionReason.trim() }),
+          body: JSON.stringify({ ...ctx, role, action, revisions, reason: this.divisionReason.trim() }),
         });
-        await this.load(ctx);
+        this.divisionReason = '';
+        this.showReturnBox = false;
+        await this.load(ctx, { silent: true });
+        const label = (this.depts.find((d) => d.key === role)?.label || role || '').toUpperCase();
         this.message = action === 'approve'
-          ? 'Checklist divisi berhasil disetujui Manager — seluruh checklist divisi selesai.'
-          : 'Checklist divisi dikembalikan ke Staff/SPV untuk diperbaiki.';
+          ? `Checklist Divisi ${label} berhasil disetujui Manager.`
+          : `Checklist Divisi ${label} dikembalikan ke Staff/SPV untuk diperbaiki.`;
       } catch (e) {
         this.message = e.message;
-        try { await this.load(ctx); } catch {}
+        try { await this.load(ctx, { silent: true }); } catch {}
       } finally {
-        this.busy = false;
+        this.busyDivisionRole = null;
       }
     },
     openInFullTrace(clusterKey) {

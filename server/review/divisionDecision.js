@@ -1,6 +1,6 @@
 const { recordAuditLog } = require('../services/auditLogService');
 const { units, evidence } = require('./evidence');
-const { allowed, present, transition, digest, summarize, fail } = require('./policy');
+const { divisions, isManager, allowed, present, transition, digest, summarize, fail } = require('./policy');
 const { buildGateBatchVariants, evaluateFlowPicGate, syncSessionLifecycleTx } = require('./completionGate');
 
 const DIVISION_META = [
@@ -44,7 +44,7 @@ function summarizeDivisions(actor, sections, manualVerif) {
     const fieldParamReady = isParamConfirmed(meta, manualVerif);
     const completed = available.length > 0 && verified.length === available.length && fieldParamReady;
     const allSubmitted = available.length > 0 && submitted.length > 0 && draft.length === 0 && returned.length === 0;
-    const isOwnManager = actor?.role === meta.role && actor?.job_level === 'manager';
+    const isOwnManager = isManager(actor);
     const hasSameSubmitter = isOwnManager && submitted.some((s) => Number(s.submitted_by) === Number(actor?.id));
     const latestVerified = verified.find((s) => s.reviewer) || null;
     return {
@@ -71,10 +71,10 @@ function summarizeDivisions(actor, sections, manualVerif) {
 }
 
 async function applyDivisionDecision(conn, ctx, req) {
-  if (!allowed(req.user) || req.user.job_level !== 'manager') {
-    fail(403, 'Keputusan persetujuan checklist divisi hanya dimiliki oleh Manager departemen terkait.');
+  if (!isManager(req.user)) {
+    fail(403, 'Keputusan persetujuan checklist divisi hanya dimiliki oleh Manager.');
   }
-  const { action, revisions, reason } = req.body || {};
+  const { action, revisions, reason, role: requestedRole } = req.body || {};
   if (!['approve', 'return'].includes(action)) {
     fail(400, 'Aksi persetujuan divisi tidak valid (gunakan approve atau return).');
   }
@@ -82,7 +82,10 @@ async function applyDivisionDecision(conn, ctx, req) {
     fail(400, 'Isi alasan pengembalian, maksimal 255 karakter.');
   }
 
-  const role = req.user.role;
+  const role = requestedRole ? String(requestedRole).trim().toLowerCase() : req.user.role;
+  if (!divisions.includes(role)) {
+    fail(400, 'Pilih divisi tujuan yang valid (produksi, qc, pa, fgw, atau rmw).');
+  }
   const meta = DIVISION_META.find((d) => d.role === role);
   const manualVerif = await fetchManualVerification(conn, ctx);
   if (action === 'approve' && meta && !isParamConfirmed(meta, manualVerif)) {

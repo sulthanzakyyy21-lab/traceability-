@@ -61,10 +61,11 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const isFgwDistribusi = tableName === 'fgw_distribusi';
   const isFgwIncomingKemas = tableName === 'fgw_incoming_kemas';
   const isTransferKopi = isTransferKopiTable(tableName);
+  const isPa = tableName.startsWith('pa_');
 
   const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
     sheet, columns, colMapping, headerRow + 1, range.e.r,
-    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }
+    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, isPa, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }
   );
 
   if (incomingRows.length === 0) {
@@ -106,7 +107,12 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   }
 
   const escapedCols = [...columns.map((c) => `\`${c}\``), '`sheet_row`'].join(', ');
-  const updateClause = [...columns.map((c) => `\`${c}\` = COALESCE(VALUES(\`${c}\`), \`${tableName}\`.\`${c}\`)`), '`sheet_row` = VALUES(`sheet_row`)'].join(', ');
+  const updateClause = [
+    ...columns.map((c, idx) => (colMapping[idx] !== -1
+      ? `\`${c}\` = VALUES(\`${c}\`)`
+      : `\`${c}\` = COALESCE(VALUES(\`${c}\`), \`${tableName}\`.\`${c}\`)`)),
+    '`sheet_row` = VALUES(`sheet_row`)',
+  ].join(', ');
 
   const conn = await pool.getConnection();
   let totalAffected = 0, totalInserted = 0, totalUpdated = 0, totalDeleted = 0;

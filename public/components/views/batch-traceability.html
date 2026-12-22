@@ -99,10 +99,10 @@
           <span class="mt-0.5 w-5 h-5 rounded-lg bg-rose-600 text-white font-black text-xs flex items-center justify-center shrink-0">!</span>
           <div>
             <div class="text-xs font-extrabold text-rose-950">
-              Batch ini terdeteksi sistem anomali ({{ traceResult.anomalies.length }} temuan) — harap perbaiki di Google Sheets
+              Ditemukan {{ traceResult.anomalies.length }} Data Anomali
             </div>
             <div class="text-[11px] text-rose-800">
-              Data tetap ditampilkan, namun harap koreksi baris berikut lalu klik Scan Ulang agar pelacakan 100% akurat.
+              Silakan periksa baris berikut di Google Sheets jika perlu perbaikan.
             </div>
           </div>
         </div>
@@ -125,10 +125,26 @@
             <span v-if="anom.raw_value" class="mr-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-900 font-mono text-[10.5px] font-bold">"{{ anom.raw_value }}"</span>
             <span class="text-slate-700">— {{ anom.reason }}</span>
           </div>
-          <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
-            class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[11px] no-underline shrink-0">
-            Buka Sheet #{{ anom.excel_row }}
-          </a>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              v-if="canMarkAnomalyValid(anom)"
+              type="button"
+              :disabled="whitelistingKey === (anom.table_name + ':' + anom.excel_row + ':' + (anom.column_name || ''))"
+              @click="markBatchAnomalyValid(anom)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 hover:border-emerald-600 text-emerald-900 font-bold text-[11px] cursor-pointer transition active:scale-95 disabled:opacity-50"
+              title="Centang jika data ini valid (bukan error) agar tidak muncul lagi di pencarian maupun Dashboard"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <rect x="3" y="3" width="18" height="18" rx="4"/>
+                <polyline points="8.5 12.5 11 15 16 9.5"/>
+              </svg>
+              <span>Data Tidak Error</span>
+            </button>
+            <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
+              class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-[11px] no-underline shrink-0">
+              Buka Sheet #{{ anom.excel_row }}
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -331,7 +347,7 @@
             {{ forwardResult?.source ? (Number(forwardResult.source.total_kg || 0).toLocaleString('id-ID') + ' kg') : '—' }}
           </div>
           <span class="text-[10.5px] text-slate-500 font-medium">
-            {{ forwardResult?.source ? (forwardResult.source.total_palets + ' Palet • ' + (forwardResult.source.deliveries?.length || 0) + ' SJ') : 'Menunggu mulai audit' }}
+            {{ forwardResult?.source ? (forwardResult.source.total_palets + ' Palet • ' + (forwardResult.source.no_pol_list?.length || forwardResult.source.deliveries?.length || 0) + ' Truk') : 'Menunggu mulai audit' }}
           </span>
         </div>
         <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
@@ -344,7 +360,7 @@
           </span>
         </div>
         <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
-          <span class="text-[11px] font-semibold text-slate-500 block">Batch Produk Jadi Terdampak</span>
+          <span class="text-[11px] font-semibold text-slate-500 block">Jumlah Batch yang Dihasilkan</span>
           <div class="font-mono text-base font-black text-teal-800 mt-0.5">
             {{ forwardResult?.reconciliation ? (forwardResult.reconciliation.total_batches + ' Batch') : '—' }}
           </div>
@@ -358,7 +374,7 @@
             {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_shipped_box || 0).toLocaleString('id-ID') + ' Box Terkirim') : '—' }}
           </div>
           <span class="text-[10.5px] text-slate-500 font-medium">
-            {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_sisa_gbj_box || 0).toLocaleString('id-ID') + ' Box di GBJ • ' + (forwardResult.reconciliation.shipments?.length || 0) + ' SJ') : '—' }}
+            {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_sisa_gbj_box || 0).toLocaleString('id-ID') + ' Box masih di GBJ • ' + (forwardResult.reconciliation.shipments?.length || 0) + ' SJ') : '—' }}
           </span>
         </div>
       </div>
@@ -771,7 +787,7 @@
                       : 'bg-slate-100 text-slate-700 border-slate-200'">
                   <span class="w-1.5 h-1.5 rounded-full"
                     :class="flow.isAvailable !== false ? 'bg-emerald-500' : 'bg-white'"></span>
-                  <span>{{ flow.isAvailable !== false ? 'Data tersedia' : 'Data tidak ditemukan' }}</span>
+                  <span>{{ flow.isAvailable !== false ? 'Data tersedia' : (flow.unavailableBadge || 'Data tidak ditemukan') }}</span>
                 </span>
               </div>
             </div>
@@ -801,15 +817,18 @@
               class="slide-up-box slide-up-box-1 m-5 sm:m-6 p-5 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3.5"
               :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.02).toFixed(3) + 's' }">
               <div
-                class="w-8 h-8 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-700 flex items-center justify-center shrink-0 mt-0.5">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5"
+                :class="flow.isNotApplicable ? 'bg-slate-100 border-slate-300 text-slate-600' : 'bg-cyan-50 border-cyan-200 text-cyan-700'">
+                <svg v-if="flow.isNotApplicable" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
               </div>
               <div class="text-xs">
-                <span class="font-bold text-slate-900 block text-sm">Data Belum Ada di Database (PIC {{
-                  flow.pendingPicName }})</span>
+                <span class="font-bold text-slate-900 block text-sm">{{ flow.noticeTitle || ('Data Belum Ada di Database (PIC ' + flow.pendingPicName + ')') }}</span>
                 <span class="text-slate-600 leading-relaxed block mt-1">
                   {{ flow.noticeText || 'Rekaman untuk alur proses ini belum tersedia atau belum diinput ke database MySQL. Seluruh isian dikosongkan untuk menjamin akurasi data tanpa asumsi fiktif.' }}
                 </span>
@@ -1632,8 +1651,72 @@
 
                 <!-- ── FALLBACK FORMAT (JIKA qcSections TIDAK DIDEFINISIKAN) ── -->
                 <template v-else>
+                  <!-- Tabel Per-Truk Analisa Kualitas Biji Kopi Mentah (QC BKM) -->
+                  <div v-if="flow.qcBkmRows && flow.qcBkmRows.length > 0" class="rounded-xl border border-amber-200/90 bg-white overflow-hidden">
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr class="border-b border-slate-200 bg-slate-50/90 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <th class="py-2 px-3 whitespace-nowrap">No. Kedatangan</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Tanggal</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">No. Truk</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Serangga</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Bau</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Warna</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Kadar Air</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Biji OK</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">% FM</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Status</th>
+                            <th class="py-2 px-2.5">Keterangan</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Sheet</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                          <tr v-for="(qRow, qIdx) in flow.qcBkmRows" :key="qRow.id || qIdx" class="hover:bg-amber-50/35 transition-colors">
+                            <td class="py-2 px-3 font-mono text-[11px] font-semibold text-slate-700 whitespace-nowrap">{{ qRow.no_kedatangan || '-' }}</td>
+                            <td class="py-2 px-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">{{ qRow.tanggal || '-' }}</td>
+                            <td class="py-2 px-2.5 font-mono text-[11px] font-bold text-slate-900 whitespace-nowrap">{{ qRow.no_kendaraan || '-' }}</td>
+                            <td class="py-2 px-2.5 whitespace-nowrap">
+                              <span v-if="qRow.serangga_hidup && String(qRow.serangga_hidup).toLowerCase() !== 'tidak ada'"
+                                class="inline-flex px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10.5px]">{{ qRow.serangga_hidup }}</span>
+                              <span v-else class="text-slate-700 font-medium">{{ qRow.serangga_hidup || '-' }}</span>
+                            </td>
+                            <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">{{ qRow.biji_berbau || '-' }}</td>
+                            <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">{{ qRow.warna || '-' }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ qRow.rata_rata_kadar_air != null ? (parseFloat(Number(qRow.rata_rata_kadar_air).toFixed(2)) + '%') : '-' }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-teal-800 whitespace-nowrap">{{ qRow.biji_ok_pct || '-' }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">{{ qRow.kadar_kotoran_fm_pct || '-' }}</td>
+                            <td class="py-2 px-2.5 whitespace-nowrap">
+                              <span class="inline-flex px-2 py-0.5 rounded-md font-extrabold text-[10.5px] border"
+                                :class="String(qRow.status || '').toUpperCase().includes('TOLAK') ? 'bg-rose-50 text-rose-800 border-rose-200' : (String(qRow.status || '').toUpperCase().includes('TERIMA') ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200')">
+                                {{ qRow.status || '-' }}
+                              </span>
+                            </td>
+                            <td class="py-2 px-2.5 text-[11px] text-slate-600 max-w-[220px] truncate" :title="qRow.keterangan || ''">{{ qRow.keterangan || '-' }}</td>
+                            <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                              <div v-if="qRow.sheet_row" class="relative inline-flex group">
+                                <a :href="getSheetRowUrl('qc_bkm', qRow.sheet_row, qRow.sheet_row)" target="_blank" rel="noopener noreferrer"
+                                  class="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-white border border-slate-300 text-amber-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-amber-500 active:scale-95 no-underline"
+                                  :title="'Buka Sheet QC BKM baris #' + qRow.sheet_row" :aria-label="'Buka Sheet QC BKM baris #' + qRow.sheet_row">
+                                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                </a>
+                                <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                                  BKM #{{ qRow.sheet_row }}
+                                </span>
+                              </div>
+                              <span v-else class="text-slate-400">-</span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div v-if="flow.qcPic && flow.qcPic !== '-'" class="px-3 py-1.5 bg-amber-50/50 border-t border-amber-100 text-[11px] text-slate-600 flex items-center gap-1.5">
+                      <span class="font-semibold text-slate-500">PIC QC:</span>
+                      <strong class="text-slate-900">{{ flow.qcPic }}</strong>
+                    </div>
+                  </div>
                   <!-- Grid Metrik QC -->
-                  <div v-if="flow.qcMetrics && flow.qcMetrics.length > 0"
+                  <div v-else-if="flow.qcMetrics && flow.qcMetrics.length > 0"
                     class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-2.5">
                     <div v-for="(m, mIdx) in flow.qcMetrics" :key="mIdx"
                       class="slide-up-item param-metric-card flex flex-col justify-between" :class="m.colSpan || ''"

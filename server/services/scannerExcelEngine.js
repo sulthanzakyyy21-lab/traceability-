@@ -59,8 +59,8 @@ function scanExcelTable(item, workbook) {
   const range = xlsx.utils.decode_range(sheet['!ref']);
   const dateColIdx = detectDateColIdx(columns);
   const batchColIdx = detectBatchColIdx(item.key, columns);
-  const isPacking = item.key.startsWith('packing_');
-  const isExtraction = item.key.startsWith('extraction_');
+  const isPacking = item.key.startsWith('packing_'), isExtraction = item.key.startsWith('extraction_');
+  const minMeaningfulCols = item.key.startsWith('pa_') ? 2 : 3;
   const checkBatchSeq = SEQUENTIAL_BATCH_TABLES.has(item.key) && batchColIdx !== -1;
 
   const issues = [];
@@ -127,7 +127,7 @@ function scanExcelTable(item, workbook) {
       issues.push(makeIssue(item, actualSheetName, excelRow, sev, col, raw, msg, colLetter, effectiveYear, ctxOverride !== undefined ? ctxOverride : rowBatchCtx));
 
     for (const fe of formulaErrors) {
-      pushIssue('error', fe.col, fe.raw, `Kesalahan rumus spreadsheet (${fe.raw}) pada kolom "${fe.col}".`, fe.colLetter);
+      pushIssue('error', fe.col, fe.raw, `Error rumus (${fe.raw})`, fe.colLetter);
     }
 
     if (dateColIdx !== -1 && rawCells[dateColIdx]) {
@@ -136,25 +136,25 @@ function scanExcelTable(item, workbook) {
       const isBadTimeOnly = isDateColStamp && /^\d{1,2}:\d{2}(:\d{2})?$/.test(rawDate);
       if (isCorruptedDateString(rawDate) || isBadTimeOnly || (!extractYear(parsedVals[dateColIdx]) && !extractYear(rawDate) && !isSpreadsheetFormulaError(rawDate))) {
         const cLetter = colMapping[dateColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[dateColIdx]) : null;
-        pushIssue('error', columns[dateColIdx], rawDate, `Format tanggal tidak valid ("${rawDate}") pada kolom "${columns[dateColIdx]}".`, cLetter);
+        pushIssue('error', columns[dateColIdx], rawDate, `Format tanggal tidak valid ("${rawDate}")`, cLetter);
       }
-    } else if (dateColIdx !== -1 && meaningfulCount >= 3 && (!item.key.startsWith('evaporation_') || isCorruptedDateString(rawCells[0]))) {
+    } else if (dateColIdx !== -1 && meaningfulCount >= minMeaningfulCols && (!item.key.startsWith('evaporation_') || isCorruptedDateString(rawCells[0]))) {
       const cLetter = colMapping[dateColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[dateColIdx]) : null;
-      pushIssue('warning', columns[dateColIdx], rawCells[0] || null, `Kolom "${columns[dateColIdx]}" kosong pada baris aktif${rawCells[0] ? ` (Stamp: "${rawCells[0]}")` : ''} — data tetap ditarik, harap lengkapi di Sheet.`, cLetter);
+      pushIssue('warning', columns[dateColIdx], rawCells[0] || null, `${columns[dateColIdx]} kosong`, cLetter);
     }
 
-    if (meaningfulCount < 3) {
+    if (meaningfulCount < minMeaningfulCols) {
       const hasKey = (batchColIdx !== -1 && isRealNonEmptyValue(rawCells[batchColIdx])) || (dateColIdx !== -1 && isRealNonEmptyValue(rawCells[dateColIdx]));
       if (hasKey) {
         const cLetter = dateColIdx !== -1 && colMapping[dateColIdx] !== -1 ? xlsx.utils.encode_col(colMapping[dateColIdx]) : 'A';
-        pushIssue('warning', null, rawCells[dateColIdx] || rawCells[batchColIdx], `Baris tidak lengkap (hanya ${meaningfulCount} kolom terisi, minimal 3) — dilewati saat sinkronisasi database.`, cLetter);
+        pushIssue('warning', null, rawCells[dateColIdx] || rawCells[batchColIdx], `Baris tidak lengkap (${meaningfulCount}/${minMeaningfulCols} kolom)`, cLetter);
       }
       continue;
     }
 
     if (isExtraction && (!parsedVals[0] || String(parsedVals[0]).trim() === '')) {
       const cLetter = colMapping[0] !== -1 ? xlsx.utils.encode_col(colMapping[0]) : null;
-      pushIssue('error', columns[0], rawCells[0], `Kolom kunci "${columns[0]}" kosong — baris dilewati oleh sinkronisasi database.`, cLetter);
+      pushIssue('error', columns[0], rawCells[0], `${columns[0]} kosong`, cLetter);
     }
 
     let hasPackingOutput = false;
@@ -165,7 +165,7 @@ function scanExcelTable(item, workbook) {
           const p = parseFloat(String(rv).replace(',', '.'));
           if (isNaN(p)) {
             const numLetter = colMapping[c] !== -1 ? xlsx.utils.encode_col(colMapping[c]) : null;
-            pushIssue('warning', columns[c], rv, `Nilai kolom "${columns[c]}" bukan angka ("${rv}"), sistem akan menganggapnya 0.`, numLetter);
+            pushIssue('warning', columns[c], rv, `Bukan angka ("${rv}")`, numLetter);
             if (c <= 12 && !/^(off|stop|libur)$/i.test(String(rv).trim())) hasPackingOutput = true;
           } else if (c <= 12 && p > 0) {
             hasPackingOutput = true;

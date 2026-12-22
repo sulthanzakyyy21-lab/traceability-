@@ -13,6 +13,8 @@ const users = {
   2: { id: 2, username: 'spv_prod', role: 'produksi', job_level: 'spv', is_active: 1 },
   3: { id: 3, username: 'mgr_prod', role: 'produksi', job_level: 'manager', is_active: 1 },
   4: { id: 4, username: 'mgr_qc', role: 'qc', job_level: 'manager', is_active: 1 },
+  5: { id: 5, username: 'staff_qc', role: 'qc', job_level: 'staff', is_active: 1 },
+  6: { id: 6, username: 'mgr_all', role: 'viewer', job_level: 'manager', is_active: 1 },
 };
 
 test('HTTP: baca tanpa mutasi, Staff=SPV stage-1, Manager berbeda akun, unmapped block, rollback audit', async (t) => {
@@ -89,9 +91,14 @@ test('HTTP: baca tanpa mutasi, Staff=SPV stage-1, Manager berbeda akun, unmapped
   const ownSpv = (await getBlock(2)).block;
   assert.ok(ownSpv.actions.includes('submit'));
 
-  const crossQc = (await getBlock(4)).block;
-  assert.equal(crossQc.rows, undefined);
-  assert.equal((await request(4, { action: 'submit', revision: ownStaff.revision })).status, 403);
+  // Cross-division Staff cannot see rows or submit; Manager Semua Divisi sees rows across divisions but cannot submit stage-1
+  const crossStaffQc = (await getBlock(5)).block;
+  assert.equal(crossStaffQc.rows, undefined);
+  assert.equal((await request(5, { action: 'submit', revision: ownStaff.revision })).status, 403);
+
+  const mgrAllBlock = (await getBlock(6)).block;
+  assert.ok(Array.isArray(mgrAllBlock.rows) && mgrAllBlock.rows.length > 0);
+  assert.equal((await request(6, { action: 'submit', revision: ownStaff.revision })).status, 403);
 
   // 3. Unmapped SOP block cannot be submitted
   assert.equal((await request(1, { action: 'submit', revision: '0:-' }, 'flow9_produksi')).status, 403);
@@ -225,17 +232,19 @@ test('HTTP POST /api/review/division: 1-klik Manager menyetujui/mengembalikan se
     const blk = afterRet.sections.find((s) => s.id === uid);
     assert.equal((await callApi(2, '/' + uid, { action: 'submit', revision: blk.revision })).status, 200);
   }
-  const beforeMgr = await (await callApi(3, '?' + new URLSearchParams(ctx))).json();
+  const beforeMgr = await (await callApi(6, '?' + new URLSearchParams(ctx))).json();
   const prodDivBefore = beforeMgr.divisions.find((d) => d.role === 'produksi');
   assert.equal(prodDivBefore.canApprove, true);
   assert.equal(prodDivBefore.completed, false);
 
-  const approveRes = await callApi(3, '/division', { action: 'approve' });
+  // Manager Semua Divisi (role='viewer', job_level='manager') menyetujui divisi Produksi via target role='produksi'
+  const approveRes = await callApi(6, '/division', { role: 'produksi', action: 'approve' });
   assert.equal(approveRes.status, 200);
   const approveData = await approveRes.json();
   assert.equal(approveData.updatedCount, 2);
   const prodDivAfter = approveData.divisions.find((d) => d.role === 'produksi');
   assert.equal(prodDivAfter.completed, true);
   assert.equal(prodDivAfter.verifiedCount, 2);
+  assert.equal(prodDivAfter.reviewer, 'mgr_all');
   assert.ok(auditActions.includes('REVIEW_APPROVE_DIVISION'));
 });

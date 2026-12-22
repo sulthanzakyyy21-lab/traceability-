@@ -1,6 +1,7 @@
 window.SJA_ACCESS_MATRIX = {
   roles: [
     { key: 'admin', label: 'Super Admin', short: 'Admin', scope: 'Administrasi, Sync, Explorer & Setting' },
+    { key: 'manager_all', label: 'Manager (Semua Divisi)', short: 'Manager', scope: 'Persetujuan Checklist Semua Divisi (Produksi, QC, PA, FGW, RMW)' },
     { key: 'produksi', label: 'Produksi', short: 'Produksi', scope: 'Traceability + Pemeriksaan Blok Produksi' },
     { key: 'qc', label: 'Analis QC', short: 'QC', scope: 'Traceability + Pemeriksaan Blok QC' },
     { key: 'pa', label: 'Analis PA', short: 'PA', scope: 'Traceability + Pemeriksaan Blok PA' },
@@ -28,7 +29,7 @@ window.SJA_ACCESS_MATRIX = {
         admin: { level: 'limited', text: 'Pantau status' },
         staff: { level: 'scoped', text: 'Dept. sendiri' },
         spv: { level: 'scoped', text: 'Dept. sendiri' },
-        manager: { level: 'scoped', text: 'Dept. sendiri (Tinjau)' },
+        manager: { level: 'full', text: 'Semua Divisi (Tinjau)' },
         viewer: { level: 'limited', text: 'Status semua' }
       }
     },
@@ -50,7 +51,7 @@ window.SJA_ACCESS_MATRIX = {
         admin: { level: 'none', text: 'Tidak' },
         staff: { level: 'none', text: 'Tidak' },
         spv: { level: 'none', text: 'Tidak' },
-        manager: { level: 'scoped', text: '1 klik Setujui / Kembalikan' },
+        manager: { level: 'full', text: 'Semua Divisi (1 klik / per blok)' },
         viewer: { level: 'none', text: 'Tidak' }
       }
     },
@@ -61,7 +62,7 @@ window.SJA_ACCESS_MATRIX = {
         admin: { level: 'full', text: 'Semua Area' },
         staff: { level: 'scoped', text: 'Area sendiri' },
         spv: { level: 'scoped', text: 'Area sendiri' },
-        manager: { level: 'scoped', text: 'Area sendiri' },
+        manager: { level: 'full', text: 'Semua Area' },
         viewer: { level: 'none', text: 'Terkunci' }
       }
     },
@@ -150,11 +151,14 @@ window.SJA_ACCESS_MATRIX = {
 
   summarizeRole(role, jobLevel) {
     if (role === 'admin') return 'Akses Penuh Administrasi, Sync, Explorer & Setting';
+    if (role === 'manager_all' || jobLevel === 'manager') {
+      return 'Manager (Semua Divisi) · Tinjau bukti MySQL & setujui/kembalikan checklist seluruh divisi (Produksi, QC, PA, FGW, RMW)';
+    }
     if (role === 'viewer') return 'Lihat Traceability Lengkap & Pantau Status Semua Blok (Tanpa Mutasi)';
     const div = this.divisionMatrix.find((d) => d.role === role);
     if (!div) return 'Peran tidak dikenali';
     if (!jobLevel) return `${div.label} · Jabatan belum ditetapkan (Aksi pemeriksaan terkunci)`;
-    const lvlAction = jobLevel === 'staff' ? div.staff : jobLevel === 'spv' ? div.spv : div.manager;
+    const lvlAction = jobLevel === 'staff' ? div.staff : div.spv;
     return `Traceability Lengkap + ${div.label}: ${lvlAction}`;
   }
 };

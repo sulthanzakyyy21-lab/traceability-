@@ -8,6 +8,7 @@
 const pool = require('../db');
 const { getTodayWibDateString, parseNormalizedDate, isCorruptedDateString, extractYear } = require('../services/scannerHelpers');
 const { initScannerTables } = require('../services/scannerStorageService');
+const { getWhitelistKeySet, makeWhitelistKey } = require('../services/scannerWhitelistService');
 const { isPureTemplateRow, isTemplateOrEmptyCell, isValidStamp, countMeaningfulCells, hasKeyProductionData } = require('./rowValidator');
 
 const IMPORT_REJECTION_SOURCE = 'IMPORT';
@@ -17,13 +18,16 @@ async function writeImportRejections(tableName, rejected, meta = {}) {
     await initScannerTables();
     await pool.execute("DELETE FROM scan_error_logs WHERE table_name = ? AND reason LIKE '[IMPORT]%'", [tableName]);
     if (!rejected || rejected.length === 0) return;
+    const wlKeys = await getWhitelistKeySet(tableName);
+    const activeRejected = rejected.filter((r) => !wlKeys.has(makeWhitelistKey(tableName, r.rowIndex, r.column, r.rawValue)));
+    if (activeRejected.length === 0) return;
     const division = meta.division || 'Produksi';
     const pic = meta.pic || '-';
     const tableLabel = meta.label || tableName;
     const sheetName = meta.sheetName || null;
     const sheetUrl = meta.sheetUrl || null;
 
-    const toStore = rejected.slice(0, 150);
+    const toStore = activeRejected.slice(0, 150);
     for (let i = 0; i < toStore.length; i += 100) {
       const chunk = toStore.slice(i, i + 100);
       const ph = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
@@ -55,8 +59,9 @@ function isBadDateText(val) {
   return typeof val === 'string' && (/^\d{4}-00(-00)?/.test(val) || /-00-/.test(val) || val.endsWith('-00') || val.startsWith('0000-00-00'));
 }
 
-function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endRow, { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }) {
+function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endRow, { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, isPa, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }) {
   const incomingRows = [], sheetRowNumbers = [], rejectedRows = [];
+  const minMeaningfulCols = isPa ? 2 : 3;
   const todayStr = getTodayWibDateString();
   const stampIdx = columns.findIndex((c) => c.toLowerCase().trim() === 'stamp');
   const tglIdx = columns.findIndex((c) => /^(tanggal|tgl)/i.test(c.trim()));
@@ -107,8 +112,8 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
       if (stampBad) rowVals[stampIdx] = `${effectiveDate} ${waktuVal}`;
       if ((rawStamp || tglBad) && !isToday) {
         const msg = rowNormDate
-          ? `Stamp tidak valid atau tanggal palsu (nilai: ${rawStamp}) — data tetap ditarik, harap perbaiki di Sheet`
-          : `Tanggal/Stamp kosong atau palsu (${rawStamp || 'kosong'}) — data tetap ditarik memakai tanggal baris sebelumnya (${effectiveDate}), harap lengkapi di Sheet`;
+          ? `Stamp tidak valid ("${rawStamp}")`
+          : `Tanggal/Stamp kosong (${rawStamp || '-'})`;
         rejectedRows.push({ rowIndex: R + 1, issueYear, reason: msg, rawValue: String(rawStamp || rawTgl || ''), column: columns[stampIdx !== -1 ? stampIdx : tglIdx], severity: 'warning' });
         rowWarned = true;
       }
@@ -117,7 +122,7 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
     rowVals = rowVals.map((val, idx) => {
       if (idx === stampIdx && !isValidStamp(val)) {
         if (val && !isTemplateOrEmptyCell(val) && !rowWarned && !isToday && hasKeyProductionData(rowVals, columns)) {
-          rejectedRows.push({ rowIndex: R + 1, issueYear, reason: `Stamp tidak valid atau tanggal palsu (nilai: ${val}) — data tetap ditarik tanpa stamp, harap lengkapi di Sheet`, rawValue: String(val), column: columns[idx], severity: 'warning' });
+          rejectedRows.push({ rowIndex: R + 1, issueYear, reason: `Stamp tidak valid ("${val}")`, rawValue: String(val), column: columns[idx], severity: 'warning' });
           rowWarned = true;
         }
         return null;
@@ -133,15 +138,15 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
     }
 
     const meaningfulCount = countMeaningfulCells(rowVals);
-    if (meaningfulCount < 3) {
+    if (meaningfulCount < minMeaningfulCols) {
       if (!rowWarned && !isToday && hasKeyProductionData(rowVals, columns)) {
-        rejectedRows.push({ rowIndex: R + 1, issueYear, reason: `Baris tidak lengkap (hanya ${meaningfulCount} kolom terisi, minimal 3)`, rawValue: Object.values(rawSnapshot).filter(Boolean).join(' | ').slice(0, 200), column: 'stamp', severity: 'warning' });
+        rejectedRows.push({ rowIndex: R + 1, issueYear, reason: `Baris tidak lengkap (${meaningfulCount}/${minMeaningfulCols} kolom)`, rawValue: Object.values(rawSnapshot).filter(Boolean).join(' | ').slice(0, 200), column: 'stamp', severity: 'warning' });
       }
       continue;
     }
 
     if (isExtraction && (!rowVals[0] || String(rowVals[0]).trim() === '')) {
-      if (!isToday) rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'ID_No kosong — baris ekstraksi dilewati (wajib isi ID_No)', rawValue: String(Object.values(rawSnapshot).filter(Boolean)[0] ?? ''), column: columns[0], severity: 'warning' });
+      if (!isToday) rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'ID_No kosong', rawValue: String(Object.values(rawSnapshot).filter(Boolean)[0] ?? ''), column: columns[0], severity: 'warning' });
       continue;
     }
 
@@ -149,12 +154,12 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
       const before = [...rowVals];
       rowVals = sanitizePackingRow(rowVals);
       if (!rowVals) {
-        if (!isToday) rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Data packing tidak valid: batch & nama produk kosong', rawValue: String(before[8] || before[3] || ''), column: 'batch', severity: 'warning' });
+        if (!isToday) rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Batch & nama produk kosong', rawValue: String(before[8] || before[3] || ''), column: 'batch', severity: 'warning' });
         continue;
       }
       const hasPackingOutput = (rowVals[9] || 0) > 0 || (rowVals[10] || 0) > 0 || (rowVals[11] || 0) > 0 || (rowVals[12] || 0) > 0;
       if (!rowVals[6] && hasPackingOutput && !isToday) {
-        rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Nomor Batch kosong/bukan angka — data tetap ditarik, harap lengkapi Batch di Sheet', rawValue: String(before[6] || ''), column: 'batch', severity: 'warning' });
+        rejectedRows.push({ rowIndex: R + 1, issueYear, reason: 'Nomor Batch kosong / bukan angka', rawValue: String(before[6] || ''), column: 'batch', severity: 'warning' });
       }
     }
 

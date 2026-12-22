@@ -35,6 +35,10 @@ function normalizeVal(val) {
       s = rest ? `${yr}-${pad(month)}-${pad(day)} ${rest}` : `${yr}-${pad(month)}-${pad(day)}`;
     }
   }
+  const timeMatch = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (timeMatch) {
+    return `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}:${(timeMatch[3] || '00').padStart(2, '0')}`;
+  }
   const numStr = s.replace(',', '.');
   if (/^-?\d+(\.\d+)?$/.test(numStr)) {
     const n = parseFloat(numStr);

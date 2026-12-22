@@ -4,6 +4,7 @@ const { z } = require('zod');
 const { DIVISIONS, SCANNER_CATALOG, SCANNER_CATALOG_MAP } = require('../config/scannerCatalog');
 const { runDataErrorScan, cancelDataErrorScan, getScanProgress } = require('../services/scannerService');
 const { loadPersistedScanResults, clearPersistedScanResults } = require('../services/scannerStorageService');
+const { WhitelistApproveSchema, canUserWhitelistDivision, getWhitelistRowById, approveScanException, revokeScanException } = require('../services/scannerWhitelistService');
 const { verifyToken, optionalToken, requireRole } = require('../middleware/auth');
 const { recordAuditLog } = require('../services/auditLogService');
 
@@ -17,7 +18,7 @@ const ROLE_TO_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW', fgw
 
 function resolveAllowedArea(user) {
   if (!user) return '__NONE__';
-  if (user.role === 'admin') return null;
+  if (user.role === 'admin' || user.job_level === 'manager') return null;
   return ROLE_TO_AREA[user.role] || '__NONE__';
 }
 
@@ -157,6 +158,38 @@ router.delete('/results', verifyToken, requireRole('admin'), async (req, res) =>
   } catch (err) {
     console.error('[Scanner] Clear results error:', err.message);
     res.status(500).json({ success: false, error: 'Gagal membersihkan hasil pemindaian.' });
+  }
+});
+
+router.post('/whitelist', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw', 'fgw'), async (req, res) => {
+  try {
+    const parsed = WhitelistApproveSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ success: false, error: 'Data anomali tidak valid.' });
+    const meta = SCANNER_CATALOG_MAP[parsed.data.table_name];
+    if (!meta) return res.status(400).json({ success: false, error: 'Tabel tidak terdaftar.' });
+    if (!canUserWhitelistDivision(req.user, meta.division)) return res.status(403).json({ success: false, error: `Akses ditolak: hanya Admin atau PIC divisi ${meta.division} yang dapat menandai valid.` });
+    await approveScanException(parsed.data, req.user);
+    await recordAuditLog({ userId: req.user?.id, username: req.user?.username, role: req.user?.role, action: 'WHITELIST_SCAN_ERROR', tableName: meta.key, reason: `Baris #${parsed.data.excel_row} (${parsed.data.column_name || '-'}) ditandai Data Tidak Error`, ipAddress: req.ip }).catch(() => {});
+    const data = filterPayloadByArea(await loadPersistedScanResults(), resolveAllowedArea(req.user));
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message || 'Gagal menandai data valid.' });
+  }
+});
+
+router.delete('/whitelist/:id', verifyToken, requireRole('admin', 'produksi', 'qc', 'pa', 'rmw', 'fgw'), async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, error: 'ID whitelist tidak valid.' });
+    const existing = await getWhitelistRowById(id);
+    if (!existing) return res.status(404).json({ success: false, error: 'Data valid tidak ditemukan.' });
+    if (!canUserWhitelistDivision(req.user, existing.division)) return res.status(403).json({ success: false, error: `Akses ditolak: hanya Admin atau PIC divisi ${existing.division} yang dapat membatalkan.` });
+    await revokeScanException(id);
+    await recordAuditLog({ userId: req.user?.id, username: req.user?.username, role: req.user?.role, action: 'REVOKE_SCAN_WHITELIST', tableName: existing.table_name, reason: `Baris #${existing.excel_row} (${existing.column_name || '-'}) dikembalikan ke daftar error`, ipAddress: req.ip }).catch(() => {});
+    const data = filterPayloadByArea(await loadPersistedScanResults(), resolveAllowedArea(req.user));
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message || 'Gagal membatalkan tanda valid.' });
   }
 });
 

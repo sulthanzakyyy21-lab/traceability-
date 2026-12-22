@@ -46,6 +46,13 @@
                   {{ activeInspectModal.title }}
                 </h3>
                 <span
+                  v-if="activeInspectModal.tableName"
+                  class="font-mono text-[10.5px] font-bold bg-slate-100 text-slate-800 px-2 py-0.5 rounded-md border border-slate-300 shrink-0"
+                  :title="'Tabel database MySQL: ' + activeInspectModal.tableName"
+                >
+                  DB: {{ activeInspectModal.tableName }}
+                </span>
+                <span
                   v-if="activeInspectModal.columns"
                   class="font-mono text-[10px] font-bold bg-white text-stone-600 px-2 py-0.5 rounded-full border border-stone-200 shrink-0"
                 >
@@ -388,16 +395,21 @@
                     </span>
                   </td>
                   <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <a
-                      v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold text-[#0f625c] bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200/80 transition-colors no-underline"
-                      :title="'Buka Google Sheets baris #' + item.sheetRow"
-                    >
-                      #{{ item.sheetRow }} &#8599;
-                    </a>
+                    <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
+                      <a
+                        :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        :title="'Buka Google Sheets baris #' + item.sheetRow"
+                        :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Sheet #{{ item.sheetRow }}
+                      </span>
+                    </div>
                     <span v-else class="text-slate-300">-</span>
                   </td>
                 </tr>
@@ -480,16 +492,21 @@
                     </span>
                   </td>
                   <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <a
-                      v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold text-[#0f625c] bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200/80 transition-colors no-underline"
-                      :title="'Buka Google Sheets baris #' + item.sheetRow"
-                    >
-                      #{{ item.sheetRow }} &#8599;
-                    </a>
+                    <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
+                      <a
+                        :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        :title="'Buka Google Sheets baris #' + item.sheetRow"
+                        :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Sheet #{{ item.sheetRow }}
+                      </span>
+                    </div>
                     <span v-else class="text-slate-300">-</span>
                   </td>
                 </tr>
@@ -623,16 +640,21 @@
                     </span>
                   </td>
                   <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <a
-                      v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold text-[#0f625c] bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200/80 transition-colors no-underline"
-                      :title="'Buka Google Sheets baris #' + item.sheetRow"
-                    >
-                      #{{ item.sheetRow }} &#8599;
-                    </a>
+                    <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
+                      <a
+                        :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        :title="'Buka Google Sheets baris #' + item.sheetRow"
+                        :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Sheet #{{ item.sheetRow }}
+                      </span>
+                    </div>
                     <span v-else class="text-slate-300">-</span>
                   </td>
                 </tr>
@@ -894,7 +916,28 @@
                           @click.stop="selectInspectCell(rIdx, col, col === 'Kategori' ? (row._isWeekly ? 'Uji Mingguan Lab' : 'Harian Ekstraksi') : row[col], row, visibleInspectColumns)"
                           :title="col === 'Kategori' ? (row._isWeekly ? 'Uji Mingguan Lab' : 'Harian Ekstraksi') : formatParamCell(row[col], col)"
                         >
-                          <template v-if="col === 'Kategori'">
+                          <template v-if="col === 'sheet_penerimaan'">
+                            <div v-if="row._penerimaan_sheet_row && getSheetRowUrl('gbb_penerimaan', row._penerimaan_sheet_row)" class="relative inline-flex group">
+                              <a
+                                :href="getSheetRowUrl('gbb_penerimaan', row._penerimaan_sheet_row)"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                @click.stop
+                                class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                                :title="'Buka Sheet GBB Penerimaan baris #' + row._penerimaan_sheet_row"
+                                :aria-label="'Buka Sheet GBB Penerimaan baris #' + row._penerimaan_sheet_row"
+                              >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                                  <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                                </svg>
+                              </a>
+                              <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                                Penerimaan #{{ row._penerimaan_sheet_row }}
+                              </span>
+                            </div>
+                            <span v-else class="text-slate-300">-</span>
+                          </template>
+                          <template v-else-if="col === 'Kategori'">
                             <span
                               v-if="row._isWeekly"
                               class="inline-flex items-center gap-1 bg-cyan-50 text-cyan-800 border border-cyan-200 font-bold px-1.5 py-0.2 rounded text-[10px]"

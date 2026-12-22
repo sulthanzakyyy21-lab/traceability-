@@ -68,7 +68,7 @@ async function queryInboundSourceRows({ supplier = '', jenisKopi, tanggalMasuk, 
     `SELECT id, id_lot, no_lot, DATE_FORMAT(tanggal_masuk, '%Y-%m-%d') AS tgl_iso,
             DATE_FORMAT(tanggal_masuk, '%d/%m/%Y') AS tgl_dmy, gudang, id_lokasi, jenis_kopi,
             kadar_air, no_pol, supplier, no_palet, karung_masuk, berat_bruto, berat_netto,
-            no_po, surat_jalan, status_mutu, tanggal_serah_terima, pic_rmw
+            no_po, surat_jalan, status_mutu, tanggal_serah_terima, pic_rmw, sheet_row
      FROM gbb_penerimaan WHERE ${conds.join(' AND ')} ORDER BY no_pol ASC, surat_jalan ASC, id ASC`,
     params
   );
@@ -89,7 +89,7 @@ async function queryOutboundByInboundRows(inboundRows, dbPool = pool) {
   const [rows] = await dbPool.query(
     `SELECT id, id_keluar, id_permintaan, DATE_FORMAT(tanggal_keluar, '%Y-%m-%d') AS tgl_iso,
             DATE_FORMAT(tanggal_keluar, '%d/%m/%Y') AS tgl_keluar, jam_keluar, shift_keluar,
-            id_lot, id_lokasi, no_palet, jenis_kopi, karung_keluar, kg_keluar, status_fifo, tujuan
+            id_lot, id_lokasi, no_palet, jenis_kopi, karung_keluar, kg_keluar, status_fifo, tujuan, sheet_row
      FROM gbb_transaksi_keluar
      WHERE (${conds.join(' OR ')}) AND (tujuan IS NULL OR tujuan = '' OR UPPER(TRIM(tujuan)) = 'UPBM')
      ORDER BY tanggal_keluar ASC, shift_keluar ASC, id ASC`,

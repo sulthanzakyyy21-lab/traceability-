@@ -15,7 +15,7 @@
   }
 
   window.useForwardTrace = function useForwardTrace({ Vue, draftSession, showNewSessionModal, activeSession, activeTab, traceForm, getTraceForm, traceResult, doTrace }) {
-    const { ref, reactive, computed, watch } = Vue;
+    const { ref, reactive, computed, watch, nextTick } = Vue;
 
     const forwardOptions = reactive({
       years: [], suppliers: [], jenisKopiList: [], arrivals: [], trucks: [], loading: false,
@@ -31,6 +31,7 @@
     const forwardBatchSearch = ref('');
     const forwardBatchFilter = ref('all'); // 'all' | 'primary' | 'rework' | 'shipped' | 'gbj'
     const forwardSourceExpanded = ref(true);
+    const expandedForwardTrucks = reactive({});
     const expandedForwardBatches = reactive({});
     const forwardBatchDetails = reactive({});
     const forwardReportBatchFilter = ref('');
@@ -38,6 +39,7 @@
     let verifyTimer = null;
 
     function resetForwardDetailCache() {
+      Object.keys(expandedForwardTrucks).forEach((k) => delete expandedForwardTrucks[k]);
       Object.keys(expandedForwardBatches).forEach((k) => delete expandedForwardBatches[k]);
       Object.keys(forwardBatchDetails).forEach((k) => delete forwardBatchDetails[k]);
       forwardReportBatchFilter.value = '';
@@ -138,20 +140,51 @@
       if (typeof window.buildForwardDocumentSections !== 'function') return [];
       return window.buildForwardDocumentSections(forwardResult.value, forwardBatchDetails, _filter, _loaded);
     });
+    const forwardAllExpanded = computed(() => {
+      const list = filteredForwardBatches.value || [];
+      return list.length > 0 && list.some((b) => Boolean(expandedForwardBatches[b.noBatchFull]));
+    });
     const filteredForwardBatches = computed(() => {
       const list = forwardResult.value?.affected_batches || [];
       const q = String(forwardBatchSearch.value || '').trim().toLowerCase();
       return list.filter((b) => {
-        if (forwardBatchFilter.value === 'primary' && b.generation !== 1) return false;
-        if (forwardBatchFilter.value === 'rework' && b.generation !== 2) return false;
-        if (forwardBatchFilter.value === 'shipped' && !(b.distribusi?.total_box_terkirim > 0)) return false;
-        if (forwardBatchFilter.value === 'gbj' && !(b.distribusi?.sisa_box > 0)) return false;
+        if (selectedForwardStage.value === 'rework' && b.generation !== 2) return false;
         if (!q) return true;
         return [b.noBatchFull, b.nama_produk, b.distribusi?.tujuan, b.distribusi?.no_sj, b.parent_batch]
           .some((v) => String(v || '').toLowerCase().includes(q));
       });
     });
-    function selectForwardStage(key) { selectedForwardStage.value = key; }
+    function updateForwardStagePill() {
+      nextTick(() => {
+        const container = document.getElementById('forward-stage-chips-container');
+        const pill = document.getElementById('forward-stage-active-pill');
+        if (!container || !pill) return;
+        const targetBtn = container.querySelector(`[data-forward-stage="${selectedForwardStage.value}"]`);
+        if (!targetBtn || !targetBtn.offsetWidth || !targetBtn.offsetHeight) {
+          pill.style.opacity = '0';
+          return;
+        }
+        let offsetX = targetBtn.offsetLeft;
+        let offsetY = targetBtn.offsetTop;
+        if (targetBtn.offsetParent !== container) {
+          const cRect = container.getBoundingClientRect();
+          const bRect = targetBtn.getBoundingClientRect();
+          offsetX = Math.round(bRect.left - cRect.left + (container.scrollLeft || 0));
+          offsetY = Math.round(bRect.top - cRect.top + (container.scrollTop || 0));
+        }
+        pill.style.width = `${targetBtn.offsetWidth}px`;
+        pill.style.height = `${targetBtn.offsetHeight}px`;
+        pill.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+        pill.style.opacity = '1';
+      });
+    }
+
+    function selectForwardStage(key) {
+      selectedForwardStage.value = key;
+      updateForwardStagePill();
+      setTimeout(updateForwardStagePill, 40);
+      setTimeout(updateForwardStagePill, 120);
+    }
 
     const currentForwardKey = computed(() => {
       const f = draftSession.forward || {};
@@ -307,11 +340,24 @@
     watch(
       () => forwardResult.value,
       (res) => {
-        if (!res?.found || !res.affected_batches?.length) return;
+        if (!res?.found) return;
+        updateForwardStagePill();
+        setTimeout(updateForwardStagePill, 80);
+        if (!res.affected_batches?.length) return;
         const first = res.affected_batches[0];
         if (!Object.keys(expandedForwardBatches).length) {
           expandedForwardBatches[first.noBatchFull] = true;
           loadForwardBatchDetail(first);
+        }
+      }
+    );
+
+    watch(
+      () => activeTab?.value,
+      (tab) => {
+        if (tab === 'pipeline' && activeSession.value?.jenis === 'Forward') {
+          updateForwardStagePill();
+          setTimeout(updateForwardStagePill, 80);
         }
       }
     );
@@ -332,12 +378,39 @@
       }
     );
 
+    function groupForwardTruckLots(lots = []) {
+      const toIso = (d) => {
+        const m = String(d || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+        return m ? `${m[3]}-${m[2]}-${m[1]}` : '9999-99-99';
+      };
+      const map = new Map();
+      (lots || []).forEach((lot) => {
+        const isSisa = lot.sumber_jejak === 'SISA_GBB';
+        const key = isSisa ? '__SISA_GBB__' : (lot.tgl_serah_terima || '-');
+        if (!map.has(key)) {
+          map.set(key, {
+            key, isSisa, sortKey: isSisa ? '9999-99-99' : toIso(key),
+            label: isSisa ? 'Belum Diserahkan ke UPBM (Sisa GBB)' : key,
+            masukKg: 0, keluarKg: 0, items: [],
+          });
+        }
+        const g = map.get(key);
+        g.masukKg = Number((g.masukKg + (Number(lot.berat_masuk_kg) || 0)).toFixed(1));
+        g.keluarKg = Number((g.keluarKg + (Number(lot.berat_keluar_kg) || 0)).toFixed(1));
+        g.items.push(lot);
+      });
+      return [...map.values()].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+    }
+
     return {
       forwardOptions, forwardVerifyState, forwardTracing, forwardError, forwardResult, forwardDrillBatch,
       selectedForwardStage, forwardStageConfig, forwardBatchSearch, forwardBatchFilter,
-      forwardSourceExpanded, expandedForwardBatches, forwardBatchDetails,
+      forwardSourceExpanded, expandedForwardTrucks, expandedForwardBatches, forwardBatchDetails,
+      toggleForwardTruck: (idx) => { expandedForwardTrucks[idx] = !expandedForwardTrucks[idx]; },
+      groupForwardTruckLots,
       forwardReportBatchFilter, forwardReportLoading, forwardReportLoadedCount, ensureAllForwardBatchDetails,
-      filteredForwardBatches, forwardDocumentSections, selectForwardStage,
+      filteredForwardBatches, forwardAllExpanded,
+      forwardDocumentSections, selectForwardStage, updateForwardStagePill,
       loadForwardBatchDetail, toggleForwardBatch, expandAllForwardBatches, collapseAllForwardBatches, getForwardBatchSubflows,
       currentForwardKey, buildForwardCode, fetchForwardOptions, verifyDraftForwardNow,
       selectForwardArrival, resetForwardDraftState,

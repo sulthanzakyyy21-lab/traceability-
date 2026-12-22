@@ -1,5 +1,6 @@
 const {
   DEFAULT_PA_SHEET_ID,
+  DEFAULT_QC_BKM_SHEET_ID,
   DEFAULT_QC_SHEETS,
   DEFAULT_PROD_SHEETS,
   PROD_TABLE_MAP,
@@ -110,6 +111,20 @@ function buildCatalog() {
       });
     }
   }
+
+  items.push({
+    key: 'qc_bkm',
+    label: TABLE_METADATA.qc_bkm?.label || 'QC Analisa Biji Kopi Mentah (BKM)',
+    division: 'QC',
+    pic: 'QC',
+    tower: 'Non-Tower',
+    pipeline: 'qc_bkm',
+    sheetId: DEFAULT_QC_BKM_SHEET_ID,
+    sheetName: 'BKM',
+    gid: getTableGid('qc_bkm'),
+    sheetUrl: buildSheetUrl(DEFAULT_QC_BKM_SHEET_ID, getTableGid('qc_bkm')),
+    isQc: true,
+  });
 
   for (const [key, meta] of Object.entries(PA_TABLE_METADATA)) {
     items.push({

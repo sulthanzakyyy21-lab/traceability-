@@ -80,15 +80,16 @@
   <script src="js/clusterTraceStore.js?v=9.23"></script>
   <script src="js/dataScannerModule.js?v=9.22"></script>
   <script src="js/forwardUiBuilder.js?v=1.2"></script>
-  <script src="js/forwardTraceModule.js?v=1.7"></script>
+  <script src="js/forwardTraceModule.js?v=1.8"></script>
+  <script src="js/tableSnapshotHelper.js?v=1.0"></script>
   <script src="js/formDownloadHelper.js?v=1.1"></script>
 
-  <link rel="stylesheet" href="/css/custom-styles.css?v=9.25">
+  <link rel="stylesheet" href="/css/custom-styles.css?v=9.26">
   <link rel="stylesheet" href="/css/dashboard-bento.css?v=1.4">
   <link rel="stylesheet" href="/css/data-explorer.css?v=1.0">
   <link rel="stylesheet" href="/css/division-themes.css?v=1.1">
 </head>
-<body class="min-h-screen font-sans antialiased text-slate-900 bg-[#14181d]">
+<body class="min-h-screen font-sans antialiased text-slate-900">
 <div id="app" v-cloak class="min-h-screen">
 
   <!-- ── PORTAL AUTH CROSSFADE (SMOOTH & LOW-SPEC PC OPTIMIZED) ── -->
@@ -128,7 +129,6 @@
           <!-- Bottom Caption & Demo Trigger -->
           <div class="hero-bottom">
             <div class="hero-kicker">Plant Sukodono &bull; Traceability System</div>
-            <h2 class="hero-title">Terotentikasi dari Kebun<br />hingga Cangkir.</h2>
             <button
               type="button"
               @click="toggleDemoTraceModal"
@@ -1580,7 +1580,7 @@
           class="bento-kpi cascade-entry"
           :class="[
             'delay-kpi-' + (idx + 1),
-            (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi')) ? 'is-hot' : ''
+            scanActiveDivision === card.division ? 'is-hot' : ''
           ]"
         >
           <!-- Card Header -->
@@ -1592,22 +1592,25 @@
 
             <!-- Dynamic Division Thematic Icon -->
             <div class="bento-kpi-icon">
-              <!-- Produksi Wave Chart Icon -->
-              <svg v-if="card.division === 'Produksi'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+              <!-- Produksi: Factory -->
+              <svg v-if="card.division === 'Produksi'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
               </svg>
-              <!-- QC Beaker / Flask Icon -->
-              <svg v-else-if="card.division === 'QC'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6"/><path d="M10 9h4"/><path d="M10 3v6L5 19a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3L14 9V3"/>
+              <!-- QC: Lab Flask -->
+              <svg v-else-if="card.division === 'QC'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 3h6"/><path d="M10 9h4"/><path d="M10 3v6L5 19a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3L14 9V3"/>
               </svg>
-              <!-- PA Cube Icon -->
-              <svg v-else-if="card.division === 'PA'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+              <!-- PA (Process Assurance): Shield Check -->
+              <svg v-else-if="card.division === 'PA'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
               </svg>
-              <!-- RMW Grid Icon -->
-              <svg v-else class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
-                <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 4v16"/>
+              <!-- RMW (Raw Material Warehouse): Warehouse -->
+              <svg v-else-if="card.division === 'RMW'" class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/>
+              </svg>
+              <!-- FGW (Finished Goods Warehouse / Distribusi): Delivery Truck -->
+              <svg v-else class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>
               </svg>
             </div>
           </div>
@@ -1628,7 +1631,7 @@
             <span
               class="bento-chip"
               :class="[
-                (scanActiveDivision === card.division || (scanActiveDivision === 'all' && card.division === 'Produksi'))
+                scanActiveDivision === card.division
                   ? ''
                   : (card.scannedTables === 0 ? '' : (card.errorCount === 0 && card.division === 'PA' ? 'ok' : (card.warningCount > 0 ? '' : (card.errorCount > 0 ? 'err' : 'ok'))))
               ]"
@@ -1764,9 +1767,9 @@
       <!-- ── 3. BENTO MIDDLE SECTION (BARS & GAUGE - STAGGER 3) ── -->
       <section class="bento-mid-grid cascade-entry delay-bento">
 
-        <!-- Card Kiri (Admin): Masalah per divisi | (Per-Divisi): Top Tabel Bermasalah -->
+        <!-- Card Kiri (Overview): Masalah per divisi | (Per-Divisi): Top Tabel Bermasalah -->
         <div class="bento-card flex flex-col justify-between">
-          <div v-if="isAdmin">
+          <div v-if="isAdmin && scanActiveDivision === 'all'">
             <div class="bento-card-head">
               <div>
                 <h2>Masalah per divisi</h2>
@@ -1820,7 +1823,7 @@
           <div v-else>
             <div class="bento-card-head">
               <div>
-                <h2>Top tabel bermasalah &mdash; {{ userDashboardArea }}</h2>
+                <h2>Top tabel bermasalah &mdash; {{ userDashboardArea || scanActiveDivision }}</h2>
                 <p class="hint">
                   5 tabel dengan jumlah anomali tertinggi. Klik baris untuk langsung periksa detail.
                 </p>
@@ -1873,7 +1876,7 @@
           <div>
             <div class="bento-card-head">
               <div>
-                <h2>Progres pemindaian</h2>
+                <h2>Progres pemindaian<span v-if="isAdmin && scanActiveDivision !== 'all'" class="font-semibold text-[#0f5c55]"> &mdash; {{ scanActiveDivision }}</span></h2>
                 <p class="hint">
                   Terakhir dipindai {{ formatScanTimestamp(scanData?.lastScannedAt) }}
                 </p>
@@ -1903,7 +1906,7 @@
 
                 <div class="bento-ring-center">
                   <div class="bento-ring-val">
-                    {{ animRingStats.problem }}<span>/{{ scanData?.totalTables || (isAdmin ? 53 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
+                    {{ animRingStats.problem }}<span>/{{ animRingStats.totalTables || scanData?.totalTables || (isAdmin ? 55 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
                   </div>
                   <div class="bento-ring-sub">
                     {{ animRingStats.percentText || (animRingStats.percent + '%') }} bermasalah
@@ -2340,12 +2343,22 @@
             >
               Ditolak Import ({{ (scanDrawerTable?.issues || []).filter(i => (i.reason || '').startsWith('[IMPORT]')).length }})
             </button>
+            <button
+              v-if="(scanDrawerTable?.whitelisted_issues || []).length > 0 || scanDrawerLvl === 'whitelisted'"
+              type="button"
+              class="bento-d-chip"
+              :class="{ 'active': scanDrawerLvl === 'whitelisted' }"
+              @click="setScanDrawerLvl('whitelisted')"
+              style="color:#15803d"
+            >
+              Ditandai Valid ({{ (scanDrawerTable?.whitelisted_issues || []).length }})
+            </button>
           </div>
         </div>
 
         <!-- Drawer Scrollable Body (List of Anomalies) -->
         <div class="bento-drawer-body">
-          <div v-if="!scanDrawerTable?.issues || scanDrawerTable?.issues.length === 0" class="text-center py-12 text-[#637572]">
+          <div v-if="scanDrawerLvl !== 'whitelisted' && (!scanDrawerTable?.issues || scanDrawerTable?.issues.length === 0)" class="text-center py-12 text-[#637572]">
             <svg class="w-9 h-9 mx-auto mb-2 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
               <polyline points="20 6 9 17 4 12"/>
             </svg>
@@ -2357,20 +2370,27 @@
             <svg class="w-9 h-9 mx-auto mb-2 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8">
               <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
             </svg>
-            <p class="font-bold text-[#13201e] mb-1">Tidak ada anomali yang cocok</p>
-            <span class="text-xs">Coba ubah kata kunci pencarian atau chip filter di atas.</span>
+            <p class="font-bold text-[#13201e] mb-1">{{ scanDrawerLvl === 'whitelisted' ? 'Belum ada data yang ditandai valid' : 'Tidak ada anomali yang cocok' }}</p>
+            <span class="text-xs">{{ scanDrawerLvl === 'whitelisted' ? 'Anomali yang dicentang "Data Tidak Error" akan muncul di tab ini.' : 'Coba ubah kata kunci pencarian atau chip filter di atas.' }}</span>
           </div>
 
           <!-- Anomaly Items (Progressive render: 60 per tahap agar buka drawer instan) -->
           <div
             v-for="iss in scanDrawerVisibleIssues"
-            :key="iss.id || (iss.table_name + '-' + iss.excel_row + '-' + iss.column_name)"
+            :key="(scanDrawerLvl === 'whitelisted' ? 'wl-' : '') + (iss.id || (iss.table_name + '-' + iss.excel_row + '-' + iss.column_name))"
             class="bento-anomaly-item"
           >
             <div class="bento-anomaly-head">
               <span class="bento-anomaly-row-num">Baris {{ iss.excel_row }}</span>
               <span
-                v-if="(iss.reason || '').startsWith('[IMPORT]')"
+                v-if="scanDrawerLvl === 'whitelisted'"
+                class="bento-badge"
+                style="background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0"
+              >
+                Data Tidak Error (Valid)
+              </span>
+              <span
+                v-else-if="(iss.reason || '').startsWith('[IMPORT]')"
                 class="bento-badge"
                 style="background:#fff7ed;color:#c2410c;border:1px solid #ffedd5"
               >
@@ -2396,14 +2416,46 @@
               <div v-if="iss.raw_value">
                 <code
                   class="bento-anomaly-val-code"
-                  :style="{ color: iss.severity === 'error' ? 'var(--bento-err)' : 'var(--bento-warn)' }"
+                  :style="{ color: scanDrawerLvl === 'whitelisted' ? '#15803d' : (iss.severity === 'error' ? 'var(--bento-err)' : 'var(--bento-warn)') }"
                 >
                   {{ iss.raw_value }}
                 </code>
               </div>
+
+              <span v-if="scanDrawerLvl === 'whitelisted'" class="bento-anomaly-lbl">Diverifikasi:</span>
+              <div v-if="scanDrawerLvl === 'whitelisted'" class="text-[11px] font-semibold text-emerald-800">
+                {{ iss.approved_by || '-' }} &bull; {{ formatScanTimestamp(iss.approved_at) }}
+              </div>
             </div>
 
             <div class="bento-anomaly-foot">
+              <button
+                v-if="scanDrawerLvl !== 'whitelisted' && canMarkScanValid(scanDrawerTable)"
+                type="button"
+                :disabled="whitelistingKey === ((iss.table_name || scanDrawerTable?.table_name) + ':' + iss.excel_row + ':' + (iss.column_name || ''))"
+                @click="markScanIssueValid(scanDrawerTable, iss)"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-emerald-800 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                title="Centang jika data ini memang valid (bukan error) agar tidak muncul lagi saat scan ulang"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4">
+                  <rect x="3" y="3" width="18" height="18" rx="4"/>
+                  <polyline points="8.5 12.5 11 15 16 9.5"/>
+                </svg>
+                <span>Data Tidak Error</span>
+              </button>
+              <button
+                v-else-if="scanDrawerLvl === 'whitelisted' && canMarkScanValid(scanDrawerTable)"
+                type="button"
+                :disabled="whitelistingKey === ('wl:' + iss.id)"
+                @click="restoreWhitelistedIssue(scanDrawerTable, iss)"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-amber-300 bg-amber-50 hover:bg-amber-600 hover:text-white hover:border-amber-600 text-amber-800 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                title="Batalkan tanda valid dan kembalikan ke daftar error aktif"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                </svg>
+                <span>Batalkan (Kembalikan Error)</span>
+              </button>
               <button
                 type="button"
                 class="bento-btn-anomaly-action"
@@ -2759,10 +2811,10 @@
           <span class="mt-0.5 w-5 h-5 rounded-lg bg-rose-600 text-white font-black text-xs flex items-center justify-center shrink-0">!</span>
           <div>
             <div class="text-xs font-extrabold text-rose-950">
-              Batch ini terdeteksi sistem anomali ({{ traceResult.anomalies.length }} temuan) — harap perbaiki di Google Sheets
+              Ditemukan {{ traceResult.anomalies.length }} Data Anomali
             </div>
             <div class="text-[11px] text-rose-800">
-              Data tetap ditampilkan, namun harap koreksi baris berikut lalu klik Scan Ulang agar pelacakan 100% akurat.
+              Silakan periksa baris berikut di Google Sheets jika perlu perbaikan.
             </div>
           </div>
         </div>
@@ -2785,10 +2837,26 @@
             <span v-if="anom.raw_value" class="mr-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-900 font-mono text-[10.5px] font-bold">"{{ anom.raw_value }}"</span>
             <span class="text-slate-700">— {{ anom.reason }}</span>
           </div>
-          <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
-            class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[11px] no-underline shrink-0">
-            Buka Sheet #{{ anom.excel_row }}
-          </a>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              v-if="canMarkAnomalyValid(anom)"
+              type="button"
+              :disabled="whitelistingKey === (anom.table_name + ':' + anom.excel_row + ':' + (anom.column_name || ''))"
+              @click="markBatchAnomalyValid(anom)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 hover:border-emerald-600 text-emerald-900 font-bold text-[11px] cursor-pointer transition active:scale-95 disabled:opacity-50"
+              title="Centang jika data ini valid (bukan error) agar tidak muncul lagi di pencarian maupun Dashboard"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                <rect x="3" y="3" width="18" height="18" rx="4"/>
+                <polyline points="8.5 12.5 11 15 16 9.5"/>
+              </svg>
+              <span>Data Tidak Error</span>
+            </button>
+            <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
+              class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-[11px] no-underline shrink-0">
+              Buka Sheet #{{ anom.excel_row }}
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -2991,7 +3059,7 @@
             {{ forwardResult?.source ? (Number(forwardResult.source.total_kg || 0).toLocaleString('id-ID') + ' kg') : '—' }}
           </div>
           <span class="text-[10.5px] text-slate-500 font-medium">
-            {{ forwardResult?.source ? (forwardResult.source.total_palets + ' Palet • ' + (forwardResult.source.deliveries?.length || 0) + ' SJ') : 'Menunggu mulai audit' }}
+            {{ forwardResult?.source ? (forwardResult.source.total_palets + ' Palet • ' + (forwardResult.source.no_pol_list?.length || forwardResult.source.deliveries?.length || 0) + ' Truk') : 'Menunggu mulai audit' }}
           </span>
         </div>
         <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
@@ -3004,7 +3072,7 @@
           </span>
         </div>
         <div class="bg-[#F8FAFC] border border-slate-200/90 rounded-2xl py-2.5 px-3.5">
-          <span class="text-[11px] font-semibold text-slate-500 block">Batch Produk Jadi Terdampak</span>
+          <span class="text-[11px] font-semibold text-slate-500 block">Jumlah Batch yang Dihasilkan</span>
           <div class="font-mono text-base font-black text-teal-800 mt-0.5">
             {{ forwardResult?.reconciliation ? (forwardResult.reconciliation.total_batches + ' Batch') : '—' }}
           </div>
@@ -3018,7 +3086,7 @@
             {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_shipped_box || 0).toLocaleString('id-ID') + ' Box Terkirim') : '—' }}
           </div>
           <span class="text-[10.5px] text-slate-500 font-medium">
-            {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_sisa_gbj_box || 0).toLocaleString('id-ID') + ' Box di GBJ • ' + (forwardResult.reconciliation.shipments?.length || 0) + ' SJ') : '—' }}
+            {{ forwardResult?.reconciliation ? (Number(forwardResult.reconciliation.total_sisa_gbj_box || 0).toLocaleString('id-ID') + ' Box masih di GBJ • ' + (forwardResult.reconciliation.shipments?.length || 0) + ' SJ') : '—' }}
           </span>
         </div>
       </div>
@@ -3376,25 +3444,33 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
-            <button v-for="cfg in forwardStageConfig" :key="cfg.key" type="button"
-              @click="selectForwardStage(cfg.key)" :title="cfg.name"
-              class="flow-stage-card relative flex flex-col items-center text-center p-3 rounded-2xl transition-all cursor-pointer select-none group border"
-              :class="selectedForwardStage === cfg.key ? 'is-active bg-teal-50/70 border-teal-500 shadow-xs' : 'bg-white border-slate-200 hover:border-teal-300 hover:bg-slate-50/60'">
-              <div class="flow-icon-beam-wrapper">
-                <div class="flow-icon-inner-box" v-html="cfg.iconSvg"></div>
-              </div>
-              <span class="text-[11px] mt-2 font-bold line-clamp-2 min-h-[2.1rem] flex items-center justify-center leading-tight w-full px-0.5"
-                :class="selectedForwardStage === cfg.key ? 'text-teal-950 font-black' : 'text-slate-700'">
-                {{ cfg.name }}
-              </span>
-              <span class="text-[10px] mt-0.5 font-mono font-semibold"
-                :class="selectedForwardStage === cfg.key ? 'text-teal-700 font-bold' : 'text-slate-400'">
-                {{ cfg.flows.join(' & ') }}
-              </span>
-            </button>
+          <div id="forward-stage-chips-container" class="relative">
+            <!-- KAPSUL MELUNCUR (HARDWARE-ACCELERATED SLIDING ACTIVE PILL INDICATOR) -->
+            <div id="forward-stage-active-pill" aria-hidden="true"></div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
+              <button v-for="cfg in forwardStageConfig" :key="cfg.key" :data-forward-stage="cfg.key" type="button"
+                @click="selectForwardStage(cfg.key)" :title="cfg.name"
+                class="flow-stage-card relative z-2 flex flex-col items-center text-center p-3 rounded-2xl transition-all cursor-pointer select-none group border"
+                :class="selectedForwardStage === cfg.key ? 'is-active' : ''">
+                <div class="flow-icon-beam-wrapper">
+                  <div class="flow-icon-inner-box" v-html="cfg.iconSvg"></div>
+                </div>
+                <span class="text-[11px] mt-2 font-bold line-clamp-2 min-h-[2.1rem] flex items-center justify-center leading-tight w-full px-0.5"
+                  :class="selectedForwardStage === cfg.key ? 'text-teal-950 font-black' : 'text-slate-700'">
+                  {{ cfg.name }}
+                </span>
+                <span class="text-[10px] mt-0.5 font-mono font-semibold"
+                  :class="selectedForwardStage === cfg.key ? 'text-teal-700 font-bold' : 'text-slate-400'">
+                  {{ cfg.flows.join(' & ') }}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
+
+        <Transition name="cluster-fade" mode="out-in">
+        <div :key="selectedForwardStage" class="space-y-4">
 
         <!-- RINGKASAN HULU COLLAPSIBLE (KHUSUS TAHAP RAW MATERIAL & ROASTING) -->
         <div v-if="selectedForwardStage === 'raw-material' || selectedForwardStage === 'roasting'"
@@ -3427,7 +3503,22 @@
             <template v-if="selectedForwardStage === 'raw-material'">
               <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-0.5">
-                  <span class="text-[10.5px] font-bold uppercase text-slate-500">Total Masuk GBB</span>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-bold uppercase text-slate-500">Total Masuk GBB</span>
+                    <div v-if="getSheetRowUrl('gbb_penerimaan', forwardResult.source?.sheet_row_start, forwardResult.source?.sheet_row_end)" class="relative inline-flex group">
+                      <a
+                        :href="getSheetRowUrl('gbb_penerimaan', forwardResult.source?.sheet_row_start, forwardResult.source?.sheet_row_end)"
+                        target="_blank" rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        title="Buka baris data penerimaan biji kopi di Google Sheets"
+                        aria-label="Buka Sheet GBB Penerimaan">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Sheet GBB Penerimaan
+                      </span>
+                    </div>
+                  </div>
                   <div class="font-mono font-black text-slate-900 text-sm">{{ Number(forwardResult.source?.total_kg || 0).toLocaleString('id-ID') }} kg</div>
                   <div class="text-[11px] text-slate-600">{{ forwardResult.source?.total_palets || 0 }} palet &bull; {{ (forwardResult.source?.no_pol_list || []).length }} truk ({{ (forwardResult.source?.gudang_list || []).join(', ') || '-' }})</div>
                 </div>
@@ -3437,7 +3528,21 @@
                   <div class="text-[11px] text-slate-600">{{ forwardResult.outbound?.total_consumed_palets ?? 0 }}/{{ forwardResult.source?.total_palets || 0 }} palet terpakai &bull; {{ forwardResult.source?.remaining_palets || 0 }} sisa GBB</div>
                 </div>
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-0.5">
-                  <span class="text-[10.5px] font-bold uppercase text-slate-500">Inload Silo UPBM</span>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-bold uppercase text-slate-500">Inload Silo UPBM</span>
+                    <div v-if="forwardResult.upbm?.raw_rows?.length" class="relative inline-flex group">
+                      <button type="button"
+                        @click="openInspectProd({ flowTitle: 'UPBM', prodTable: { title: 'Laporan Pengisian Silo UPBM (F/PRO/01.01)', tableName: 'upbm_pengisian_silo', columns: ['stamp_waktu', 'tanggal_inload', 'shift', 'team', 'jenis_kopi', 'no_palet', 'id_lot', 'sheet_penerimaan', 'silo_cell', 'jumlah_karung', 'berat_karung', 'saldo_in'], rows: forwardResult.upbm.raw_rows } })"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-slate-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-teal-500 active:scale-95"
+                        title="Inspect Laporan Pengisian Silo UPBM (F/PRO/01.01)"
+                        aria-label="Inspect UPBM">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                      </button>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Inspect UPBM ({{ forwardResult.upbm.raw_rows.length }} brs)
+                      </span>
+                    </div>
+                  </div>
                   <div class="font-mono font-black text-teal-800 text-sm">{{ forwardResult.upbm?.silo_cells?.length ? ('Cell ' + forwardResult.upbm.silo_cells.join(', ')) : 'Data tidak ditemukan' }}</div>
                   <div class="text-[11px] text-slate-600 truncate" :title="forwardResult.upbm?.waktu_inload || ''">{{ forwardResult.upbm?.waktu_inload || 'Data tidak ditemukan' }}</div>
                 </div>
@@ -3446,24 +3551,190 @@
                 <table class="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr class="border-b border-slate-200 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
-                      <th class="py-2 px-3">Tgl Kedatangan</th><th class="py-2 px-3">Jenis Bahan</th><th class="py-2 px-3">Nomor Truk</th><th class="py-2 px-3">Nomor Surat Jalan</th><th class="py-2 px-3 text-right">Jumlah (kg)</th><th class="py-2 px-3">Status</th><th class="py-2 px-3">Tgl Serah Terima UPBM</th>
+                      <th class="py-2 px-3">Tgl Kedatangan</th><th class="py-2 px-3">Jenis Bahan</th><th class="py-2 px-3">Nomor Truk &amp; Lot</th><th class="py-2 px-3">Nomor Surat Jalan</th><th class="py-2 px-3 text-right">Berat Masuk (kg)</th><th class="py-2 px-3 text-right">Keluar UPBM / Sisa</th><th class="py-2 px-3">Status</th><th class="py-2 px-3">Tgl Serah Terima UPBM</th><th class="py-2 px-3 text-right">Sumber Sheet</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100">
-                    <tr v-for="(rm, rIdx) in forwardResult.source.raw_material_handovers" :key="rIdx" class="hover:bg-slate-50/90">
-                      <td class="py-2 px-3 font-mono text-slate-700">{{ rm.tanggal_kedatangan }}</td>
-                      <td class="py-2 px-3 font-mono font-bold text-teal-800">{{ rm.jenis_bahan }}</td>
-                      <td class="py-2 px-3 font-mono font-bold text-slate-900">{{ rm.no_truk }}</td>
-                      <td class="py-2 px-3 font-mono text-slate-700">{{ rm.no_sj }}</td>
-                      <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ Number(rm.jumlah_kg || 0).toLocaleString('id-ID') }} <span class="text-[10px] font-normal text-slate-500">({{ rm.palet_count }}p)</span></td>
-                      <td class="py-2 px-3 font-semibold text-emerald-800">{{ rm.status }}</td>
-                      <td class="py-2 px-3 font-mono text-[11px]">
-                        <span :class="rm.sumber_jejak === 'SISA_GBB' ? 'text-amber-800 font-bold' : 'text-slate-800 font-semibold'">{{ rm.tgl_serah_terima_upbm }}</span>
-                        <span v-if="rm.sumber_jejak === 'UPBM_PALET'" class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9.5px] font-sans font-semibold">via Palet UPBM</span>
-                      </td>
-                    </tr>
+                    <template v-for="(rm, rIdx) in forwardResult.source.raw_material_handovers" :key="rIdx">
+                      <tr class="transition-colors" :class="expandedForwardTrucks[rIdx] ? 'bg-teal-50/80 border-l-4 border-l-teal-600' : 'hover:bg-slate-50/90'">
+                        <td class="py-2 px-3 font-mono text-slate-700">{{ rm.tanggal_kedatangan }}</td>
+                        <td class="py-2 px-3 font-mono font-bold text-teal-800">{{ rm.jenis_bahan }}</td>
+                        <td class="py-2 px-3 whitespace-nowrap">
+                          <button type="button" @click="toggleForwardTruck(rIdx)"
+                            class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-teal-50 hover:border-teal-300 shadow-2xs transition cursor-pointer whitespace-nowrap"
+                            title="Klik untuk melihat daftar No. ID Lot dalam truk ini">
+                            <span class="font-mono font-bold text-slate-900">{{ rm.no_truk }}</span>
+                            <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[10px] whitespace-nowrap">{{ rm.palet_count }} Lot</span>
+                            <svg class="w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform" :class="expandedForwardTrucks[rIdx] ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                          </button>
+                        </td>
+                        <td class="py-2 px-3 font-mono text-slate-700">{{ rm.no_sj }}</td>
+                        <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ Number(rm.berat_masuk_kg ?? rm.jumlah_kg ?? 0).toLocaleString('id-ID') }} <span class="text-[10px] font-normal text-slate-500">({{ rm.palet_count }}p)</span></td>
+                        <td class="py-2 px-3 text-right font-mono text-[11px]">
+                          <div v-if="rm.terpakai_count > 0" class="font-bold text-teal-800">{{ Number(rm.berat_keluar_kg || 0).toLocaleString('id-ID') }} kg <span class="text-[10px] font-normal text-slate-500">({{ rm.terpakai_count }}p keluar)</span></div>
+                          <div v-if="rm.sisa_count > 0" class="text-amber-700 font-semibold">{{ Number(rm.sisa_gbb_kg || 0).toLocaleString('id-ID') }} kg <span class="text-[10px] font-normal text-amber-600">({{ rm.sisa_count }}p sisa)</span></div>
+                          <div v-if="!rm.terpakai_count && !rm.sisa_count" class="text-slate-400">-</div>
+                        </td>
+                        <td class="py-2 px-3 font-semibold text-emerald-800">{{ rm.status }}</td>
+                        <td class="py-2 px-3 font-mono text-[11px]">
+                          <span :class="rm.sumber_jejak === 'SISA_GBB' ? 'text-amber-800 font-bold' : 'text-slate-800 font-semibold'">{{ rm.tgl_serah_terima_upbm }}</span>
+                        </td>
+                        <td class="py-2 px-3 text-right whitespace-nowrap">
+                          <div v-if="rm.sheet_row_start" class="relative inline-flex group">
+                            <a
+                              :href="getSheetRowUrl('gbb_penerimaan', rm.sheet_row_start, rm.sheet_row_end)"
+                              target="_blank" rel="noopener noreferrer"
+                              class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                              :title="'Buka Google Sheets GBB Penerimaan baris ' + rm.sheet_row_start + (rm.sheet_row_end > rm.sheet_row_start ? '-' + rm.sheet_row_end : '')"
+                              :aria-label="'Buka Google Sheets GBB Penerimaan baris ' + rm.sheet_row_start">
+                              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                            </a>
+                            <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                              Masuk #{{ rm.sheet_row_start }}<template v-if="rm.sheet_row_end > rm.sheet_row_start">&ndash;{{ rm.sheet_row_end }}</template>
+                            </span>
+                          </div>
+                          <span v-else class="text-slate-400 text-[10.5px]">-</span>
+                        </td>
+                      </tr>
+                      <tr v-if="expandedForwardTrucks[rIdx]" class="bg-teal-50/45 border-l-4 border-l-teal-600">
+                        <td colspan="9" class="pl-6 pr-3 pt-2 pb-3.5">
+                          <div class="rounded-xl bg-white border border-teal-300/90 shadow-sm overflow-hidden">
+                            <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-teal-900/5 border-b border-teal-200/80">
+                              <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-900">
+                                <span class="text-teal-700 font-black">↳</span>
+                                <span>Rincian ID Lot Truk</span>
+                                <span class="px-1.5 py-0.5 rounded bg-teal-700 text-white font-mono text-[10.5px]">{{ rm.no_truk }}</span>
+                                <span class="text-slate-500 font-normal">({{ rm.lots?.length || 0 }} Lot)</span>
+                              </div>
+                              <div class="text-[11px] font-semibold text-teal-900 font-mono">
+                                {{ rm.terpakai_count || 0 }} lot ke UPBM &bull; {{ rm.sisa_count || 0 }} lot sisa GBB
+                              </div>
+                            </div>
+                            <div class="max-h-64 overflow-y-auto p-2.5 bg-slate-50/50">
+                              <table class="w-full text-left border-collapse text-[11px] bg-white rounded-lg overflow-hidden">
+                                <thead class="sticky top-0 z-10 bg-slate-200/90 shadow-2xs">
+                                  <tr class="bg-slate-200/90 border-b-2 border-slate-300 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-900">
+                                    <th class="py-2 px-2">No. ID Lot</th><th class="py-2 px-2">Palet</th><th class="py-2 px-2 text-right">Berat Masuk (kg)</th><th class="py-2 px-2 text-right">Berat Keluar UPBM (kg)</th><th class="py-2 px-2">Status Serah Terima UPBM</th><th class="py-2 px-2 text-right">Sheet</th>
+                                  </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                  <template v-for="(grp, gIdx) in groupForwardTruckLots(rm.lots)" :key="grp.key">
+                                    <tr :class="grp.isSisa ? 'bg-amber-50/90 border-t-2 border-slate-400' : 'bg-slate-100/90 border-t-2 border-slate-400'">
+                                      <td colspan="6" class="py-1.5 px-2 font-extrabold text-slate-900">
+                                        {{ grp.isSisa ? grp.label : ('Serah Terima UPBM: ' + grp.label) }}
+                                        <span class="ml-1.5 px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-900 font-bold text-[10px]">{{ grp.items.length }} Lot</span>
+                                      </td>
+                                    </tr>
+                                    <tr v-for="(lot, lIdx) in grp.items" :key="gIdx + '-' + lIdx" class="hover:bg-slate-50">
+                                      <td class="py-1.5 px-2"><span class="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono font-semibold">{{ lot.id_lot }}</span></td>
+                                      <td class="py-1.5 px-2 font-mono text-slate-600">{{ lot.no_palet }}</td>
+                                      <td class="py-1.5 px-2 text-right font-mono font-semibold text-slate-900">{{ Number(lot.berat_masuk_kg || 0).toLocaleString('id-ID') }}</td>
+                                      <td class="py-1.5 px-2 text-right font-mono font-bold" :class="lot.sumber_jejak === 'SISA_GBB' ? 'text-slate-400' : 'text-teal-800'">{{ lot.sumber_jejak === 'SISA_GBB' ? '-' : Number(lot.berat_keluar_kg || 0).toLocaleString('id-ID') }}</td>
+                                      <td class="py-1.5 px-2">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                                          :class="lot.sumber_jejak === 'SISA_GBB' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'">
+                                          {{ lot.sumber_jejak === 'SISA_GBB' ? 'Belum diserahkan ke UPBM' : ('Sudah diserahkan • ' + lot.tgl_serah_terima) }}
+                                        </span>
+                                      </td>
+                                      <td class="py-1.5 px-2 text-right whitespace-nowrap">
+                                        <div v-if="lot.outbound_sheet_row" class="relative inline-flex group">
+                                          <a :href="getSheetRowUrl('gbb_transaksi_keluar', lot.outbound_sheet_row, lot.outbound_sheet_row)" target="_blank" rel="noopener noreferrer"
+                                            class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-teal-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-teal-500 active:scale-95 no-underline"
+                                            :title="'Buka Sheet GBB Keluar #' + lot.outbound_sheet_row" :aria-label="'Keluar #' + lot.outbound_sheet_row">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                          </a>
+                                          <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                                            Keluar #{{ lot.outbound_sheet_row }}
+                                          </span>
+                                        </div>
+                                        <span v-else class="text-slate-400">-</span>
+                                      </td>
+                                    </tr>
+                                  </template>
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    </template>
                   </tbody>
                 </table>
+              </div>
+
+              <!-- ANALISA KUALITAS BIJI KOPI MENTAH (QC BKM — PER TRUK / PER ANALISA) -->
+              <div v-if="forwardResult.source?.qc_bkm?.raw_rows?.length" class="rounded-xl border border-amber-200/90 bg-amber-50/40 overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-amber-200/80 bg-amber-50/70">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span class="text-[11px] font-black uppercase tracking-wider text-slate-900">Analisa Kualitas Biji Kopi Mentah</span>
+                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] border border-amber-200">QC BKM &bull; {{ forwardResult.source.qc_bkm.raw_rows.length }} Analisa</span>
+                  </div>
+                  <button type="button"
+                    @click="openInspectQc({ title: 'Analisa Kualitas & Defect Biji Kopi Mentah (QC BKM)', badge: 'QC BKM', tableName: 'qc_bkm', columns: ['no_kedatangan', 'tanggal', 'no_kendaraan', 'supplier', 'jenis_kopi', 'jumlah_karung', 'serangga_hidup', 'biji_berbau', 'warna', 'kadar_air_1', 'kadar_air_2', 'kadar_air_3', 'rata_rata_kadar_air', 'biji_ok_pct', 'kadar_kotoran_fm_pct', 'kulit_gram', 'ranting_gram', 'tanah_gram', 'batu_gram', 'biji_hitam', 'biji_berjamur', 'biji_cokelat', 'biji_pecah', 'biji_ok_gram', 'status', 'keterangan'], rows: forwardResult.source.qc_bkm.raw_rows })"
+                    class="h-7 px-2.5 rounded-lg inline-flex items-center gap-1.5 bg-white border border-amber-300 text-amber-900 text-[11px] font-bold shadow-2xs cursor-pointer transition hover:bg-amber-50 active:scale-95">
+                    <span>Inspect QC BKM</span>
+                    <span class="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[10px]">{{ forwardResult.source.qc_bkm.raw_rows.length }}</span>
+                  </button>
+                </div>
+                <div class="overflow-x-auto bg-white">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b border-slate-200 bg-slate-50/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <th class="py-2 px-3 whitespace-nowrap">No. Kedatangan</th>
+                        <th class="py-2 px-2.5 whitespace-nowrap">Tanggal</th>
+                        <th class="py-2 px-2.5 whitespace-nowrap">No. Truk</th>
+                        <th class="py-2 px-2.5 whitespace-nowrap">Serangga</th>
+                        <th class="py-2 px-2.5 whitespace-nowrap">Bau</th>
+                        <th class="py-2 px-2.5 whitespace-nowrap">Warna</th>
+                        <th class="py-2 px-2.5 text-right whitespace-nowrap">Kadar Air</th>
+                        <th class="py-2 px-2.5 text-right whitespace-nowrap">Biji OK</th>
+                        <th class="py-2 px-2.5 text-right whitespace-nowrap">% FM</th>
+                        <th class="py-2 px-2.5 whitespace-nowrap">Status</th>
+                        <th class="py-2 px-2.5">Keterangan</th>
+                        <th class="py-2 px-2.5 text-right whitespace-nowrap">Sheet</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr v-for="(qRow, qIdx) in forwardResult.source.qc_bkm.raw_rows" :key="qRow.id || qIdx"
+                        class="hover:bg-amber-50/35 transition-colors">
+                        <td class="py-2 px-3 font-mono text-[11px] font-semibold text-slate-700 whitespace-nowrap">{{ qRow.no_kedatangan || '-' }}</td>
+                        <td class="py-2 px-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">{{ qRow.tanggal || '-' }}</td>
+                        <td class="py-2 px-2.5 font-mono text-[11px] font-bold text-slate-900 whitespace-nowrap">{{ qRow.no_kendaraan || '-' }}</td>
+                        <td class="py-2 px-2.5 whitespace-nowrap">
+                          <span v-if="qRow.serangga_hidup && String(qRow.serangga_hidup).toLowerCase() !== 'tidak ada'"
+                            class="inline-flex px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10.5px]">{{ qRow.serangga_hidup }}</span>
+                          <span v-else class="text-slate-700 font-medium">{{ qRow.serangga_hidup || '-' }}</span>
+                        </td>
+                        <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">{{ qRow.biji_berbau || '-' }}</td>
+                        <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">{{ qRow.warna || '-' }}</td>
+                        <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ qRow.rata_rata_kadar_air != null ? (parseFloat(Number(qRow.rata_rata_kadar_air).toFixed(2)) + '%') : '-' }}</td>
+                        <td class="py-2 px-2.5 text-right font-mono font-bold text-teal-800 whitespace-nowrap">{{ qRow.biji_ok_pct || '-' }}</td>
+                        <td class="py-2 px-2.5 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">{{ qRow.kadar_kotoran_fm_pct || '-' }}</td>
+                        <td class="py-2 px-2.5 whitespace-nowrap">
+                          <span class="inline-flex px-2 py-0.5 rounded-md font-extrabold text-[10.5px] border"
+                            :class="String(qRow.status || '').toUpperCase().includes('TOLAK') ? 'bg-rose-50 text-rose-800 border-rose-200' : (String(qRow.status || '').toUpperCase().includes('TERIMA') ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200')">
+                            {{ qRow.status || '-' }}
+                          </span>
+                        </td>
+                        <td class="py-2 px-2.5 text-[11px] text-slate-600 max-w-[220px] truncate" :title="qRow.keterangan || ''">{{ qRow.keterangan || '-' }}</td>
+                        <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                          <div v-if="qRow.sheet_row" class="relative inline-flex group">
+                            <a :href="getSheetRowUrl('qc_bkm', qRow.sheet_row, qRow.sheet_row)" target="_blank" rel="noopener noreferrer"
+                              class="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-white border border-slate-300 text-amber-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-amber-500 active:scale-95 no-underline"
+                              :title="'Buka Sheet QC BKM baris #' + qRow.sheet_row" :aria-label="'Buka Sheet QC BKM baris #' + qRow.sheet_row">
+                              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                            </a>
+                            <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                              BKM #{{ qRow.sheet_row }}
+                            </span>
+                          </div>
+                          <span v-else class="text-slate-400">-</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </template>
             <template v-else>
@@ -3487,28 +3758,43 @@
               </h4>
               <p class="text-[11px] text-slate-500">Klik panah pada setiap batch untuk membuka atau menyembunyikan rincian lengkap <strong>Produksi, PA, dan QC</strong> secara langsung.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <input v-model="forwardBatchSearch" type="text" placeholder="Cari batch / produk / tujuan..."
-                class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-[#0f625c] w-44" />
-              <button v-for="flt in [{k:'all',l:'Semua'},{k:'primary',l:'Utama'},{k:'rework',l:'Rework'},{k:'shipped',l:'Terkirim'},{k:'gbj',l:'Sisa GBJ'}]" :key="flt.k"
-                type="button" @click="forwardBatchFilter = flt.k"
-                :class="forwardBatchFilter === flt.k ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
-                class="px-2.5 py-1 rounded-lg border font-bold cursor-pointer transition">
-                {{ flt.l }}
-              </button>
-              <button v-if="filteredForwardBatches.length" type="button" @click="expandAllForwardBatches()"
-                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer transition">
-                Buka Semua
-              </button>
-              <button v-if="filteredForwardBatches.length" type="button" @click="collapseAllForwardBatches()"
-                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer transition">
-                Tutup Semua
-              </button>
+            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+              <!-- Search Input Interaktif dengan Ikon & Tombol Hapus -->
+              <div class="relative flex items-center group">
+                <svg class="w-3.5 h-3.5 text-slate-400 group-focus-within:text-slate-900 absolute left-3 pointer-events-none transition-colors"
+                  fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                  <circle cx="11" cy="11" r="7" /><path stroke-linecap="round" d="m20 20-3.5-3.5" />
+                </svg>
+                <input v-model="forwardBatchSearch" type="text" placeholder="Cari batch / produk / tujuan..."
+                  class="pl-8 pr-7 py-1.5 rounded-xl border border-slate-200/90 bg-slate-50/90 hover:bg-white focus:bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 w-44 sm:w-48 focus:w-56 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-2xs" />
+                <button v-if="forwardBatchSearch" type="button" @click="forwardBatchSearch = ''"
+                  class="absolute right-2 h-4 w-4 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-[10px] font-bold cursor-pointer transition active:scale-90"
+                  title="Hapus pencarian" aria-label="Hapus pencarian">&times;</button>
+              </div>
+
+              <!-- Pure-CSS Black Sliding Segmented Pill: Buka Semua | Tutup Semua (Zero-Glitch) -->
+              <div class="relative grid grid-cols-2 p-1 rounded-xl bg-slate-100/95 border border-slate-200/80 shadow-inner select-none min-w-[208px]">
+                <div aria-hidden="true"
+                  class="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-slate-900 shadow-xs"
+                  :class="forwardAllExpanded ? 'translate-x-0' : 'translate-x-full'"
+                  style="transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);">
+                </div>
+                <button type="button" @click="expandAllForwardBatches()" :disabled="!filteredForwardBatches.length"
+                  :class="forwardAllExpanded ? 'text-white' : 'text-slate-600 hover:text-slate-900'"
+                  class="relative z-10 px-3 py-1 rounded-lg font-bold text-center cursor-pointer transition-colors duration-200 active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap">
+                  Buka Semua
+                </button>
+                <button type="button" @click="collapseAllForwardBatches()" :disabled="!filteredForwardBatches.length"
+                  :class="!forwardAllExpanded ? 'text-white' : 'text-slate-600 hover:text-slate-900'"
+                  class="relative z-10 px-3 py-1 rounded-lg font-bold text-center cursor-pointer transition-colors duration-200 active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap">
+                  Tutup Semua
+                </button>
+              </div>
             </div>
           </div>
 
-          <div v-if="!filteredForwardBatches.length" class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
-            Data tidak ditemukan untuk filter atau tahap ini.
+          <div v-if="!filteredForwardBatches.length" class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs font-medium text-slate-600">
+            {{ selectedForwardStage === 'rework' && !forwardBatchSearch ? 'Tidak ada batch yang berasal dari rework.' : 'Data tidak ditemukan untuk pencarian atau tahap ini.' }}
           </div>
 
           <!-- Daftar Accordion Batch dengan Panah Buka/Tutup -->
@@ -3532,9 +3818,8 @@
                   <span class="font-mono font-black text-teal-800 text-sm">{{ b.noBatchFull }}</span>
                   <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10.5px] font-bold">Tower {{ b.tower }}</span>
                   <span v-if="b.generation === 2" class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">Rework &larr; {{ b.parent_batch }}</span>
-                  <span v-else class="px-2 py-0.5 rounded-md font-bold text-[10px] border"
-                    :class="b.blend_status === 'MURNI' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-sky-50 text-sky-900 border-sky-200'">
-                    {{ b.blend_status === 'MURNI' ? 'Murni 100%' : ('Blended • ' + (b.matched_palets_count || 0) + ' palet') }}
+                  <span v-else-if="b.matched_palets_count > 0" class="px-2 py-0.5 rounded-md font-bold text-[10px] border bg-sky-50 text-sky-900 border-sky-200">
+                    {{ b.matched_palets_count }} palet
                   </span>
                   <span class="font-bold text-xs text-slate-900">{{ b.nama_produk }}</span>
                   <span class="font-mono text-[11px] text-slate-500">{{ formatIndoDate(b.tanggal_produksi) || b.tanggal_produksi }}</span>
@@ -4014,6 +4299,7 @@
             </div>
           </div>
         </div>
+        </Transition>
       </template>
     </div>
 
@@ -4135,7 +4421,7 @@
                       : 'bg-slate-100 text-slate-700 border-slate-200'">
                   <span class="w-1.5 h-1.5 rounded-full"
                     :class="flow.isAvailable !== false ? 'bg-emerald-500' : 'bg-white'"></span>
-                  <span>{{ flow.isAvailable !== false ? 'Data tersedia' : 'Data tidak ditemukan' }}</span>
+                  <span>{{ flow.isAvailable !== false ? 'Data tersedia' : (flow.unavailableBadge || 'Data tidak ditemukan') }}</span>
                 </span>
               </div>
             </div>
@@ -4165,15 +4451,18 @@
               class="slide-up-box slide-up-box-1 m-5 sm:m-6 p-5 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3.5"
               :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.02).toFixed(3) + 's' }">
               <div
-                class="w-8 h-8 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-700 flex items-center justify-center shrink-0 mt-0.5">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5"
+                :class="flow.isNotApplicable ? 'bg-slate-100 border-slate-300 text-slate-600' : 'bg-cyan-50 border-cyan-200 text-cyan-700'">
+                <svg v-if="flow.isNotApplicable" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
               </div>
               <div class="text-xs">
-                <span class="font-bold text-slate-900 block text-sm">Data Belum Ada di Database (PIC {{
-                  flow.pendingPicName }})</span>
+                <span class="font-bold text-slate-900 block text-sm">{{ flow.noticeTitle || ('Data Belum Ada di Database (PIC ' + flow.pendingPicName + ')') }}</span>
                 <span class="text-slate-600 leading-relaxed block mt-1">
                   {{ flow.noticeText || 'Rekaman untuk alur proses ini belum tersedia atau belum diinput ke database MySQL. Seluruh isian dikosongkan untuk menjamin akurasi data tanpa asumsi fiktif.' }}
                 </span>
@@ -4996,8 +5285,72 @@
 
                 <!-- ── FALLBACK FORMAT (JIKA qcSections TIDAK DIDEFINISIKAN) ── -->
                 <template v-else>
+                  <!-- Tabel Per-Truk Analisa Kualitas Biji Kopi Mentah (QC BKM) -->
+                  <div v-if="flow.qcBkmRows && flow.qcBkmRows.length > 0" class="rounded-xl border border-amber-200/90 bg-white overflow-hidden">
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr class="border-b border-slate-200 bg-slate-50/90 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <th class="py-2 px-3 whitespace-nowrap">No. Kedatangan</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Tanggal</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">No. Truk</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Serangga</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Bau</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Warna</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Kadar Air</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Biji OK</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">% FM</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Status</th>
+                            <th class="py-2 px-2.5">Keterangan</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Sheet</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                          <tr v-for="(qRow, qIdx) in flow.qcBkmRows" :key="qRow.id || qIdx" class="hover:bg-amber-50/35 transition-colors">
+                            <td class="py-2 px-3 font-mono text-[11px] font-semibold text-slate-700 whitespace-nowrap">{{ qRow.no_kedatangan || '-' }}</td>
+                            <td class="py-2 px-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">{{ qRow.tanggal || '-' }}</td>
+                            <td class="py-2 px-2.5 font-mono text-[11px] font-bold text-slate-900 whitespace-nowrap">{{ qRow.no_kendaraan || '-' }}</td>
+                            <td class="py-2 px-2.5 whitespace-nowrap">
+                              <span v-if="qRow.serangga_hidup && String(qRow.serangga_hidup).toLowerCase() !== 'tidak ada'"
+                                class="inline-flex px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10.5px]">{{ qRow.serangga_hidup }}</span>
+                              <span v-else class="text-slate-700 font-medium">{{ qRow.serangga_hidup || '-' }}</span>
+                            </td>
+                            <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">{{ qRow.biji_berbau || '-' }}</td>
+                            <td class="py-2 px-2.5 text-slate-700 whitespace-nowrap">{{ qRow.warna || '-' }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ qRow.rata_rata_kadar_air != null ? (parseFloat(Number(qRow.rata_rata_kadar_air).toFixed(2)) + '%') : '-' }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-teal-800 whitespace-nowrap">{{ qRow.biji_ok_pct || '-' }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">{{ qRow.kadar_kotoran_fm_pct || '-' }}</td>
+                            <td class="py-2 px-2.5 whitespace-nowrap">
+                              <span class="inline-flex px-2 py-0.5 rounded-md font-extrabold text-[10.5px] border"
+                                :class="String(qRow.status || '').toUpperCase().includes('TOLAK') ? 'bg-rose-50 text-rose-800 border-rose-200' : (String(qRow.status || '').toUpperCase().includes('TERIMA') ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200')">
+                                {{ qRow.status || '-' }}
+                              </span>
+                            </td>
+                            <td class="py-2 px-2.5 text-[11px] text-slate-600 max-w-[220px] truncate" :title="qRow.keterangan || ''">{{ qRow.keterangan || '-' }}</td>
+                            <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                              <div v-if="qRow.sheet_row" class="relative inline-flex group">
+                                <a :href="getSheetRowUrl('qc_bkm', qRow.sheet_row, qRow.sheet_row)" target="_blank" rel="noopener noreferrer"
+                                  class="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-white border border-slate-300 text-amber-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-amber-500 active:scale-95 no-underline"
+                                  :title="'Buka Sheet QC BKM baris #' + qRow.sheet_row" :aria-label="'Buka Sheet QC BKM baris #' + qRow.sheet_row">
+                                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                </a>
+                                <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                                  BKM #{{ qRow.sheet_row }}
+                                </span>
+                              </div>
+                              <span v-else class="text-slate-400">-</span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div v-if="flow.qcPic && flow.qcPic !== '-'" class="px-3 py-1.5 bg-amber-50/50 border-t border-amber-100 text-[11px] text-slate-600 flex items-center gap-1.5">
+                      <span class="font-semibold text-slate-500">PIC QC:</span>
+                      <strong class="text-slate-900">{{ flow.qcPic }}</strong>
+                    </div>
+                  </div>
                   <!-- Grid Metrik QC -->
-                  <div v-if="flow.qcMetrics && flow.qcMetrics.length > 0"
+                  <div v-else-if="flow.qcMetrics && flow.qcMetrics.length > 0"
                     class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-2.5">
                     <div v-for="(m, mIdx) in flow.qcMetrics" :key="mIdx"
                       class="slide-up-item param-metric-card flex flex-col justify-between" :class="m.colSpan || ''"
@@ -5554,7 +5907,9 @@
                     <td v-if="bIdx === 0 && iIdx === 0" :rowspan="sec.totalRows" class="flow-name-cell">
                       {{ sec.name }}
                     </td>
-                    <td class="proc-cell" :class="item.isHeader ? 'proc-header-cell' : ''">
+                    <td class="proc-cell" :class="item.isHeader ? 'proc-header-cell' : ''"
+                      :data-param-key="isParamKritis(item.key) ? item.key : null"
+                      :data-param-batch="isParamKritis(item.key) ? (item.batchNo || '') : null">
                       <div v-if="item.isHeader" class="proc-header-title">
                         {{ item.label }}
                       </div>
@@ -5582,7 +5937,26 @@
                           </span>
                           <span class="proc-colon">:</span>
                           <div class="flex-1 min-w-0">
-                            <span class="proc-value" :class="item.value && item.value !== '-' && item.value !== 'Data tidak ditemukan' ? 'proc-value-active' : ''">
+                            <template v-if="isParamKritis(item.key)">
+                              <div v-if="getParamTablesForKey(item.key, item.batchNo).length > 0" class="no-print flex flex-wrap items-center gap-1.5">
+                                <button
+                                  v-for="(ptbl, ptIdx) in getParamTablesForKey(item.key, item.batchNo)"
+                                  :key="ptIdx"
+                                  type="button"
+                                  @click="openInspectParamTable(ptbl)"
+                                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
+                                  :title="ptbl.modalTitle"
+                                >
+                                  <span class="font-bold">{{ ptbl.shortLabel }}</span>
+                                  <span class="text-[10.5px] font-mono text-black">({{ ptbl.columns.length }} kol &bull; {{ ptbl.rows.length }} baris)</span>
+                                </button>
+                              </div>
+                              <span v-if="getParamTablesForKey(item.key, item.batchNo).length > 0" class="print-only text-[9.5px] text-black font-semibold">
+                                Terverifikasi SCADA
+                              </span>
+                              <span v-else class="text-neutral-600 text-xs">-</span>
+                            </template>
+                            <span v-else class="proc-value" :class="item.value && item.value !== '-' && item.value !== 'Data tidak ditemukan' ? 'proc-value-active' : ''">
                               {{ item.value || '-' }}
                             </span>
                           </div>
@@ -5636,6 +6010,7 @@
                   <td
                     class="proc-cell"
                     :class="item.isHeader ? 'proc-header-cell' : ''"
+                    :data-param-key="isParamKritis(item.key) ? item.key : null"
                   >
                     <div v-if="item.isHeader" class="proc-header-title">
                       {{ item.label }}
@@ -5680,20 +6055,23 @@
                             >
                               {{ getItemValue(item.key, item) }}
                             </span>
-                            <!-- Parameter Kritis: langsung tombol inspect pop-up modal -->
+                            <!-- Parameter Kritis: langsung tombol inspect pop-up modal (otomatis 2 tombol jika multi-mesin roasting) -->
                             <template v-else>
-                              <button
-                                v-if="getProcessRows(item.key).length > 0"
-                                type="button"
-                                @click="openInspectScada(getProcessKey(item.key))"
-                                class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
-                                :title="'Inspect parameter kritis ' + getProcessTitle(item.key)"
-                              >
-                                <span class="font-bold">Inspect Parameter</span>
-                                <span class="text-[10.5px] font-mono text-black">({{ getProcessColumns(item.key).length }} kol &bull; {{ getProcessRows(item.key).length }} baris)</span>
-                              </button>
+                              <div v-if="getParamTablesForKey(item.key).length > 0" class="no-print flex flex-wrap items-center gap-1.5">
+                                <button
+                                  v-for="(ptbl, ptIdx) in getParamTablesForKey(item.key)"
+                                  :key="ptIdx"
+                                  type="button"
+                                  @click="openInspectParamTable(ptbl)"
+                                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
+                                  :title="ptbl.modalTitle"
+                                >
+                                  <span class="font-bold">{{ ptbl.shortLabel }}</span>
+                                  <span class="text-[10.5px] font-mono text-black">({{ ptbl.columns.length }} kol &bull; {{ ptbl.rows.length }} baris)</span>
+                                </button>
+                              </div>
                               <span
-                                v-if="getProcessRows(item.key).length > 0"
+                                v-if="getParamTablesForKey(item.key).length > 0"
                                 class="print-only text-[9.5px] text-black font-semibold"
                               >
                                 Terverifikasi SCADA ({{ getProcessRows(item.key).length }} baris)
@@ -5819,6 +6197,7 @@
         @verif-unverify-produksi="unverifyProduksi"
         @verif-unverify-qc="unverifyQc"
         @verif-admin-correct="submitAdminCorrection"
+        @manual-pics-saved="onManualPicsSaved"
         @logout="logoutAuth"
       ></division-workspace>
     </div>
@@ -7333,9 +7712,15 @@
                 </td>
                 <td class="py-3.5 px-3 align-top">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-extrabold uppercase tracking-wide" :class="getRoleBadgeClass(u.role)">{{ u.role }}</span>
-                    <span v-if="u.job_level" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold uppercase bg-slate-100 text-slate-800">{{ u.job_level }}</span>
-                    <span v-else-if="!['admin','viewer'].includes(u.role)" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-50 text-amber-800">Perlu jabatan</span>
+                    <template v-if="u.job_level === 'manager'">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-extrabold uppercase tracking-wide bg-[#0f625c] text-white">MANAGER</span>
+                      <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold uppercase bg-teal-50 text-[#0f625c] border border-teal-200">SEMUA DIVISI</span>
+                    </template>
+                    <template v-else>
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-extrabold uppercase tracking-wide" :class="getRoleBadgeClass(u.role)">{{ u.role }}</span>
+                      <span v-if="u.job_level" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold uppercase bg-slate-100 text-slate-800">{{ u.job_level }}</span>
+                      <span v-else-if="!['admin','viewer'].includes(u.role)" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-50 text-amber-800">Perlu jabatan</span>
+                    </template>
                   </div>
                   <button v-if="u.role !== 'admin'" type="button" @click.stop="toggleAssignRow(u)" class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f625c] hover:text-[#0b4b46] cursor-pointer">
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
@@ -7413,13 +7798,13 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                       <div class="inline-flex flex-wrap gap-1">
-                        <button v-for="r in ['produksi','qc','fgw','rmw','pa','viewer']" :key="r" type="button" @click="u.nextRole = r" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextRole === r ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ r.toUpperCase() }}</button>
+                        <button v-for="r in [{k:'manager_all',l:'MANAGER (SEMUA DIVISI)'},{k:'produksi',l:'PRODUKSI'},{k:'qc',l:'QC'},{k:'fgw',l:'FGW'},{k:'rmw',l:'RMW'},{k:'pa',l:'PA'},{k:'viewer',l:'VIEWER'}]" :key="r.k" type="button" @click="u.nextRole = r.k; if (r.k === 'manager_all' || r.k === 'viewer') u.nextLevel = ''" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextRole === r.k ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ r.l }}</button>
                       </div>
-                      <span v-if="u.nextRole && u.nextRole !== 'viewer'" class="h-4 w-px bg-slate-300"></span>
-                      <div v-if="u.nextRole && u.nextRole !== 'viewer'" class="inline-flex gap-1">
-                        <button v-for="j in ['staff','spv','manager']" :key="j" type="button" @click="u.nextLevel = j" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextLevel === j ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ j.toUpperCase() }}</button>
+                      <span v-if="u.nextRole && !['viewer','manager_all'].includes(u.nextRole)" class="h-4 w-px bg-slate-300"></span>
+                      <div v-if="u.nextRole && !['viewer','manager_all'].includes(u.nextRole)" class="inline-flex gap-1">
+                        <button v-for="j in ['staff','spv']" :key="j" type="button" @click="u.nextLevel = j" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextLevel === j ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ j.toUpperCase() }}</button>
                       </div>
-                      <button type="button" :disabled="!u.nextRole || (u.nextRole !== 'viewer' && !u.nextLevel)" @click="assignUser(u)" class="px-3.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer disabled:opacity-45 transition active:scale-95">Simpan Penugasan</button>
+                      <button type="button" :disabled="!u.nextRole || (!['viewer','manager_all'].includes(u.nextRole) && !u.nextLevel)" @click="assignUser(u)" class="px-3.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer disabled:opacity-45 transition active:scale-95">Simpan Penugasan</button>
                       <button type="button" @click="assignRowId = null" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer">Batal</button>
                     </div>
                   </div>
@@ -7506,13 +7891,13 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1.5">Peran / Divisi</label>
               <div class="flex flex-wrap gap-2">
-                <button v-for="rOpt in accessMatrixRoles" :key="rOpt.key" type="button" @click="userForm.role = rOpt.key" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.role === rOpt.key ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ rOpt.label }}</button>
+                <button v-for="rOpt in accessMatrixRoles" :key="rOpt.key" type="button" @click="userForm.role = rOpt.key; if (rOpt.key === 'manager_all') { userForm.job_level = 'manager'; if (!userForm.department) userForm.department = 'Semua Divisi'; } else if (['admin','viewer'].includes(rOpt.key)) { userForm.job_level = ''; } else if (userForm.job_level === 'manager') { userForm.job_level = 'staff'; }" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.role === rOpt.key ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ rOpt.label }}</button>
               </div>
             </div>
-            <div v-if="!['admin','viewer'].includes(userForm.role)">
+            <div v-if="!['admin','viewer','manager_all'].includes(userForm.role)">
               <label class="block text-xs font-bold text-slate-700 mb-1.5">Jabatan Verifikasi</label>
               <div class="inline-flex flex-wrap gap-2">
-                <button v-for="lvl in [{v:'staff',l:'Staff'},{v:'spv',l:'SPV'},{v:'manager',l:'Manager'}]" :key="lvl.v" type="button" @click="userForm.job_level = lvl.v" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.job_level === lvl.v ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ lvl.l }}</button>
+                <button v-for="lvl in [{v:'staff',l:'Staff'},{v:'spv',l:'SPV'}]" :key="lvl.v" type="button" @click="userForm.job_level = lvl.v" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.job_level === lvl.v ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ lvl.l }}</button>
               </div>
             </div>
             <p class="text-xs font-semibold text-[#0f625c]">Cakupan akses: {{ getUserAccessSummary(userForm.role, userForm.job_level) }}</p>
@@ -7849,6 +8234,13 @@
                 >
                   {{ activeInspectModal.title }}
                 </h3>
+                <span
+                  v-if="activeInspectModal.tableName"
+                  class="font-mono text-[10.5px] font-bold bg-slate-100 text-slate-800 px-2 py-0.5 rounded-md border border-slate-300 shrink-0"
+                  :title="'Tabel database MySQL: ' + activeInspectModal.tableName"
+                >
+                  DB: {{ activeInspectModal.tableName }}
+                </span>
                 <span
                   v-if="activeInspectModal.columns"
                   class="font-mono text-[10px] font-bold bg-white text-stone-600 px-2 py-0.5 rounded-full border border-stone-200 shrink-0"
@@ -8192,16 +8584,21 @@
                     </span>
                   </td>
                   <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <a
-                      v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold text-[#0f625c] bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200/80 transition-colors no-underline"
-                      :title="'Buka Google Sheets baris #' + item.sheetRow"
-                    >
-                      #{{ item.sheetRow }} &#8599;
-                    </a>
+                    <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
+                      <a
+                        :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        :title="'Buka Google Sheets baris #' + item.sheetRow"
+                        :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Sheet #{{ item.sheetRow }}
+                      </span>
+                    </div>
                     <span v-else class="text-slate-300">-</span>
                   </td>
                 </tr>
@@ -8284,16 +8681,21 @@
                     </span>
                   </td>
                   <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <a
-                      v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold text-[#0f625c] bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200/80 transition-colors no-underline"
-                      :title="'Buka Google Sheets baris #' + item.sheetRow"
-                    >
-                      #{{ item.sheetRow }} &#8599;
-                    </a>
+                    <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
+                      <a
+                        :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        :title="'Buka Google Sheets baris #' + item.sheetRow"
+                        :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Sheet #{{ item.sheetRow }}
+                      </span>
+                    </div>
                     <span v-else class="text-slate-300">-</span>
                   </td>
                 </tr>
@@ -8427,16 +8829,21 @@
                     </span>
                   </td>
                   <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <a
-                      v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold text-[#0f625c] bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200/80 transition-colors no-underline"
-                      :title="'Buka Google Sheets baris #' + item.sheetRow"
-                    >
-                      #{{ item.sheetRow }} &#8599;
-                    </a>
+                    <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
+                      <a
+                        :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        :title="'Buka Google Sheets baris #' + item.sheetRow"
+                        :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
+                      >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        Sheet #{{ item.sheetRow }}
+                      </span>
+                    </div>
                     <span v-else class="text-slate-300">-</span>
                   </td>
                 </tr>
@@ -8698,7 +9105,28 @@
                           @click.stop="selectInspectCell(rIdx, col, col === 'Kategori' ? (row._isWeekly ? 'Uji Mingguan Lab' : 'Harian Ekstraksi') : row[col], row, visibleInspectColumns)"
                           :title="col === 'Kategori' ? (row._isWeekly ? 'Uji Mingguan Lab' : 'Harian Ekstraksi') : formatParamCell(row[col], col)"
                         >
-                          <template v-if="col === 'Kategori'">
+                          <template v-if="col === 'sheet_penerimaan'">
+                            <div v-if="row._penerimaan_sheet_row && getSheetRowUrl('gbb_penerimaan', row._penerimaan_sheet_row)" class="relative inline-flex group">
+                              <a
+                                :href="getSheetRowUrl('gbb_penerimaan', row._penerimaan_sheet_row)"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                @click.stop
+                                class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                                :title="'Buka Sheet GBB Penerimaan baris #' + row._penerimaan_sheet_row"
+                                :aria-label="'Buka Sheet GBB Penerimaan baris #' + row._penerimaan_sheet_row"
+                              >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                                  <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                                </svg>
+                              </a>
+                              <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                                Penerimaan #{{ row._penerimaan_sheet_row }}
+                              </span>
+                            </div>
+                            <span v-else class="text-slate-300">-</span>
+                          </template>
+                          <template v-else-if="col === 'Kategori'">
                             <span
                               v-if="row._isWeekly"
                               class="inline-flex items-center gap-1 bg-cyan-50 text-cyan-800 border border-cyan-200 font-bold px-1.5 py-0.2 rounded text-[10px]"
@@ -9663,15 +10091,15 @@
               {{ batchVerifyState.message || 'Gagal menghubungi server untuk memverifikasi batch di MySQL.' }}
             </div>
 
-            <!-- Peringatan Anomali Batch di Buka WO Baru -->
+            <!-- Info Non-Blokir Anomali Batch di Buka WO Baru -->
             <div v-if="(batchVerifyState.status === 'found' || batchVerifyState.status === 'not_found') && batchVerifyState.data?.hasAnomalies && batchVerifyState.data?.anomalies?.length"
-              class="px-3.5 py-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-950 text-[11px] space-y-2 shadow-2xs">
+              class="px-3.5 py-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] space-y-2 shadow-2xs">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex items-start gap-2">
-                  <span class="mt-0.5 w-4 h-4 rounded bg-rose-600 text-white font-black text-[10px] flex items-center justify-center shrink-0">!</span>
+                  <span class="mt-0.5 w-4 h-4 rounded bg-amber-600 text-white font-black text-[10px] flex items-center justify-center shrink-0">!</span>
                   <div>
-                    <div class="font-extrabold text-rose-950">Batch ini terdeteksi sistem anomali — perbaiki terlebih dahulu</div>
-                    <div class="text-[10.5px] text-rose-800">Tombol simpan dikunci hingga anomali pada tabel berikut diperbaiki di Google Sheets dan ditarik &amp; scan ulang.</div>
+                    <div class="font-extrabold text-amber-950">Ditemukan {{ batchVerifyState.data.anomalies.length }} Data Anomali</div>
+                    <div class="text-[10.5px] text-amber-800">Silakan periksa baris berikut di Google Sheets jika perlu perbaikan.</div>
                   </div>
                 </div>
                 <button
@@ -9679,14 +10107,14 @@
                   type="button"
                   @click="rescanBlockedBatch(batchVerifyState.data.anomalies, verifyDraftBatchNow)"
                   :disabled="rescanningBlockedBatch"
-                  class="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                  class="px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   {{ rescanningBlockedBatch ? (isAdmin ? 'Menarik & Scan...' : 'Memindai...') : (isAdmin ? 'Tarik & Scan Ulang' : 'Scan Ulang') }}
                 </button>
               </div>
               <div class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
                 <div v-for="(anom, idx) in batchVerifyState.data.anomalies" :key="idx"
-                  class="bg-white border border-rose-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 text-[10.5px]">
+                  class="bg-white border border-amber-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 text-[10.5px]">
                   <div class="space-y-0.5">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <strong class="text-slate-900">{{ anom.table_label }}</strong>
@@ -9695,10 +10123,26 @@
                     </div>
                     <div class="text-slate-700">{{ anom.reason }}</div>
                   </div>
-                  <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
-                    class="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold no-underline shrink-0">
-                    Buka Sheet #{{ anom.excel_row }}
-                  </a>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                      v-if="canMarkAnomalyValid(anom)"
+                      type="button"
+                      :disabled="whitelistingKey === (anom.table_name + ':' + anom.excel_row + ':' + (anom.column_name || ''))"
+                      @click="markBatchAnomalyValid(anom)"
+                      class="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 hover:border-emerald-600 text-emerald-900 font-bold text-[10px] cursor-pointer transition active:scale-95 disabled:opacity-50"
+                      title="Centang jika data ini valid (bukan error) agar tidak muncul lagi di pencarian maupun Dashboard"
+                    >
+                      <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                        <rect x="3" y="3" width="18" height="18" rx="4"/>
+                        <polyline points="8.5 12.5 11 15 16 9.5"/>
+                      </svg>
+                      <span>Data Tidak Error</span>
+                    </button>
+                    <a v-if="anom.sheet_url" :href="anom.sheet_url" target="_blank" rel="noopener noreferrer"
+                      class="px-2.5 py-1 rounded bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold no-underline shrink-0">
+                      Buka Sheet #{{ anom.excel_row }}
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -10239,27 +10683,29 @@
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border" :class="deptBadgeClass(selectedDept)">
             {{ selectedDept.toUpperCase() }}
           </span>
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border" :class="deptBadgeClass(actor.role)">
-            Akun: {{ actor.full_name }} ({{ actor.role.toUpperCase() }}{{ actor.job_level ? ' · ' + actor.job_level.toUpperCase() : '' }})
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border" :class="isManager ? 'bg-[#0f625c] text-white border-[#0f625c]' : deptBadgeClass(actor.role)">
+            Akun: {{ actor.full_name }} ({{ isManager ? 'MANAGER · SEMUA DIVISI' : (actor.role.toUpperCase() + (actor.job_level ? ' · ' + actor.job_level.toUpperCase() : '')) }})
           </span>
         </div>
         <p class="text-xs text-slate-500 mt-1">
-          Staff &amp; SPV memeriksa blok bukti &amp; mengisi parameter lapangan lalu mengajukan ke Manager. Manager cukup <strong>1 klik Setujui Checklist Divisi</strong> untuk menandai seluruh checklist divisinya selesai (atau Kembalikan jika perlu perbaikan).
+          Staff &amp; SPV memeriksa blok bukti &amp; mengisi parameter lapangan lalu mengajukan ke Manager. Manager mencakup <strong>seluruh divisi</strong> dan dapat melakukan checklist persetujuan satu per satu untuk setiap divisi.
         </p>
       </div>
 
-      <!-- Segmented Control Departemen (hanya Super Admin yang bisa melihat lintas departemen) -->
-      <div v-if="isAdmin" class="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/75 shrink-0">
+      <!-- Segmented Control 5 Departemen (Super Admin & Manager Semua Divisi) -->
+      <div v-if="canSwitchAllDepts" class="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/75 shrink-0">
         <button
           v-for="d in depts"
           :key="d.key"
           type="button"
-          @click="selectedDept = d.key"
+          @click="selectedDept = d.key; showReturnBox = false"
           class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
           :class="selectedDept === d.key ? 'bg-white text-[#0f625c] shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
           <span>{{ d.label }}</span>
-          <span v-if="actor.role === d.key" class="w-1.5 h-1.5 rounded-full" :class="deptDotClass(d.key)" title="Departemen akun Anda"></span>
+          <span v-if="deptStatusFor(d.key)?.completed" class="text-emerald-600 font-black text-[11px]" title="Divisi selesai disetujui">✓</span>
+          <span v-else-if="deptStatusFor(d.key)?.canApprove" class="w-2 h-2 rounded-full bg-amber-500" title="Siap disetujui Manager"></span>
+          <span v-else-if="actor.role === d.key && !isManager" class="w-1.5 h-1.5 rounded-full" :class="deptDotClass(d.key)" title="Departemen akun Anda"></span>
         </button>
       </div>
     </div>
@@ -10371,21 +10817,21 @@
           <span v-if="summary.returnedCount" class="px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-800">{{ summary.returnedCount }} Dikembalikan</span>
           <span v-if="summary.unmappedCount" class="px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600">{{ summary.unmappedCount }} Belum Bisa Disetujui (SOP)</span>
           <span
-            v-if="isAdmin || isPa"
+            v-if="isAdmin || isManager || isPa"
             class="px-2.5 py-0.5 rounded-full font-bold border"
             :class="auditVerification?.status_pa === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
           >
             PA Lye: {{ auditVerification?.status_pa === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.konsentrasi_lye ? 'Draft' : 'Belum Diisi') }}
           </span>
           <span
-            v-if="isAdmin || isProduksi"
+            v-if="isAdmin || isManager || isProduksi"
             class="px-2.5 py-0.5 rounded-full font-bold border"
             :class="auditVerification?.status_produksi === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
           >
             Produksi Helper: {{ auditVerification?.status_produksi === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.helper_packing ? 'Draft' : 'Belum Diisi') }}
           </span>
           <span
-            v-if="isAdmin || isQc"
+            v-if="isAdmin || isManager || isQc"
             class="px-2.5 py-0.5 rounded-full font-bold border"
             :class="auditVerification?.status_qc === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
           >
@@ -10397,9 +10843,68 @@
 
     <!-- Daftar Blok Milik Departemen Terpilih -->
     <template v-if="loaded">
+      <!-- Panel Checklist Semua Divisi (Khusus Manager: 1-Klik Checklist per Divisi) -->
+      <section v-if="isManager && divisions.length" class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-900">Checklist Persetujuan Manager — Semua Divisi</h2>
+            <p class="text-[11px] text-slate-500">Pilih divisi untuk meninjau bukti MySQL lalu setujui satu per satu setiap divisi yang telah diajukan Staff/SPV.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-teal-50 text-[#0f625c] border border-teal-200">
+            {{ activeDivisionsWithData.filter(d => d.completed).length }}/{{ activeDivisionsWithData.length }} Divisi Selesai
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <div
+            v-for="d in divisions"
+            :key="d.role"
+            @click="selectedDept = d.role; showReturnBox = false"
+            class="rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between gap-2.5"
+            :class="selectedDept === d.role
+              ? 'border-[#0f625c] ring-2 ring-[#0f625c]/15 bg-teal-50/30'
+              : (d.completed ? 'border-emerald-200 bg-emerald-50/40 hover:border-emerald-300' : 'border-slate-200 bg-slate-50/40 hover:border-slate-300')"
+          >
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold uppercase border" :class="deptBadgeClass(d.role)">{{ d.label }}</span>
+              <span v-if="d.completed" class="text-emerald-700 font-black text-xs">✓ Selesai</span>
+              <span v-else-if="d.totalAvailable === 0" class="text-[10px] font-semibold text-slate-400">Terkunci SOP</span>
+              <span v-else-if="d.canApprove" class="text-[10px] font-extrabold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Siap Disetujui</span>
+              <span v-else class="font-mono text-[10.5px] font-bold text-slate-600">{{ d.verifiedCount }}/{{ d.totalAvailable }}</span>
+            </div>
+
+            <div class="text-[11px] text-slate-600 leading-snug">
+              <template v-if="d.totalAvailable === 0">Belum ada blok aktif</template>
+              <template v-else-if="d.completed">Disetujui {{ d.reviewer || 'Manager' }}</template>
+              <template v-else>
+                <span>{{ d.submittedCount }} menunggu · {{ d.draftCount + d.returnedCount }} belum diajukan</span>
+                <span v-if="d.fieldParamRequired" class="block mt-0.5" :class="d.fieldParamReady ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'">
+                  {{ d.fieldParamLabel }}: {{ d.fieldParamReady ? 'OK ✓' : 'Belum' }}
+                </span>
+              </template>
+            </div>
+
+            <div v-if="d.totalAvailable > 0" class="pt-1 flex items-center gap-1.5">
+              <button
+                v-if="!d.completed"
+                type="button"
+                :disabled="busy || Boolean(busyDivisionRole) || !d.canApprove"
+                @click.stop="decideDivision('approve', d.role)"
+                class="w-full px-2.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-[11px] cursor-pointer transition active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed"
+              >
+                {{ busyDivisionRole === d.role ? 'Menyetujui...' : ('✓ Setujui ' + d.label) }}
+              </button>
+              <span v-else class="w-full text-center px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold text-[10.5px]">
+                ✓ Checklist Disetujui
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Banner Status & Keputusan 1-Klik Manager Divisi -->
       <section
-        v-if="activeDeptStatus && activeDeptStatus.totalAvailable > 0 && (activeDeptStatus.completed || (isManager && actor.role === activeDeptStatus.role))"
+        v-if="activeDeptStatus && activeDeptStatus.totalAvailable > 0 && (activeDeptStatus.completed || isManager)"
         class="rounded-2xl border p-5 shadow-xs space-y-3"
         :class="activeDeptStatus.completed
           ? 'bg-emerald-50/90 border-emerald-200 text-emerald-950'
@@ -10426,7 +10931,7 @@
         </div>
 
         <!-- Kondisi 2: Manager — Siap 1 Klik Setujui Checklist Divisi -->
-        <div v-else-if="isManager && actor.role === activeDeptStatus.role" class="space-y-3">
+        <div v-else-if="isManager" class="space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-sm font-extrabold text-slate-900">
@@ -10456,16 +10961,16 @@
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                :disabled="busy || !activeDeptStatus.canApprove"
-                @click="decideDivision('approve')"
+                :disabled="busy || Boolean(busyDivisionRole) || !activeDeptStatus.canApprove"
+                @click="decideDivision('approve', activeDeptStatus.role)"
                 class="px-4 py-2.5 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-extrabold text-xs shadow-sm cursor-pointer transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                ✓ Setujui Checklist Divisi
+                {{ busyDivisionRole === activeDeptStatus.role ? 'Menyetujui...' : ('✓ Setujui Checklist Divisi ' + activeDeptStatus.label) }}
               </button>
               <button
                 v-if="activeDeptStatus.canReturn"
                 type="button"
-                :disabled="busy"
+                :disabled="busy || Boolean(busyDivisionRole)"
                 @click="showReturnBox = !showReturnBox"
                 class="px-3.5 py-2.5 rounded-xl border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 font-bold text-xs cursor-pointer transition active:scale-95 disabled:opacity-45"
               >
@@ -10486,8 +10991,8 @@
             </div>
             <button
               type="button"
-              :disabled="busy || !divisionReason"
-              @click="decideDivision('return')"
+              :disabled="busy || Boolean(busyDivisionRole) || !divisionReason"
+              @click="decideDivision('return', activeDeptStatus.role)"
               class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer transition active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
             >
               Kirim Pengembalian
@@ -10789,6 +11294,52 @@
             </div>
           </div>
 
+          <!-- Input Manual PIC (Untuk Flow yang Tabel MySQL/Sheet-nya Tidak Memiliki Kolom PIC) -->
+          <div
+            v-if="getBlockPicFields(s.id).length > 0"
+            class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5 text-xs"
+          >
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900">Input Manual PIC</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border" :class="deptBadgeClass(s.role)">Wewenang {{ s.role.toUpperCase() }}</span>
+              </div>
+              <span class="text-[10.5px] text-slate-500">Otomatis sinkron ke Form F/QC/01.030 &amp; Excel</span>
+            </div>
+
+            <div v-if="canEditBlockPic(s)" class="space-y-2.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-2xl">
+                <div v-for="pf in getBlockPicFields(s.id)" :key="pf.key">
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">{{ pf.label }}</label>
+                  <input
+                    v-model="manualPicDraft[pf.key]"
+                    type="text"
+                    maxlength="120"
+                    placeholder="Ketik nama PIC / petugas..."
+                    class="w-full px-3 py-1.5 border border-slate-300 rounded-xl font-medium text-slate-900 text-xs focus:ring-2 focus:ring-[#0f625c]/20 focus:border-[#0f625c] outline-none bg-white"
+                  />
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  :disabled="savingPicBlockId === s.id"
+                  @click="saveBlockPics(s)"
+                  class="px-3.5 py-1.5 bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold rounded-lg text-[11px] cursor-pointer transition active:scale-95 disabled:opacity-50"
+                >
+                  {{ savingPicBlockId === s.id ? 'Menyimpan...' : 'Simpan PIC' }}
+                </button>
+              </div>
+            </div>
+
+            <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-700">
+              <div v-for="pf in getBlockPicFields(s.id)" :key="pf.key" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200">
+                <span class="text-slate-500">{{ pf.label }}:</span>
+                <strong class="ml-1 text-slate-900">{{ manualPicDraft[pf.key] || 'Belum diisi' }}</strong>
+              </div>
+            </div>
+          </div>
+
           <!-- Bukti Sumber MySQL (Hanya milik departemen akun aktif) -->
           <details v-if="s.rows?.length" class="pt-1">
             <summary class="cursor-pointer text-xs font-bold text-[#0f625c] hover:underline">
@@ -10820,10 +11371,10 @@
             Akun Manager ({{ actor.username }}) sama dengan pengaju pemeriksaan tahap pertama. Keputusan akhir harus dilakukan oleh akun Manager lain.
           </div>
 
-          <!-- Tombol Aksi Tahap 1 (Staff / SPV). Keputusan Manager terpusat di Panel Persetujuan Divisi di atas -->
-          <fieldset v-if="!isManager && s.actions?.length" :disabled="busy" class="pt-3 border-t border-slate-100 space-y-3">
-            <label v-if="s.actions.includes('submit') || s.actions.includes('approve')" class="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-              <input type="checkbox" v-model="confirm[s.id]" class="rounded border-slate-400 text-[#0f625c]" />
+          <!-- Tombol Aksi Blok (Staff/SPV: Ajukan | Manager: Setujui / Kembalikan / Buka Kembali per Blok) -->
+          <fieldset v-if="s.actions?.length" :disabled="busy || busyBlockId === s.id" class="pt-3 border-t border-slate-100 space-y-3">
+            <label v-if="s.actions.includes('submit') || s.actions.includes('approve')" class="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer select-none">
+              <input type="checkbox" v-model="confirm[s.id]" class="w-4 h-4 accent-[#0f625c] rounded border-slate-400 cursor-pointer shrink-0" />
               <span>{{ s.actions.includes('approve') ? 'Saya telah melakukan pemeriksaan kedua dan memastikan bukti versi ini sesuai.' : 'Saya sudah memeriksa bukti blok ini (tahap pertama).' }}</span>
             </label>
 
@@ -10841,11 +11392,11 @@
               <button
                 v-if="s.actions.includes('submit')"
                 type="button"
-                :disabled="!confirm[s.id]"
+                :disabled="!confirm[s.id] || busyBlockId === s.id"
                 @click="act(s, 'submit')"
                 class="px-4 py-2 rounded-xl bg-[#0f625c] hover:bg-[#0d524d] text-white font-bold text-xs shadow-sm cursor-pointer transition active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                Ajukan Persetujuan Manager
+                {{ busyBlockId === s.id ? 'Mengajukan...' : 'Ajukan Persetujuan Manager' }}
               </button>
               <button
                 v-if="s.actions.includes('approve')"
@@ -10882,9 +11433,9 @@
   </div>
 </template>
 
-<script src="/js/divisionWorkspace.js?v=3"></script>
-<script src="/js/accessMatrixData.js?v=2.2"></script>
-<script src="/js/app-main.js?v=10.13"></script>
+<script src="/js/divisionWorkspace.js?v=5"></script>
+<script src="/js/accessMatrixData.js?v=2.3"></script>
+<script src="/js/app-main.js?v=10.16"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

@@ -1,6 +1,7 @@
 const pool = require('../db');
 const { DIVISIONS, SCANNER_CATALOG } = require('../config/scannerCatalog');
 const { MAX_STORED_ERRORS_PER_TABLE } = require('./scannerHelpers');
+const { initWhitelistTable, getWhitelistKeySet, getWhitelistedRows, filterWhitelistedIssues } = require('./scannerWhitelistService');
 
 let initialized = false;
 
@@ -34,12 +35,14 @@ async function initScannerTables() {
   if (bcCol.length === 0) {
     await pool.query('ALTER TABLE scan_error_logs ADD COLUMN batch_context VARCHAR(255) DEFAULT NULL AFTER issue_year');
   }
+  await initWhitelistTable();
   initialized = true;
 }
 
 async function saveTableScanResult(item, result) {
   await initScannerTables();
-  const issues = result.issues || [];
+  const wlKeys = await getWhitelistKeySet(item.key);
+  const issues = filterWhitelistedIssues(result.issues || [], wlKeys);
   const errorCount = issues.filter((x) => x.severity === 'error').length;
   const warningCount = issues.filter((x) => x.severity === 'warning').length;
   let status = result.failed ? 'failed' : (errorCount > 0 ? 'error' : (warningCount > 0 ? 'warning' : 'clean'));
@@ -81,13 +84,19 @@ async function saveTableScanResult(item, result) {
     const totalErr = errorCount + impErr;
     const totalWarn = warningCount + impWarn;
     status = result.failed ? 'failed' : (totalErr > 0 ? 'error' : (totalWarn > 0 ? 'warning' : 'clean'));
+    const msg = result.failed
+      ? (result.message || null)
+      : (totalErr === 0 && totalWarn === 0
+        ? `Bersih (${result.totalRowsScanned || 0} baris dipindai sejak 2025).`
+        : `Ditemukan ${totalErr} error & ${totalWarn} peringatan dari ${result.totalRowsScanned || 0} baris.`);
     await conn.execute(
       `INSERT INTO scan_table_status (table_name, division, pic, label, sheet_name, sheet_url, total_rows_scanned, error_count, warning_count, status, scan_message, last_scanned_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
        ON DUPLICATE KEY UPDATE division=VALUES(division), pic=VALUES(pic), label=VALUES(label), sheet_name=VALUES(sheet_name), sheet_url=VALUES(sheet_url), total_rows_scanned=VALUES(total_rows_scanned), error_count=VALUES(error_count), warning_count=VALUES(warning_count), status=VALUES(status), scan_message=VALUES(scan_message), last_scanned_at=NOW()`,
-      [item.key, item.division, item.pic, item.label, result.sheetName || item.sheetName || null, item.sheetUrl || null, result.totalRowsScanned || 0, totalErr, totalWarn, status, result.message || null]
+      [item.key, item.division, item.pic, item.label, result.sheetName || item.sheetName || null, item.sheetUrl || null, result.totalRowsScanned || 0, totalErr, totalWarn, status, msg]
     );
     await conn.commit();
+    return { errorCount: totalErr, warningCount: totalWarn, status };
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -100,12 +109,17 @@ async function loadPersistedScanResults() {
   await initScannerTables();
   const [statusRows] = await pool.query('SELECT * FROM scan_table_status');
   const [issueRows] = await pool.query('SELECT * FROM scan_error_logs ORDER BY table_name, excel_row DESC, id DESC');
+  const wlRows = await getWhitelistedRows();
 
   const statusMap = Object.fromEntries(statusRows.map((r) => [r.table_name, r]));
-  const issuesByTable = {};
+  const issuesByTable = {}, wlByTable = {};
   for (const row of issueRows) {
     if (!issuesByTable[row.table_name]) issuesByTable[row.table_name] = [];
     issuesByTable[row.table_name].push(row);
+  }
+  for (const w of wlRows) {
+    if (!wlByTable[w.table_name]) wlByTable[w.table_name] = [];
+    wlByTable[w.table_name].push(w);
   }
 
   let latestScan = null;
@@ -122,12 +136,13 @@ async function loadPersistedScanResults() {
     let status = st ? st.status : (tableIssues.length > 0 ? (dbErr > 0 ? 'error' : 'warning') : 'unscanned');
     if (st && st.status === 'clean' && tableIssues.length > 0) status = dbErr > 0 ? 'error' : 'warning';
 
+    const wlIssues = wlByTable[item.key] || [];
     return {
       table_name: item.key, label: item.label, division: item.division, pic: item.pic, tower: item.tower,
       sheet_name: st?.sheet_name || item.sheetName || '-', sheet_url: st?.sheet_url || item.sheetUrl || null,
       total_rows_scanned: st ? Number(st.total_rows_scanned) : 0, error_count: errorCount, warning_count: warningCount,
       status, scan_message: st ? st.scan_message : null, last_scanned_at: st ? st.last_scanned_at : null,
-      issues: tableIssues,
+      issues: tableIssues, whitelisted_issues: wlIssues, whitelisted_count: wlIssues.length,
     };
   });
 

@@ -80,15 +80,16 @@
   <script src="js/clusterTraceStore.js?v=9.23"></script>
   <script src="js/dataScannerModule.js?v=9.22"></script>
   <script src="js/forwardUiBuilder.js?v=1.2"></script>
-  <script src="js/forwardTraceModule.js?v=1.7"></script>
+  <script src="js/forwardTraceModule.js?v=1.8"></script>
+  <script src="js/tableSnapshotHelper.js?v=1.0"></script>
   <script src="js/formDownloadHelper.js?v=1.1"></script>
 
-  <link rel="stylesheet" href="/css/custom-styles.css?v=9.25">
+  <link rel="stylesheet" href="/css/custom-styles.css?v=9.26">
   <link rel="stylesheet" href="/css/dashboard-bento.css?v=1.4">
   <link rel="stylesheet" href="/css/data-explorer.css?v=1.0">
   <link rel="stylesheet" href="/css/division-themes.css?v=1.1">
 </head>
-<body class="min-h-screen font-sans antialiased text-slate-900 bg-[#14181d]">
+<body class="min-h-screen font-sans antialiased text-slate-900">
 <div id="app" v-cloak class="min-h-screen">
 
   <!-- ── PORTAL AUTH CROSSFADE (SMOOTH & LOW-SPEC PC OPTIMIZED) ── -->
@@ -143,6 +144,7 @@
         @verif-unverify-produksi="unverifyProduksi"
         @verif-unverify-qc="unverifyQc"
         @verif-admin-correct="submitAdminCorrection"
+        @manual-pics-saved="onManualPicsSaved"
         @logout="logoutAuth"
       ></division-workspace>
     </div>
@@ -165,9 +167,9 @@
 </div>
 
 <!-- include: components/views/division-workspace.html -->
-<script src="/js/divisionWorkspace.js?v=3"></script>
-<script src="/js/accessMatrixData.js?v=2.2"></script>
-<script src="/js/app-main.js?v=10.13"></script>
+<script src="/js/divisionWorkspace.js?v=5"></script>
+<script src="/js/accessMatrixData.js?v=2.3"></script>
+<script src="/js/app-main.js?v=10.16"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

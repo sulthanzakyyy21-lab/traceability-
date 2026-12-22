@@ -77,20 +77,20 @@ function scanGbbTable(item, workbook) {
 
     totalRowsScanned++;
     for (const fe of fErrs) {
-      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', fe.col, fe.raw, `Kesalahan rumus spreadsheet (${fe.raw}) pada ${fe.col}.`, fe.colLetter, effYear));
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', fe.col, fe.raw, `Error rumus (${fe.raw})`, fe.colLetter, effYear));
     }
     if (nonEmpty < 2) continue;
 
     const keyVal = r[0] !== undefined && r[0] !== null ? String(r[0]).trim() : '';
     if (!keyVal) {
-      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', keyColLabel, r[0], `Kolom kunci ${keyColLabel} kosong — baris dilewati saat sinkronisasi database.`, 'A', effYear));
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', keyColLabel, r[0], `${keyColLabel} kosong`, 'A', effYear));
     }
 
     if (!parsedDate) {
       const rawD = r[dateIdx];
       const msg = isCorruptedDateString(rawD)
-        ? `Format ${dateColLabel} rusak ("${rawD}").`
-        : (rawD ? `Format ${dateColLabel} tidak valid ("${rawD}").` : `Kolom ${dateColLabel} kosong.`);
+        ? `Format ${dateColLabel} rusak ("${rawD}")`
+        : (rawD ? `Format ${dateColLabel} tidak valid ("${rawD}")` : `${dateColLabel} kosong`);
       issues.push(makeIssue(item, item.sheetName, excelRow, 'error', dateColLabel, rawD, msg, XLSX.utils.encode_col(dateIdx), effYear));
     }
 
@@ -98,7 +98,7 @@ function scanGbbTable(item, workbook) {
     if (rawWeight !== undefined && rawWeight !== null && String(rawWeight).trim() !== '' && String(rawWeight).trim() !== '-' && !isSpreadsheetFormulaError(rawWeight)) {
       const wNum = parseFloat(String(rawWeight).replace(',', '.'));
       if (isNaN(wNum)) {
-        issues.push(makeIssue(item, item.sheetName, excelRow, 'warning', weightColLabel, rawWeight, `Nilai ${weightColLabel} bukan angka ("${rawWeight}").`, XLSX.utils.encode_col(weightIdx), effYear));
+        issues.push(makeIssue(item, item.sheetName, excelRow, 'warning', weightColLabel, rawWeight, `${weightColLabel} bukan angka ("${rawWeight}")`, XLSX.utils.encode_col(weightIdx), effYear));
       }
     }
   }

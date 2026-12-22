@@ -103,9 +103,15 @@
                 </td>
                 <td class="py-3.5 px-3 align-top">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-extrabold uppercase tracking-wide" :class="getRoleBadgeClass(u.role)">{{ u.role }}</span>
-                    <span v-if="u.job_level" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold uppercase bg-slate-100 text-slate-800">{{ u.job_level }}</span>
-                    <span v-else-if="!['admin','viewer'].includes(u.role)" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-50 text-amber-800">Perlu jabatan</span>
+                    <template v-if="u.job_level === 'manager'">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-extrabold uppercase tracking-wide bg-[#0f625c] text-white">MANAGER</span>
+                      <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold uppercase bg-teal-50 text-[#0f625c] border border-teal-200">SEMUA DIVISI</span>
+                    </template>
+                    <template v-else>
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-extrabold uppercase tracking-wide" :class="getRoleBadgeClass(u.role)">{{ u.role }}</span>
+                      <span v-if="u.job_level" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold uppercase bg-slate-100 text-slate-800">{{ u.job_level }}</span>
+                      <span v-else-if="!['admin','viewer'].includes(u.role)" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-50 text-amber-800">Perlu jabatan</span>
+                    </template>
                   </div>
                   <button v-if="u.role !== 'admin'" type="button" @click.stop="toggleAssignRow(u)" class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f625c] hover:text-[#0b4b46] cursor-pointer">
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
@@ -183,13 +189,13 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                       <div class="inline-flex flex-wrap gap-1">
-                        <button v-for="r in ['produksi','qc','fgw','rmw','pa','viewer']" :key="r" type="button" @click="u.nextRole = r" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextRole === r ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ r.toUpperCase() }}</button>
+                        <button v-for="r in [{k:'manager_all',l:'MANAGER (SEMUA DIVISI)'},{k:'produksi',l:'PRODUKSI'},{k:'qc',l:'QC'},{k:'fgw',l:'FGW'},{k:'rmw',l:'RMW'},{k:'pa',l:'PA'},{k:'viewer',l:'VIEWER'}]" :key="r.k" type="button" @click="u.nextRole = r.k; if (r.k === 'manager_all' || r.k === 'viewer') u.nextLevel = ''" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextRole === r.k ? 'bg-[#0f625c] text-white border-[#0f625c]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ r.l }}</button>
                       </div>
-                      <span v-if="u.nextRole && u.nextRole !== 'viewer'" class="h-4 w-px bg-slate-300"></span>
-                      <div v-if="u.nextRole && u.nextRole !== 'viewer'" class="inline-flex gap-1">
-                        <button v-for="j in ['staff','spv','manager']" :key="j" type="button" @click="u.nextLevel = j" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextLevel === j ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ j.toUpperCase() }}</button>
+                      <span v-if="u.nextRole && !['viewer','manager_all'].includes(u.nextRole)" class="h-4 w-px bg-slate-300"></span>
+                      <div v-if="u.nextRole && !['viewer','manager_all'].includes(u.nextRole)" class="inline-flex gap-1">
+                        <button v-for="j in ['staff','spv']" :key="j" type="button" @click="u.nextLevel = j" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition" :class="u.nextLevel === j ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ j.toUpperCase() }}</button>
                       </div>
-                      <button type="button" :disabled="!u.nextRole || (u.nextRole !== 'viewer' && !u.nextLevel)" @click="assignUser(u)" class="px-3.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer disabled:opacity-45 transition active:scale-95">Simpan Penugasan</button>
+                      <button type="button" :disabled="!u.nextRole || (!['viewer','manager_all'].includes(u.nextRole) && !u.nextLevel)" @click="assignUser(u)" class="px-3.5 py-1.5 rounded-lg bg-[#0f625c] hover:bg-[#0d524d] text-white text-xs font-bold cursor-pointer disabled:opacity-45 transition active:scale-95">Simpan Penugasan</button>
                       <button type="button" @click="assignRowId = null" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer">Batal</button>
                     </div>
                   </div>
@@ -276,13 +282,13 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1.5">Peran / Divisi</label>
               <div class="flex flex-wrap gap-2">
-                <button v-for="rOpt in accessMatrixRoles" :key="rOpt.key" type="button" @click="userForm.role = rOpt.key" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.role === rOpt.key ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ rOpt.label }}</button>
+                <button v-for="rOpt in accessMatrixRoles" :key="rOpt.key" type="button" @click="userForm.role = rOpt.key; if (rOpt.key === 'manager_all') { userForm.job_level = 'manager'; if (!userForm.department) userForm.department = 'Semua Divisi'; } else if (['admin','viewer'].includes(rOpt.key)) { userForm.job_level = ''; } else if (userForm.job_level === 'manager') { userForm.job_level = 'staff'; }" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.role === rOpt.key ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ rOpt.label }}</button>
               </div>
             </div>
-            <div v-if="!['admin','viewer'].includes(userForm.role)">
+            <div v-if="!['admin','viewer','manager_all'].includes(userForm.role)">
               <label class="block text-xs font-bold text-slate-700 mb-1.5">Jabatan Verifikasi</label>
               <div class="inline-flex flex-wrap gap-2">
-                <button v-for="lvl in [{v:'staff',l:'Staff'},{v:'spv',l:'SPV'},{v:'manager',l:'Manager'}]" :key="lvl.v" type="button" @click="userForm.job_level = lvl.v" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.job_level === lvl.v ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ lvl.l }}</button>
+                <button v-for="lvl in [{v:'staff',l:'Staff'},{v:'spv',l:'SPV'}]" :key="lvl.v" type="button" @click="userForm.job_level = lvl.v" class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition" :class="userForm.job_level === lvl.v ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">{{ lvl.l }}</button>
               </div>
             </div>
             <p class="text-xs font-semibold text-[#0f625c]">Cakupan akses: {{ getUserAccessSummary(userForm.role, userForm.job_level) }}</p>

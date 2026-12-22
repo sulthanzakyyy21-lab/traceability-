@@ -63,21 +63,21 @@ function scanPrinterLabelRows(item, rows, startRow = 2, todayStr = getTodayWibDa
     for (const c of CHECK_COLS) {
       const val = r[c.idx] != null ? String(r[c.idx]).trim() : '';
       if (isSpreadsheetFormulaError(val)) {
-        push('error', c.name, val, `Kesalahan rumus spreadsheet (${val}) pada kolom "${c.name}".`, c.letter);
+        push('error', c.name, val, `Error rumus (${val})`, c.letter);
       }
     }
 
     if (tglRaw && !isSpreadsheetFormulaError(tglRaw)) {
       if (isCorruptedDateString(tglRaw) || !extractYear(tglRaw)) {
-        push('error', 'Tanggal Produksi', tglRaw, `Format tanggal tidak valid ("${tglRaw}") pada kolom "Tanggal Produksi".`, 'F');
+        push('error', 'Tanggal Produksi', tglRaw, `Format tanggal tidak valid ("${tglRaw}")`, 'F');
       }
     }
 
     const hasActiveContent = isRealNonEmptyValue(prodRaw) || isRealNonEmptyValue(kartonRaw) || isRealNonEmptyValue(jamRaw);
     if (!batchRaw && hasActiveContent) {
-      push('error', 'Batch / Final tank', null, 'Nomor Batch kosong pada baris aktif — baris gagal terhubung ke trace batch.', 'G');
+      push('error', 'Batch / Final tank', null, 'Nomor Batch kosong', 'G');
     } else if (batchRaw && !isSpreadsheetFormulaError(batchRaw) && !parsedBatchNum && hasActiveContent) {
-      push('error', 'Batch / Final tank', batchRaw, `Format nomor batch tidak valid ("${batchRaw}") — periksa salah ketik nomor batch.`, 'G');
+      push('error', 'Batch / Final tank', batchRaw, `Format Batch tidak valid ("${batchRaw}")`, 'G');
     }
   }
 

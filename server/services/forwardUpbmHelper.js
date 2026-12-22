@@ -29,25 +29,73 @@ function buildRawMaterialHandovers(inboundRows, outboundRows, exactUpbmRows = []
     const core = cleanCoreLotKey(r.id_lot, r.no_lot, pal);
     const kRow = outByRaw.get(raw) || (core ? outByCore.get(core) : null);
     const uRow = !kRow && pal ? upbmByPal.get(pal) : null;
+    const isHandedOver = Boolean(kRow || uRow);
     const tglSerahIso = kRow ? kRow.tgl_iso : (uRow ? (toIsoDate(uRow.tanggal_inload) || '') : '');
     const tglSerahDmy = kRow ? (kRow.tgl_keluar || fmtDmyIso(kRow.tgl_iso)) : (uRow ? fmtDmyIso(tglSerahIso) : 'Belum diserahkan ke UPBM (Sisa GBB)');
     const sumberJejak = kRow ? 'GBB_KELUAR' : (uRow ? 'UPBM_PALET' : 'SISA_GBB');
-    const kg = kRow ? (parseFloat(kRow.kg_keluar) || parseFloat(r.berat_netto) || 0) : (parseFloat(r.berat_netto) || 0);
+    const kgIn = parseFloat(r.berat_netto) || 0;
+    const kgOut = isHandedOver ? (kRow ? (parseFloat(kRow.kg_keluar) || kgIn) : kgIn) : 0;
     const noPol = String(r.no_pol || '-').trim(), noSj = String(r.surat_jalan || '-').trim();
-    const key = `${tglSerahIso || '9999-99-99'}|${noPol}|${noSj}|${sumberJejak}`;
+    const key = noPol.replace(/\s+/g, '').toUpperCase() || '-';
     if (!map.has(key)) {
       map.set(key, {
-        sort_date: tglSerahIso || '9999-99-99', tanggal_kedatangan: r.tgl_dmy || fmtDmyIso(r.tgl_iso),
+        sort_date: '9999-99-99', tanggal_kedatangan: r.tgl_dmy || fmtDmyIso(r.tgl_iso),
         jenis_bahan: r.jenis_kopi || 'Data tidak ditemukan', no_truk: noPol, no_sj: noSj,
-        jumlah_kg: 0, palet_count: 0, status: r.status_mutu || 'Data tidak ditemukan',
-        tgl_serah_terima_upbm: tglSerahDmy, sumber_jejak: sumberJejak,
+        _sjSet: new Set(), _tglSerahSet: new Set(), _hasOut: false, _hasUpbmPal: false,
+        jumlah_kg: 0, berat_masuk_kg: 0, berat_keluar_kg: 0, sisa_gbb_kg: 0,
+        palet_count: 0, terpakai_count: 0, sisa_count: 0,
+        status: r.status_mutu || 'Data tidak ditemukan',
+        tgl_serah_terima_upbm: 'Belum diserahkan ke UPBM (Sisa GBB)', sumber_jejak: 'SISA_GBB',
+        sheet_row_start: null, sheet_row_end: null,
+        outbound_sheet_row_start: null, outbound_sheet_row_end: null,
+        lots: [],
       });
     }
     const g = map.get(key);
-    g.jumlah_kg = Number((g.jumlah_kg + kg).toFixed(1));
+    if (noSj && noSj !== '-') g._sjSet.add(noSj);
+    g.berat_masuk_kg = Number((g.berat_masuk_kg + kgIn).toFixed(1));
+    g.jumlah_kg = g.berat_masuk_kg;
     g.palet_count += 1;
+    if (isHandedOver) {
+      g.berat_keluar_kg = Number((g.berat_keluar_kg + kgOut).toFixed(1));
+      g.terpakai_count += 1;
+      if (tglSerahDmy) g._tglSerahSet.add(tglSerahDmy);
+      if (tglSerahIso && tglSerahIso < g.sort_date) g.sort_date = tglSerahIso;
+      if (sumberJejak === 'GBB_KELUAR') g._hasOut = true;
+      else g._hasUpbmPal = true;
+    } else {
+      g.sisa_gbb_kg = Number((g.sisa_gbb_kg + kgIn).toFixed(1));
+      g.sisa_count += 1;
+    }
+    const sr = Number(r.sheet_row);
+    if (Number.isFinite(sr) && sr > 0) {
+      g.sheet_row_start = g.sheet_row_start ? Math.min(g.sheet_row_start, sr) : sr;
+      g.sheet_row_end = g.sheet_row_end ? Math.max(g.sheet_row_end, sr) : sr;
+    }
+    const outSr = Number(kRow?.sheet_row);
+    if (Number.isFinite(outSr) && outSr > 0) {
+      g.outbound_sheet_row_start = g.outbound_sheet_row_start ? Math.min(g.outbound_sheet_row_start, outSr) : outSr;
+      g.outbound_sheet_row_end = g.outbound_sheet_row_end ? Math.max(g.outbound_sheet_row_end, outSr) : outSr;
+    }
+    g.lots.push({
+      id_lot: raw || r.no_lot || '-',
+      no_palet: pal || '-',
+      berat_masuk_kg: Number(kgIn.toFixed(1)),
+      berat_keluar_kg: Number(kgOut.toFixed(1)),
+      status_upbm: isHandedOver ? 'Sudah Diserahkan ke UPBM' : 'Belum Diserahkan (Sisa GBB)',
+      sumber_jejak: sumberJejak,
+      tgl_serah_terima: tglSerahDmy,
+      sheet_row: Number.isFinite(sr) && sr > 0 ? sr : null,
+      outbound_sheet_row: Number.isFinite(outSr) && outSr > 0 ? outSr : null,
+    });
   }
-  return Array.from(map.values()).sort((a, b) => a.sort_date.localeCompare(b.sort_date) || a.no_truk.localeCompare(b.no_truk));
+  return Array.from(map.values()).map((g) => {
+    g.no_sj = g._sjSet.size ? [...g._sjSet].join(', ') : g.no_sj;
+    g.tgl_serah_terima_upbm = g._tglSerahSet.size ? [...g._tglSerahSet].join(', ') : 'Belum diserahkan ke UPBM (Sisa GBB)';
+    g.sumber_jejak = g._hasOut ? 'GBB_KELUAR' : (g._hasUpbmPal ? 'UPBM_PALET' : 'SISA_GBB');
+    delete g._sjSet; delete g._tglSerahSet; delete g._hasOut; delete g._hasUpbmPal;
+    return g;
+  }).sort((a, b) => a.sort_date.localeCompare(b.sort_date) || a.no_truk.localeCompare(b.no_truk));
 }
 
 async function findDirectUpbmByPalets(inboundRows, normCoffee, tanggalMasuk, dbPool = pool) {

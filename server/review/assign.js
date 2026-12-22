@@ -5,12 +5,13 @@ module.exports = async function assign(req,res){
   const { role, job_level } = req.body || {};
   const id = Number(req.params.id);
   const validRole = role === 'viewer' || divisions.includes(role);
-  const validLevel = role === 'viewer' ? true : levels.includes(job_level);
+  const isAllDivManager = role === 'viewer' && job_level === 'manager';
+  const validLevel = role === 'viewer' ? (!job_level || isAllDivManager) : levels.includes(job_level);
   if (!Number.isSafeInteger(id) || id < 1 || id === req.user.id || !validRole || !validLevel) {
     return res.status(400).json({ message: 'Divisi, jabatan, atau akun tujuan tidak valid.' });
   }
-  const nextLevel = role === 'viewer' ? null : job_level;
-  const nextDept = role === 'viewer' ? 'Management' : role.toUpperCase();
+  const nextLevel = isAllDivManager ? 'manager' : (role === 'viewer' ? null : job_level);
+  const nextDept = isAllDivManager ? 'Semua Divisi' : (role === 'viewer' ? 'Management' : role.toUpperCase());
   let conn;
   try {
     conn = await pool.getConnection(); await conn.beginTransaction();

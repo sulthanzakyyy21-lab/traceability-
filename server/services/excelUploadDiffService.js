@@ -3,10 +3,11 @@ const pool = require('../db');
 const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { findSheetAndColMapping } = require('../utils/inspectHelper');
 const { buildSignature, normalizeVal } = require('./excelDeduplication');
-const { computeExcelDiff } = require('./excelDiffSync');
+const { applyRowUpdates } = require('./excelDiffSync');
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
 const { isTransferKopiTable, ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
+const { getUploadKeyRule, buildNaturalKey } = require('../utils/uploadNaturalKeyHelper');
 
 const PREVIEW_MAX_ROWS = 100;
 
@@ -64,26 +65,47 @@ async function computeUploadDiffBySheetRow(tableName, columns, rowsToProcess, ro
     }
   }
 
+  const keyRule = getUploadKeyRule(tableName);
   const unclaimedBySheetRow = new Map();
+  const unclaimedByNatKey = new Map();
   for (const bucket of sigBuckets.values()) {
     for (const er of bucket) {
-      const sr = Number(er.sheet_row);
-      if (Number.isFinite(sr) && sr > 0) {
-        if (!unclaimedBySheetRow.has(sr)) unclaimedBySheetRow.set(sr, []);
-        unclaimedBySheetRow.get(sr).push(er);
+      if (keyRule.useSheetRow) {
+        const sr = Number(er.sheet_row);
+        if (Number.isFinite(sr) && sr > 0) {
+          if (!unclaimedBySheetRow.has(sr)) unclaimedBySheetRow.set(sr, []);
+          unclaimedBySheetRow.get(sr).push(er);
+        }
+      }
+      const nk = buildNaturalKey(er, columns, keyRule, true);
+      if (nk) {
+        if (!unclaimedByNatKey.has(nk)) unclaimedByNatKey.set(nk, []);
+        unclaimedByNatKey.get(nk).push(er);
       }
     }
   }
+
+  const claimedIds = new Set();
+  const pickUnclaimed = (arr) => {
+    while (arr && arr.length > 0) {
+      const cand = arr.shift();
+      if (!claimedIds.has(cand.id)) { claimedIds.add(cand.id); return cand; }
+    }
+    return null;
+  };
 
   const toInsert = [];
   const toUpdateRows = [];
   for (const item of unmatched) {
     const sr = Number(item.sheetRow);
-    const srBucket = Number.isFinite(sr) && sr > 0 ? unclaimedBySheetRow.get(sr) : null;
-    if (srBucket && srBucket.length > 0) {
-      const target = srBucket.shift();
+    let target = (keyRule.useSheetRow && Number.isFinite(sr) && sr > 0) ? pickUnclaimed(unclaimedBySheetRow.get(sr)) : null;
+    if (!target) {
+      const nk = buildNaturalKey(item.values, columns, keyRule, false);
+      if (nk) target = pickUnclaimed(unclaimedByNatKey.get(nk));
+    }
+    if (target) {
       const changedCols = computeChangedCols(target, item.values, columns);
-      toUpdateRows.push({ id: target.id, values: item.values, sheetRow: sr, changedCols });
+      toUpdateRows.push({ id: target.id, values: item.values, sheetRow: sr || target.sheet_row || null, changedCols });
     } else {
       toInsert.push(item);
     }
@@ -93,15 +115,7 @@ async function computeUploadDiffBySheetRow(tableName, columns, rowsToProcess, ro
 }
 
 async function applyInPlaceUpdates(conn, tableName, columns, toUpdateRows) {
-  if (!toUpdateRows || toUpdateRows.length === 0) return 0;
-  const setClause = [...columns.map((c) => `\`${c}\` = ?`), '`sheet_row` = ?'].join(', ');
-  const sql = `UPDATE \`${tableName}\` SET ${setClause} WHERE id = ?`;
-  let updated = 0;
-  for (const u of toUpdateRows) {
-    await conn.execute(sql, [...u.values, u.sheetRow, u.id]);
-    updated++;
-  }
-  return updated;
+  return applyRowUpdates(conn, tableName, columns, toUpdateRows);
 }
 
 function buildRowPreviewObject(item, columns, previewCols, status) {
@@ -113,10 +127,8 @@ function buildRowPreviewObject(item, columns, previewCols, status) {
   }
   if (status === 'update' && Array.isArray(item.changedCols) && item.changedCols.length > 0) {
     obj._changedCols = item.changedCols.map((c) => c.col);
-    obj._changesText = item.changedCols
-      .slice(0, 3)
-      .map((c) => `${c.col}: ${c.oldVal} → ${c.newVal}`)
-      .join(' · ') + (item.changedCols.length > 3 ? ` (+${item.changedCols.length - 3} kolom)` : '');
+    obj._changesText = item.changedCols.slice(0, 3).map((c) => `${c.col}: ${c.oldVal} → ${c.newVal}`).join(' · ')
+      + (item.changedCols.length > 3 ? ` (+${item.changedCols.length - 3} kolom)` : '');
   }
   return obj;
 }
@@ -149,28 +161,18 @@ async function buildInspectUploadDiff(tableName, buffer, baseInspect, helpers) {
     else { seen.add(sig); rowsToProcess.push(incomingRows[i]); rowSheetNums.push(sheetRowNumbers[i]); }
   }
 
-  const diff = isTransferKopiTable(tableName)
-    ? await computeExcelDiff(tableName, columns, rowsToProcess, rowSheetNums, { fullSheetSync: false })
-    : await computeUploadDiffBySheetRow(tableName, columns, rowsToProcess, rowSheetNums);
+  const diff = await computeUploadDiffBySheetRow(tableName, columns, rowsToProcess, rowSheetNums);
   const previewCols = columns.slice(0, 7);
 
   const allChanges = [
     ...diff.toInsert.map((item) => ({ item, status: 'new' })),
     ...diff.toUpdateRows.map((item) => ({ item, status: 'update' })),
   ].sort((a, b) => Number(b.item.sheetRow || 0) - Number(a.item.sheetRow || 0));
-
-  const previewChanges = allChanges
-    .slice(0, PREVIEW_MAX_ROWS)
-    .map((x) => buildRowPreviewObject(x.item, columns, previewCols, x.status));
-
+  const previewChanges = allChanges.slice(0, PREVIEW_MAX_ROWS).map((x) => buildRowPreviewObject(x.item, columns, previewCols, x.status));
   return {
-    newCount: diff.toInsert.length,
-    updatedCount: diff.toUpdateRows.length,
-    unchangedCount: inBatchDuplicates + diff.dbDuplicates,
-    totalChangesCount: allChanges.length,
-    previewLimit: PREVIEW_MAX_ROWS,
-    previewColumns: previewCols,
-    previewChanges,
+    newCount: diff.toInsert.length, updatedCount: diff.toUpdateRows.length,
+    unchangedCount: inBatchDuplicates + diff.dbDuplicates, totalChangesCount: allChanges.length,
+    previewLimit: PREVIEW_MAX_ROWS, previewColumns: previewCols, previewChanges,
   };
 }
 

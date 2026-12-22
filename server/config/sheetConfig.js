@@ -4,6 +4,7 @@ const { PA_TABLE_METADATA } = require('./paMetadata');
 const { getTableGid } = require('./sheetGidMap');
 
 const DEFAULT_PA_SHEET_ID = process.env.GOOGLE_SHEET_PA_ID || '1C8dxDDxdR2RxId5FS0y5Fs1h4XxHFqCyF7g1Q_GFJ38';
+const DEFAULT_QC_BKM_SHEET_ID = process.env.GOOGLE_SHEET_QC_BKM_ID || '12rRRLU_Dd5J5V2jq0ZMMCl4-4NPj0fWZHs_jgQBbfU0';
 
 const DEFAULT_QC_SHEETS = {
   '1': process.env.GOOGLE_SHEET_QC_T1_ID || process.env.GOOGLE_SHEET_QC_ID || '1gYPOqD4NT0v3U0eZewDCYNpwf-3zk_iclXsJcTsITdo',
@@ -68,6 +69,9 @@ function getTableSheetUrl(tableName) {
   if (PROD_TABLE_MAP[tableName]) {
     return `https://docs.google.com/spreadsheets/d/${PROD_TABLE_MAP[tableName].sheetId}/edit${gidPart}`;
   }
+  if (tableName === 'qc_bkm') {
+    return `https://docs.google.com/spreadsheets/d/${DEFAULT_QC_BKM_SHEET_ID}/edit#gid=539132054`;
+  }
   if (QC_TABLE_COLUMNS_MAP_T2[tableName]) {
     const qcGid = getTableGid(tableName, '2');
     return `https://docs.google.com/spreadsheets/d/${DEFAULT_QC_SHEETS['2']}/edit${qcGid ? `#gid=${qcGid}` : ''}`;
@@ -87,7 +91,7 @@ function getExportUrl(sheetId) {
 }
 
 function isQcSheet(sheetId) {
-  return sheetId === DEFAULT_QC_SHEETS['1'] || sheetId === DEFAULT_QC_SHEETS['2'] || sheetId === DEFAULT_PA_SHEET_ID;
+  return sheetId === DEFAULT_QC_SHEETS['1'] || sheetId === DEFAULT_QC_SHEETS['2'] || sheetId === DEFAULT_PA_SHEET_ID || sheetId === DEFAULT_QC_BKM_SHEET_ID;
 }
 
 async function fetchGoogleSheetBuffer(sheetId, options = {}) {
@@ -97,6 +101,7 @@ async function fetchGoogleSheetBuffer(sheetId, options = {}) {
 
 module.exports = {
   DEFAULT_PA_SHEET_ID,
+  DEFAULT_QC_BKM_SHEET_ID,
   DEFAULT_QC_SHEETS,
   DEFAULT_PROD_SHEETS,
   GDRIVE_FOLDER_ID,

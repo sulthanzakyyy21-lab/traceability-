@@ -46,7 +46,9 @@
                     <td v-if="bIdx === 0 && iIdx === 0" :rowspan="sec.totalRows" class="flow-name-cell">
                       {{ sec.name }}
                     </td>
-                    <td class="proc-cell" :class="item.isHeader ? 'proc-header-cell' : ''">
+                    <td class="proc-cell" :class="item.isHeader ? 'proc-header-cell' : ''"
+                      :data-param-key="isParamKritis(item.key) ? item.key : null"
+                      :data-param-batch="isParamKritis(item.key) ? (item.batchNo || '') : null">
                       <div v-if="item.isHeader" class="proc-header-title">
                         {{ item.label }}
                       </div>
@@ -74,7 +76,26 @@
                           </span>
                           <span class="proc-colon">:</span>
                           <div class="flex-1 min-w-0">
-                            <span class="proc-value" :class="item.value && item.value !== '-' && item.value !== 'Data tidak ditemukan' ? 'proc-value-active' : ''">
+                            <template v-if="isParamKritis(item.key)">
+                              <div v-if="getParamTablesForKey(item.key, item.batchNo).length > 0" class="no-print flex flex-wrap items-center gap-1.5">
+                                <button
+                                  v-for="(ptbl, ptIdx) in getParamTablesForKey(item.key, item.batchNo)"
+                                  :key="ptIdx"
+                                  type="button"
+                                  @click="openInspectParamTable(ptbl)"
+                                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
+                                  :title="ptbl.modalTitle"
+                                >
+                                  <span class="font-bold">{{ ptbl.shortLabel }}</span>
+                                  <span class="text-[10.5px] font-mono text-black">({{ ptbl.columns.length }} kol &bull; {{ ptbl.rows.length }} baris)</span>
+                                </button>
+                              </div>
+                              <span v-if="getParamTablesForKey(item.key, item.batchNo).length > 0" class="print-only text-[9.5px] text-black font-semibold">
+                                Terverifikasi SCADA
+                              </span>
+                              <span v-else class="text-neutral-600 text-xs">-</span>
+                            </template>
+                            <span v-else class="proc-value" :class="item.value && item.value !== '-' && item.value !== 'Data tidak ditemukan' ? 'proc-value-active' : ''">
                               {{ item.value || '-' }}
                             </span>
                           </div>

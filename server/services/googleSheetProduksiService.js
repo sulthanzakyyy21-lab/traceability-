@@ -9,6 +9,13 @@ const { canSkipByModifiedTime, saveSheetModifiedTime } = require('./sheetSyncCac
 
 const REUSE_BUFFER_SHEETS = new Set([DEFAULT_PROD_SHEETS.dryer_t1, DEFAULT_PROD_SHEETS.dryer_t2]);
 
+const CUSTOM_SYNC_TABLES = new Set([
+  'upbm_data_kopi_mentah', 'upbm_pengisian_silo',
+  'pemakaian_kemasan_t1', 'pemakaian_kemasan_t2',
+  'proses_rework_t1', 'proses_rework_t2',
+  'printer_label_t1', 'printer_label_t2',
+]);
+
 function groupTablesBySheet(activeTower) {
   const map = new Map();
   for (const [tblKey, cfg] of Object.entries(PROD_TABLE_MAP)) {
@@ -18,14 +25,6 @@ function groupTablesBySheet(activeTower) {
     if (['upbm_data_kopi_mentah', 'upbm_pengisian_silo', 'roasting_probat', 'roasting_scolari_1', 'roasting_scolari_2'].includes(tblKey)) continue;
     if (!map.has(cfg.sheetId)) map.set(cfg.sheetId, []);
     map.get(cfg.sheetId).push(tblKey);
-  }
-  if (activeTower === 'all' || activeTower === 'both' || activeTower === '1') {
-    if (!map.has(DEFAULT_PROD_SHEETS.dryer_t1)) map.set(DEFAULT_PROD_SHEETS.dryer_t1, []);
-    map.get(DEFAULT_PROD_SHEETS.dryer_t1).push('pemakaian_kemasan_t1', 'proses_rework_t1');
-  }
-  if (activeTower === 'all' || activeTower === 'both' || activeTower === '2') {
-    if (!map.has(DEFAULT_PROD_SHEETS.dryer_t2)) map.set(DEFAULT_PROD_SHEETS.dryer_t2, []);
-    map.get(DEFAULT_PROD_SHEETS.dryer_t2).push('pemakaian_kemasan_t2', 'proses_rework_t2');
   }
   return map;
 }
@@ -54,7 +53,7 @@ async function syncProduksiDivision({ tower = 'all', force = false, signal, allR
     if (activeTower === '1' && config.tower !== 'Tower 1') continue;
     if (activeTower === '2' && config.tower !== 'Tower 2') continue;
     if ((activeTower === 'non-tower' || activeTower === 'nontower') && config.tower !== 'Non-Tower') continue;
-    if (tblKey === 'upbm_data_kopi_mentah' || tblKey === 'upbm_pengisian_silo' || tblKey === 'printer_label_t1' || tblKey === 'printer_label_t2') continue;
+    if (CUSTOM_SYNC_TABLES.has(tblKey)) continue;
 
     reportSyncTableStart(tblKey, config.title, 'Produksi');
     try {
@@ -76,11 +75,14 @@ async function syncProduksiDivision({ tower = 'all', force = false, signal, allR
         for (const k of Object.keys(workbookCache)) delete workbookCache[k];
         const buffer = await fetchGoogleSheetBuffer(config.sheetId, { signal });
         if (REUSE_BUFFER_SHEETS.has(config.sheetId)) sharedBuffers[config.sheetId] = buffer;
-        sheetBufferHashes[`${config.sheetId}:${tblKey}`] = crypto.createHash('md5').update(buffer).digest('hex');
-        workbookCache[config.sheetId] = xlsx.read(buffer, { type: 'buffer', cellDates: true, cellNF: true, cellText: true });
+        workbookCache[config.sheetId] = {
+          wb: xlsx.read(buffer, { type: 'buffer', cellDates: true, cellNF: true, cellText: true }),
+          hash: crypto.createHash('md5').update(buffer).digest('hex'),
+        };
       }
 
-      const res = await bulkInsertExcelData(tblKey, workbookCache[config.sheetId], config.sheetName, { fullSheetSync: true });
+      const res = await bulkInsertExcelData(tblKey, workbookCache[config.sheetId].wb, config.sheetName, { fullSheetSync: true });
+      sheetBufferHashes[`${config.sheetId}:${tblKey}`] = workbookCache[config.sheetId].hash;
       allResults.push({ table: tblKey, label: config.title, pic: 'Produksi', tower: config.tower, imported: res.imported || 0, duplicates: res.duplicates || 0, message: res.message, success: true });
       totalImported += res.imported || 0; totalDuplicates += res.duplicates || 0;
       reportSyncTableDone(res.imported, res.duplicates);

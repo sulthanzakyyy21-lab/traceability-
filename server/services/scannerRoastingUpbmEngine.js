@@ -54,7 +54,7 @@ function collectFormulaErrors(item, sheetName, excelRow, row, colLabels) {
     if (isSpreadsheetFormulaError(row[c])) {
       const colName = colLabels[c] || `Kolom ${c + 1}`;
       const cLetter = xlsx.utils.encode_col(c);
-      errs.push(makeIssue(item, sheetName, excelRow, 'error', colName, row[c], `Kesalahan rumus spreadsheet (${row[c]}) pada kolom "${colName}".`, cLetter));
+      errs.push(makeIssue(item, sheetName, excelRow, 'error', colName, row[c], `Error rumus (${row[c]})`, cLetter));
     }
   }
   return errs;
@@ -101,14 +101,14 @@ async function scanRoastingTable(item, token) {
     const batch = cleanStr(r[4]);
     const start = parseTime(r[7]);
     if (!tanggal) {
-      const badMsg = isCorruptedDateString(r[1]) ? `Format tanggal rusak ("${r[1]}")` : (r[1] ? `Format tanggal tidak valid ("${r[1]}")` : 'Kolom Tanggal kosong');
-      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Tanggal', r[1], `${badMsg} — baris gagal masuk database.`, 'B', effYear));
+      const badMsg = isCorruptedDateString(r[1]) ? `Format tanggal rusak ("${r[1]}")` : (r[1] ? `Format tanggal tidak valid ("${r[1]}")` : 'Tanggal kosong');
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Tanggal', r[1], badMsg, 'B', effYear));
     }
     if (!batch) {
-      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Batch', r[4], 'Nomor Batch kosong — baris gagal masuk database.', 'E', effYear));
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Batch', r[4], 'Nomor Batch kosong', 'E', effYear));
     }
     if (!start) {
-      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Start', r[7], r[7] ? `Format jam Start tidak valid ("${r[7]}") — baris gagal masuk database.` : 'Kolom jam Start kosong — baris gagal masuk database.', 'H', effYear));
+      issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Start', r[7], r[7] ? `Format jam Start tidak valid ("${r[7]}")` : 'Jam Start kosong', 'H', effYear));
     }
   }
 
@@ -159,17 +159,17 @@ async function scanUpbmTable(item, token) {
     if (realCount < 2) continue;
 
     if (isKopiMentah) {
-      if (!parseIntSafe(r[2])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Silo Cell', r[2], 'Nomor Silo Cell kosong atau bukan angka — baris gagal masuk database.', 'C', effYear));
-      if (!parsedDate) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Tanggal Inload', r[3], 'Tanggal Inload kosong atau format tanggal rusak — baris gagal masuk database.', 'D', effYear));
-      if (!cleanStr(r[4])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Jenis Kopi', r[4], 'Jenis Kopi kosong — baris gagal masuk database.', 'E', effYear));
+      if (!parseIntSafe(r[2])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Silo Cell', r[2], 'Silo Cell kosong / bukan angka', 'C', effYear));
+      if (!parsedDate) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Tanggal Inload', r[3], 'Tanggal Inload kosong / tidak valid', 'D', effYear));
+      if (!cleanStr(r[4])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Jenis Kopi', r[4], 'Jenis Kopi kosong', 'E', effYear));
       const moist = parseNum(r[7]);
       if (moist !== null && (moist < 0 || moist > 200)) {
-        issues.push(makeIssue(item, item.sheetName, excelRow, 'warning', 'Moisture', r[7], `Nilai kadar air di luar rentang wajar (${r[7]}%) — sistem mengosongkan nilai.`, 'H', effYear));
+        issues.push(makeIssue(item, item.sheetName, excelRow, 'warning', 'Moisture', r[7], `Kadar air di luar rentang (${r[7]}%)`, 'H', effYear));
       }
     } else {
-      if (!parsedDate) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Tanggal Inload', r[1], 'Tanggal Inload kosong atau format tanggal rusak — baris gagal masuk database.', 'B', effYear));
-      if (!cleanStr(r[5])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'No Palet', r[5], 'Nomor Palet kosong — baris gagal masuk database.', 'F', effYear));
-      if (!parseIntSafe(r[9])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Silo Cell', r[9], 'Nomor Silo Cell kosong atau bukan angka — baris gagal masuk database.', 'J', effYear));
+      if (!parsedDate) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Tanggal Inload', r[1], 'Tanggal Inload kosong / tidak valid', 'B', effYear));
+      if (!cleanStr(r[5])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'No Palet', r[5], 'No. Palet kosong', 'F', effYear));
+      if (!parseIntSafe(r[9])) issues.push(makeIssue(item, item.sheetName, excelRow, 'error', 'Silo Cell', r[9], 'Silo Cell kosong / bukan angka', 'J', effYear));
     }
   }
 

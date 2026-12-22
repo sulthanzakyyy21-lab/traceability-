@@ -69,12 +69,18 @@ async function createNewUser({ username, password, full_name, role = 'viewer', j
   }
 
   const { divisions, levels } = require('../review/policy');
-  const validRoles = ['admin','viewer', ...divisions];
-  if (divisions.includes(role) && !levels.includes(job_level)) throw new Error('Pilih jabatan Staff, SPV, atau Manager.');
-  if (!divisions.includes(role)) job_level = null;
+  const validRoles = ['admin', 'viewer', ...divisions];
   if (!validRoles.includes(role)) {
     throw new Error(`Role '${role}' tidak valid. Pilihan: ${validRoles.join(', ')}`);
   }
+  const isAllDivManager = role === 'viewer' && job_level === 'manager';
+  if (divisions.includes(role) && !levels.includes(job_level)) {
+    throw new Error('Pilih jabatan Staff, SPV, atau Manager.');
+  }
+  if (!divisions.includes(role) && !isAllDivManager) job_level = null;
+  const resolvedDept = isAllDivManager
+    ? (String(department || '').trim() || 'Semua Divisi')
+    : (String(department || '').trim() || 'General');
 
   const policy = validatePasswordPolicy(password, username);
   if (!policy.valid) {
@@ -89,7 +95,7 @@ async function createNewUser({ username, password, full_name, role = 'viewer', j
   const hash = bcrypt.hashSync(password, 10);
   const [result] = await pool.query(
     'INSERT INTO `users` (username, password_hash, full_name, role, department, job_level) VALUES (?, ?, ?, ?, ?, ?)',
-    [username.trim(), hash, full_name.trim(), role, department.trim(), job_level]
+    [username.trim(), hash, full_name.trim(), role, resolvedDept, job_level]
   );
 
   return {
@@ -97,7 +103,7 @@ async function createNewUser({ username, password, full_name, role = 'viewer', j
     username: username.trim(),
     full_name: full_name.trim(),
     role, job_level,
-    department: department.trim(),
+    department: resolvedDept,
   };
 }
 

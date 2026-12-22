@@ -14,6 +14,8 @@ const { cleanCoreLotKey, extractPaletNo, detectLotCoffeeAnomalies, queryInboundS
 const { partitionInboundByConsumption, findUpbmCyclesForward, findRoastingRunsForward, findCandidateExtractionBatches } = require('./forwardChainHelper');
 const { buildRawMaterialHandovers } = require('./forwardUpbmHelper');
 const { NOT_FOUND, summarizeSourceInbound, summarizeOutbound, findReworkCascadeBatches, buildReconciliation } = require('./forwardSummaryHelper');
+const { enrichUpbmRowsWithLot } = require('./upbmLotEnricher');
+const { queryQcBkmForDeliveries } = require('./qcBkmQueryService');
 
 async function runPool(items, limit, worker) {
   const results = new Array(items.length);
@@ -141,6 +143,7 @@ async function getForwardTrace({ supplier = '', jenisKopi, tanggalMasuk, noPol =
     .sort((a, b) => String(a.tanggal_inload || '').localeCompare(String(b.tanggal_inload || '')) || String(a.jam_mulai || '').localeCompare(String(b.jam_mulai || '')) || (a.id - b.id));
   source.gudang_list = [...new Set(inboundRows.map((r) => r.gudang).filter(Boolean))];
   source.raw_material_handovers = buildRawMaterialHandovers(inboundRows, outboundRows, exactUpbmRows);
+  source.qc_bkm = await queryQcBkmForDeliveries(source.raw_material_handovers, dbPool);
 
   if (outboundRows.length === 0 && upbmFound.matchedUpbmRows.length === 0) {
     return {
@@ -165,12 +168,13 @@ async function getForwardTrace({ supplier = '', jenisKopi, tanggalMasuk, noPol =
   const primaryBatches = verifiedRaw.filter(Boolean).sort((a, b) => String(a.tanggal_produksi).localeCompare(String(b.tanggal_produksi)) || Number(a.batch) - Number(b.batch));
   const allBatches = [...primaryBatches, ...(await findReworkCascadeBatches(primaryBatches, dbPool))];
 
+  const upbmRaw = exactUpbmRows.length > 0 ? await enrichUpbmRowsWithLot(exactUpbmRows.slice(0, 300), dbPool) : [];
   const upbm = exactUpbmRows.length > 0 ? {
     table: 'upbm_pengisian_silo', totalRows: exactUpbmRows.length,
     cycleRows: upbmFound.matchedUpbmRows.length,
     silo_cells: [...new Set(exactUpbmRows.map((r) => parseInt(r.silo_cell, 10)).filter((n) => !isNaN(n)))].sort((a, b) => a - b),
     waktu_inload: formatUpbmInloadTime(exactUpbmRows) || NOT_FOUND,
-    raw_rows: exactUpbmRows.slice(0, 300),
+    raw_rows: upbmRaw,
   } : null;
   const roasting = roastingRows.length > 0 ? {
     totalRows: roastingRows.length, machines: [...new Set(roastingRows.map((r) => r._machine))],

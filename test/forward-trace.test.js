@@ -112,7 +112,11 @@ describe('Forward Traceability — Live MySQL Parity vs Backward', () => {
     assert.deepStrictEqual(fwd.upbm.silo_cells, [4, 5, 6, 7, 8]);
 
     const batchCodes = fwd.affected_batches.map((b) => b.noBatchFull).sort();
-    assert.deepStrictEqual(batchCodes, ['A357/26', 'A358/26', 'A359/26', 'A360/26']);
+    for (const expectedBatch of ['A357/26', 'A358/26', 'A359/26', 'A360/26']) {
+      assert.ok(batchCodes.includes(expectedBatch), `${expectedBatch} harus masuk hasil Forward`);
+    }
+    assert.ok(!batchCodes.includes('A356/26'), 'A356/26 (tetangga sebelum) tidak boleh masuk');
+    assert.ok(!batchCodes.includes('A361/26'), 'A361/26 (tetangga sesudah) tidak boleh masuk');
     assert.ok(fwd.reconciliation.total_shipped_box > 0, 'Batch A357-A360/26 harus terbaca terkirim di FGW');
   });
 

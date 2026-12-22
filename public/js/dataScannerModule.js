@@ -200,7 +200,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         totalWarnings: 0,
         scannedTables: 0,
         problemTables: 0,
-        totalTables: 53,
+        totalTables: 56,
         divisionSummary: ALL_DIVISIONS.map((d) => ({
           division: d,
           errorCount: 0,
@@ -301,6 +301,12 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     indicator.style.opacity = '1';
   }
 
+  function getActiveChartDivision() {
+    const fixed = getFixedDivision();
+    if (fixed && fixed !== '__NONE__') return fixed;
+    return scanActiveDivision.value && scanActiveDivision.value !== 'all' ? scanActiveDivision.value : '';
+  }
+
   function updateKpiSlider() {
     if (typeof document === 'undefined') return;
     const grid = document.getElementById('bentoKpiGrid');
@@ -308,8 +314,12 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     if (!grid || !slider) return;
 
     const fixed = getFixedDivision();
+    if (!fixed && scanActiveDivision.value === 'all') {
+      slider.style.opacity = '0';
+      return;
+    }
     const divList = ALL_DIVISIONS;
-    const targetDiv = fixed && fixed !== '__NONE__' ? fixed : (scanActiveDivision.value === 'all' ? 'Produksi' : scanActiveDivision.value);
+    const targetDiv = fixed && fixed !== '__NONE__' ? fixed : scanActiveDivision.value;
     const idx = fixed ? 0 : Math.max(0, divList.indexOf(targetDiv));
     grid.style.setProperty('--kpi-idx', String(idx));
 
@@ -346,7 +356,10 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
       scanTableSwitching.value = false;
     }, 280);
 
-    // Animate sliding pill pada topbar dan physical slider pada 4 kartu KPI
+    // Update diagram (Overview all-divisions vs per-division ring & bars)
+    syncLiveDiagrams(yearFilteredScanData.value, false);
+
+    // Animate sliding pill pada topbar dan physical slider pada 5 kartu KPI
     setTimeout(() => {
       updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${div}"]`);
       updateKpiSlider();
@@ -489,7 +502,8 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
       const status = (t.status === 'failed' || t.status === 'unscanned')
         ? t.status
         : (errCount > 0 ? 'error' : (warnCount > 0 ? 'warning' : 'clean'));
-      return { ...t, issues: filteredIssues, error_count: errCount, warning_count: warnCount, status };
+      const filteredWl = (t.whitelisted_issues || []).filter((w) => !resolveIssueYear(w) || resolveIssueYear(w) === targetYr);
+      return { ...t, issues: filteredIssues, error_count: errCount, warning_count: warnCount, status, whitelisted_issues: filteredWl, whitelisted_count: filteredWl.length };
     });
 
     const divisionSummary = allowedDivs.map((div) => {
@@ -537,11 +551,11 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   const scanHasAnyScanned = computed(() => Boolean(yearFilteredScanData.value && yearFilteredScanData.value.scannedTables > 0));
 
   const areaSummary = computed(() => {
-    const fixedDiv = getFixedDivision();
+    const activeDiv = getActiveChartDivision();
     const data = yearFilteredScanData.value;
     const allTables = (data && Array.isArray(data.tables)) ? data.tables : [];
-    const divTables = fixedDiv && fixedDiv !== '__NONE__'
-      ? allTables.filter((t) => t.division === fixedDiv)
+    const divTables = activeDiv
+      ? allTables.filter((t) => t.division === activeDiv)
       : allTables;
     const totalTables = divTables.length;
     const scannedTables = divTables.filter((t) => t.status && t.status !== 'unscanned').length;
@@ -552,7 +566,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     const cleanTables = divTables.filter((t) => t.status === 'clean' || (t.status && t.status !== 'unscanned' && t.status !== 'failed' && Number(t.error_count || 0) === 0 && Number(t.warning_count || 0) === 0)).length;
     const fmtPct = (num, den) => (den > 0 ? ((num / den) * 100).toFixed(1).replace('.', ',') + '%' : '0%');
     return {
-      division: fixedDiv && fixedDiv !== '__NONE__' ? fixedDiv : '',
+      division: activeDiv,
       totalTables,
       scannedTables,
       problemTables,
@@ -567,11 +581,11 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   });
 
   const areaTopProblemTables = computed(() => {
-    const fixedDiv = getFixedDivision();
+    const activeDiv = getActiveChartDivision();
     const data = yearFilteredScanData.value;
     if (!data || !Array.isArray(data.tables)) return [];
-    const divTables = fixedDiv && fixedDiv !== '__NONE__'
-      ? data.tables.filter((t) => t.division === fixedDiv)
+    const divTables = activeDiv
+      ? data.tables.filter((t) => t.division === activeDiv)
       : data.tables;
     const ranked = divTables
       .filter((t) => Number(t.error_count || 0) > 0 || Number(t.warning_count || 0) > 0)
@@ -659,19 +673,26 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
   const scanRingStats = computed(() => {
     const data = yearFilteredScanData.value;
-    const sc = data?.scannedTables || 0;
-    const pr = data?.problemTables || 0;
+    const activeDiv = getActiveChartDivision();
+    const divCard = activeDiv ? (data?.divisionSummary || []).find((c) => c.division === activeDiv) : null;
+    const sc = divCard ? (divCard.scannedTables || 0) : (data?.scannedTables || 0);
+    const pr = divCard ? (divCard.problemTables || 0) : (data?.problemTables || 0);
+    const totalTables = divCard ? (divCard.totalTables || 0) : (data?.totalTables || 0);
+    const totalAnomalies = divCard
+      ? ((divCard.errorCount || 0) + (divCard.warningCount || 0))
+      : ((data?.totalErrors || 0) + (data?.totalWarnings || 0));
     const percentFloat = sc > 0 ? (pr / sc) * 100 : 0;
     const percent = Math.round(percentFloat);
     const offset = Math.round(339.29 - (339.29 * (percentFloat / 100)));
     return {
+      totalTables,
       scanned: sc,
       problem: pr,
       clean: Math.max(0, sc - pr),
       percent,
       percentFloat: Number(percentFloat.toFixed(1)),
       dashOffset: Math.max(0, Math.min(339.29, offset)),
-      totalAnomalies: (data?.totalErrors || 0) + (data?.totalWarnings || 0),
+      totalAnomalies,
     };
   });
 
@@ -686,6 +707,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   );
 
   const animRingStats = reactive({
+    totalTables: 0,
     problem: 0,
     clean: 0,
     percent: 0,
@@ -719,15 +741,20 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     if (!data) return;
     cancelActiveAnimation();
 
-    const sc = data.scannedTables || 0;
-    const pr = data.problemTables || 0;
+    const cards = data.divisionSummary || [];
+    const activeDiv = getActiveChartDivision();
+    const divCard = activeDiv ? cards.find((c) => c.division === activeDiv) : null;
+    const sc = divCard ? (divCard.scannedTables || 0) : (data.scannedTables || 0);
+    const pr = divCard ? (divCard.problemTables || 0) : (data.problemTables || 0);
+    const totalTables = divCard ? (divCard.totalTables || 0) : (data.totalTables || 0);
     const percentFloat = sc > 0 ? (pr / sc) * 100 : 0;
     const percent = Math.round(percentFloat);
     const offset = Math.round(339.29 - (339.29 * (percentFloat / 100)));
     const dashOffset = Math.max(0, Math.min(339.29, offset));
-    const totalAnomalies = (data.totalErrors || 0) + (data.totalWarnings || 0);
+    const totalAnomalies = divCard
+      ? ((divCard.errorCount || 0) + (divCard.warningCount || 0))
+      : ((data.totalErrors || 0) + (data.totalWarnings || 0));
 
-    const cards = data.divisionSummary || [];
     let maxIssues = 1;
     for (const c of cards) {
       const sum = (c.errorCount || 0) + (c.warningCount || 0);
@@ -750,6 +777,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
       animBarWidths[div + '_warning'] = w > 0 ? Math.max(3, Math.round((w / maxIssues) * 100)) : 0;
     });
 
+    animRingStats.totalTables = totalTables;
     animRingStats.problem = pr;
     animRingStats.clean = Math.max(0, sc - pr);
     animRingStats.percent = percent;
@@ -870,6 +898,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
       });
 
       // Update reactive bindings as well
+      animRingStats.totalTables = ring.totalTables || 0;
       animRingStats.dashOffset = ring.dashOffset;
       Object.keys(targetBarWidths).forEach((k) => {
         animBarWidths[k] = targetBarWidths[k];
@@ -960,12 +989,99 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     scanDrawerVisibleLimit.value = showAll ? Math.max(scanDrawerIssues.value.length, 60) : (scanDrawerVisibleLimit.value + 60);
   }
 
+  const ROLE_TO_AREA = { produksi: 'Produksi', qc: 'QC', pa: 'PA', rmw: 'RMW', fgw: 'FGW' };
+  const whitelistingKey = ref('');
+
+  function canMarkScanValid(tbl) {
+    if (!tbl) return false;
+    const role = window.sjaAuth?.state?.user?.role || window.sjaAuth?.currentRole?.value || '';
+    if (role === 'admin') return true;
+    return Boolean(ROLE_TO_AREA[role] && ROLE_TO_AREA[role] === tbl.division);
+  }
+
+  async function markScanIssueValid(tbl, iss) {
+    if (!tbl || !iss || whitelistingKey.value) return;
+    const key = `${iss.table_name || tbl.table_name}:${iss.excel_row}:${iss.column_name || ''}`;
+    whitelistingKey.value = key;
+    try {
+      const res = await fetch('/api/scanner/whitelist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          table_name: iss.table_name || tbl.table_name,
+          excel_row: iss.excel_row,
+          column_name: iss.column_name || '',
+          raw_value: iss.raw_value ?? '',
+          severity: iss.severity === 'warning' ? 'warning' : 'error',
+          reason: iss.reason || '',
+          issue_year: iss.issue_year || null,
+          batch_context: iss.batch_context || null,
+          sheet_url: iss.sheet_url || tbl.sheet_url || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.error || 'Gagal menandai data valid.');
+      if (json.data) {
+        scanData.value = json.data;
+        syncLiveDiagrams(yearFilteredScanData.value, false);
+      }
+      showToast(`Baris #${iss.excel_row} ditandai "Data Tidak Error" (tidak muncul lagi saat scan ulang).`, 3000);
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Gagal menandai data tidak error.', 3500);
+      return false;
+    } finally {
+      whitelistingKey.value = '';
+    }
+  }
+
+  async function restoreWhitelistedIssue(tbl, wlItem) {
+    if (!wlItem?.id || whitelistingKey.value) return;
+    whitelistingKey.value = `wl:${wlItem.id}`;
+    try {
+      const res = await fetch(`/api/scanner/whitelist/${wlItem.id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.error || 'Gagal mengembalikan error.');
+      if (json.data) {
+        scanData.value = json.data;
+        syncLiveDiagrams(yearFilteredScanData.value, false);
+      }
+      const nextTbl = (yearFilteredScanData.value?.tables || []).find((t) => t.table_name === scanDrawerTableKey.value);
+      if (scanDrawerLvl.value === 'whitelisted' && !(nextTbl?.whitelisted_issues?.length)) {
+        scanDrawerLvl.value = 'all';
+      }
+      showToast(`Baris #${wlItem.excel_row} dikembalikan ke daftar error aktif.`, 3000);
+    } catch (err) {
+      showToast(err.message || 'Gagal membatalkan tanda valid.', 3500);
+    } finally {
+      whitelistingKey.value = '';
+    }
+  }
+
   const scanDrawerIssues = computed(() => {
     const tbl = scanDrawerTable.value;
-    if (!tbl || !Array.isArray(tbl.issues)) return [];
+    if (!tbl) return [];
     const lvl = scanDrawerLvl.value;
     const q = (scanDrawerSearch.value || '').trim().toLowerCase();
 
+    if (lvl === 'whitelisted') {
+      const wl = Array.isArray(tbl.whitelisted_issues) ? tbl.whitelisted_issues : [];
+      return wl.filter((iss) => {
+        if (!q) return true;
+        return (
+          String(iss.excel_row || '').toLowerCase().includes(q) ||
+          (iss.column_name || '').toLowerCase().includes(q) ||
+          (iss.reason || '').toLowerCase().includes(q) ||
+          (iss.raw_value || '').toLowerCase().includes(q) ||
+          (iss.approved_by || '').toLowerCase().includes(q)
+        );
+      });
+    }
+
+    if (!Array.isArray(tbl.issues)) return [];
     return tbl.issues.filter((iss) => {
       const isImport = (iss.reason || '').startsWith('[IMPORT]');
       if (lvl === 'import') {
@@ -1119,6 +1235,10 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     closeScanDrawer,
     setScanDrawerLvl,
     copyScanAnomalyInfo,
+    whitelistingKey,
+    canMarkScanValid,
+    markScanIssueValid,
+    restoreWhitelistedIssue,
     // Animated Telemetry Exports
     syncLiveDiagrams,
     animKpiValues,

@@ -392,6 +392,7 @@
                   <td
                     class="proc-cell"
                     :class="item.isHeader ? 'proc-header-cell' : ''"
+                    :data-param-key="isParamKritis(item.key) ? item.key : null"
                   >
                     <div v-if="item.isHeader" class="proc-header-title">
                       {{ item.label }}
@@ -436,20 +437,23 @@
                             >
                               {{ getItemValue(item.key, item) }}
                             </span>
-                            <!-- Parameter Kritis: langsung tombol inspect pop-up modal -->
+                            <!-- Parameter Kritis: langsung tombol inspect pop-up modal (otomatis 2 tombol jika multi-mesin roasting) -->
                             <template v-else>
-                              <button
-                                v-if="getProcessRows(item.key).length > 0"
-                                type="button"
-                                @click="openInspectScada(getProcessKey(item.key))"
-                                class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
-                                :title="'Inspect parameter kritis ' + getProcessTitle(item.key)"
-                              >
-                                <span class="font-bold">Inspect Parameter</span>
-                                <span class="text-[10.5px] font-mono text-black">({{ getProcessColumns(item.key).length }} kol &bull; {{ getProcessRows(item.key).length }} baris)</span>
-                              </button>
+                              <div v-if="getParamTablesForKey(item.key).length > 0" class="no-print flex flex-wrap items-center gap-1.5">
+                                <button
+                                  v-for="(ptbl, ptIdx) in getParamTablesForKey(item.key)"
+                                  :key="ptIdx"
+                                  type="button"
+                                  @click="openInspectParamTable(ptbl)"
+                                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-black bg-white hover:bg-neutral-100 border border-black rounded cursor-pointer transition-all active:scale-97"
+                                  :title="ptbl.modalTitle"
+                                >
+                                  <span class="font-bold">{{ ptbl.shortLabel }}</span>
+                                  <span class="text-[10.5px] font-mono text-black">({{ ptbl.columns.length }} kol &bull; {{ ptbl.rows.length }} baris)</span>
+                                </button>
+                              </div>
                               <span
-                                v-if="getProcessRows(item.key).length > 0"
+                                v-if="getParamTablesForKey(item.key).length > 0"
                                 class="print-only text-[9.5px] text-black font-semibold"
                               >
                                 Terverifikasi SCADA ({{ getProcessRows(item.key).length }} baris)

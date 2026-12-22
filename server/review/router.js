@@ -3,7 +3,7 @@ const pool = require('../db');
 const { verifyToken } = require('../middleware/auth');
 const { recordAuditLog } = require('../services/auditLogService');
 const { units, evidence } = require('./evidence');
-const { allowed, context, present, transition, digest, summarize, fail } = require('./policy');
+const { isManager, allowed, context, present, transition, digest, summarize, fail } = require('./policy');
 const { summarizeGateFromSections, evaluateFlowPicGate, syncSessionLifecycleTx } = require('./completionGate');
 const { fetchManualVerification, summarizeDivisions, applyDivisionDecision } = require('./divisionDecision');
 
@@ -66,7 +66,7 @@ router.post('/:unit', transaction(async (conn, ctx, req) => {
   const unit = units.find((u) => u.id === req.params.unit);
   if (!unit) fail(404, 'Blok pemeriksaan tidak ditemukan.');
   if (!unit.approvalEligible) fail(403, unit.unmappedReason || 'Blok ini belum bisa disetujui.');
-  if (unit.role !== req.user.role || !allowed(req.user)) fail(403, 'Bukan bagian departemen Anda.');
+  if ((!isManager(req.user) && unit.role !== req.user.role) || !allowed(req.user)) fail(403, 'Bukan bagian departemen Anda.');
 
   const { action, revision, reason } = req.body || {};
   const key = [ctx.batch, ctx.tahun, ctx.tower, unit.id];

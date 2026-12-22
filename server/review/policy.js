@@ -37,21 +37,25 @@ function effective(unit, record, hash) {
   return record.status || 'draft';
 }
 
+function isManager(actor) {
+  return actor?.job_level === 'manager' && (divisions.includes(actor?.role) || actor?.role === 'viewer');
+}
+
 function allowed(actor) {
-  return divisions.includes(actor?.role) && levels.includes(actor?.job_level);
+  return (divisions.includes(actor?.role) && levels.includes(actor?.job_level)) || isManager(actor);
 }
 
 function transition(actor, unit, status, action, submitter, reason) {
   if (!unit.approvalEligible) {
     fail(403, unit.unmappedReason || 'Blok ini belum bisa disetujui karena keterkaitan sumber/aturan SOP belum disahkan.');
   }
-  if (!allowed(actor) || actor.role !== unit.role) {
+  if (!allowed(actor) || (!isManager(actor) && actor.role !== unit.role)) {
     fail(403, 'Tindakan ini bukan kewenangan departemen Anda.');
   }
 
-  // Tahap 1: Staff dan SPV memiliki hak kerja yang sama
+  // Tahap 1: Staff dan SPV memiliki hak kerja yang sama pada departemen pemilik
   if (action === 'submit') {
-    if (!['staff', 'spv'].includes(actor.job_level)) {
+    if (!['staff', 'spv'].includes(actor.job_level) || actor.role !== unit.role) {
       fail(403, 'Pengajuan tahap pertama hanya dapat dilakukan oleh Staff atau SPV departemen pemilik.');
     }
     if (!['draft', 'returned'].includes(status)) {
@@ -60,10 +64,10 @@ function transition(actor, unit, status, action, submitter, reason) {
     return 'submitted';
   }
 
-  // Tahap 2: Hanya Manager departemen yang sama (akun berbeda dari pengaju)
+  // Tahap 2: Manager (lintas semua divisi, akun berbeda dari pengaju)
   if (['approve', 'return', 'reopen'].includes(action)) {
-    if (actor.job_level !== 'manager') {
-      fail(403, 'Keputusan pemeriksaan kedua dan persetujuan akhir hanya dimiliki oleh Manager departemen terkait.');
+    if (!isManager(actor)) {
+      fail(403, 'Keputusan pemeriksaan kedua dan persetujuan akhir hanya dimiliki oleh Manager.');
     }
     if (!submitter || Number(submitter) === Number(actor.id)) {
       fail(403, 'Akun Manager harus berbeda dari akun pengaju pemeriksaan tahap pertama.');
@@ -107,7 +111,7 @@ function present(actor, unit, row, rows) {
     reviewer: status === 'verified' ? row?.reviewer || null : null,
     reviewed_at: status === 'verified' ? row?.reviewed_at || null : null,
   };
-  if (actor.role !== unit.role || !allowed(actor)) return base;
+  if ((!isManager(actor) && actor.role !== unit.role) || !allowed(actor)) return base;
 
   const actions = ['submit', 'approve', 'return', 'reopen'].filter((act) => {
     try {
@@ -148,4 +152,4 @@ function summarize(sections) {
   };
 }
 
-module.exports = { divisions, levels, allowed, context, effective, digest, transition, present, summarize, fail };
+module.exports = { divisions, levels, isManager, allowed, context, effective, digest, transition, present, summarize, fail };

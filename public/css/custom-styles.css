@@ -1276,7 +1276,8 @@
     #flow-stage-chips-container {
       position: relative;
     }
-    #flow-stage-active-pill {
+    #flow-stage-active-pill,
+    #forward-stage-active-pill {
       position: absolute;
       top: 0;
       left: 0;
@@ -1297,7 +1298,8 @@
       box-sizing: border-box;
       opacity: 0;
     }
-    #flow-stage-active-pill::before { display: none !important; }
+    #flow-stage-active-pill::before,
+    #forward-stage-active-pill::before { display: none !important; }
 
     .flow-stage-card {
       position: relative;

@@ -3,6 +3,7 @@ const { TABLE_COLUMNS_MAP } = require('../tableConfig');
 const { formatDT, uniqueJoin } = require('../utils/traceHelpers');
 const { selectBestRoastingMachines } = require('../utils/roastingFilterHelper');
 const { computeMassBalance } = require('../utils/transferKopiHelper');
+const { enrichUpbmRowsWithLot } = require('./upbmLotEnricher');
 const { toIsoDate, selectUpbmCyclesForRoasting, formatUpbmInloadTime } = require('../utils/upbmSelectionHelper');
 
 async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, packingOutputKg, batch, options = {}) {
@@ -114,7 +115,7 @@ async function getRoastingFlow(siloNumbers, extractionStartStr, totalOutputVal, 
 
         const psRows = selectUpbmCyclesForRoasting(roastRows, candidateUpbm);
         if (psRows.length > 0) {
-          upbmRawRows = psRows;
+          upbmRawRows = await enrichUpbmRowsWithLot(psRows, pool.promise ? pool.promise() : pool);
           upbmPalets = [...new Set(psRows.map((p) => p.no_palet).filter(Boolean))];
           const formatDmy = (iso) => { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; };
           psRows.forEach((r) => {

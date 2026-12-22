@@ -23,11 +23,14 @@ function summarizeSourceInbound(inboundRows, remainingInbound, normCoffee, tangg
     g.palet_count += 1;
     g.total_kg = Number((g.total_kg + (parseFloat(r.berat_netto) || 0)).toFixed(1));
   }
+  const srList = inboundRows.map((r) => Number(r.sheet_row)).filter((n) => Number.isFinite(n) && n > 0);
   return {
     table: 'gbb_penerimaan', jenis_kopi: normCoffee, tanggal_masuk: tanggalMasuk,
     tanggal_dmy: inboundRows[0]?.tgl_dmy || tanggalMasuk, surat_jalan_filter: suratJalan || null,
     total_palets: inboundRows.length, total_kg: totalKg,
     remaining_palets: remainingInbound.length, remaining_kg: remKg,
+    sheet_row_start: srList.length ? Math.min(...srList) : null,
+    sheet_row_end: srList.length ? Math.max(...srList) : null,
     suppliers: [...new Set(inboundRows.map((r) => r.supplier).filter(Boolean))],
     no_pol_list: [...new Set(inboundRows.map((r) => r.no_pol).filter(Boolean))],
     pic_rmw: [...new Set(inboundRows.map((r) => r.pic_rmw).filter(Boolean))].join(', ') || NOT_FOUND,

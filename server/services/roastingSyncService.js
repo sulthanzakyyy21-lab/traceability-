@@ -20,24 +20,26 @@ async function getDbSyncState(tableName) {
 async function getSheetRowCount(sheetTitle, token) {
   const encRange = encodeURIComponent(`'${sheetTitle}'!A:B`);
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encRange}?valueRenderOption=FORMULA`;
-  try {
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (res.ok) return ((await res.json()).values || []).length;
-  } catch (_) {}
-  return 0;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Gagal membaca jumlah baris '${sheetTitle}' (HTTP ${res.status})`);
+  return ((await res.json()).values || []).length;
 }
 
 async function fetchValuesWithRetry(sheetTitle, range, token, maxRetries = 3) {
   const encRange = encodeURIComponent(`'${sheetTitle}'!${range}`);
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encRange}?valueRenderOption=FORMULA`;
+  let lastErr = null;
   for (let i = 0; i < maxRetries; i++) {
     try {
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) return (await res.json()).values || [];
-    } catch (_) {}
+      lastErr = new Error(`HTTP ${res.status} saat membaca '${sheetTitle}'`);
+    } catch (err) {
+      lastErr = err;
+    }
     await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
   }
-  return [];
+  throw lastErr || new Error(`Gagal membaca Google Sheets '${sheetTitle}' setelah ${maxRetries} percobaan.`);
 }
 
 async function syncRoastingSheet(tableName, sheetTitle, mapperFn, token, force = false) {

@@ -170,8 +170,8 @@ router.get('/', async (req, res) => {
     if (packingPatch && result.packing) Object.assign(result.packing, packingPatch);
     result.fgw = fgw;
 
-    // 7. Manual Verifications from DB & Non-blocking Scanner Anomaly Info
     const { getVerification } = require('../services/verificationService');
+    const { applyManualPicsToTrace } = require('../services/manualPicService');
     const [verif, gate] = await Promise.all([
       getVerification(normalizedBatchFull, tahun, effectiveTower),
       checkBatchErrorGate(batch, effectiveTower, tahun).catch(() => ({ blocked: false, errors: [] })),
@@ -186,6 +186,7 @@ router.get('/', async (req, res) => {
       if (verif.no_coa || verif.verifikasi_kendaraan || verif.pic_qc) {
         result.distribusi = { ...(result.distribusi || {}), ...(verif.no_coa ? { no_coa: verif.no_coa } : {}), ...(verif.verifikasi_kendaraan ? { verifikasi_kendaraan: verif.verifikasi_kendaraan } : {}), ...(verif.pic_qc ? { pic_qc: verif.pic_qc } : {}) };
       }
+      applyManualPicsToTrace(result, verif);
     }
 
     res.json(result);

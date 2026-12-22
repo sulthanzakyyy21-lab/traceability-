@@ -67,14 +67,13 @@
     batches.forEach((b, bIdx) => {
       const detail = batchDetailsMap?.[b.noBatchFull];
       const trace = detail?.trace || null;
-      const badge = batches.length > 1 ? `${b.noBatchFull} (T${b.tower})` : b.noBatchFull;
       let firstNonHeader = true;
 
       templateItems.forEach((it, iIdx) => {
         const isLast = iIdx === templateItems.length - 1 && bIdx < batches.length - 1;
         if (it.isHeader) {
           outItems.push({
-            label: batches.length > 1 && iIdx === 0 ? `${it.label} — ${badge}` : it.label,
+            label: it.label,
             key: it.key || '',
             isHeader: true,
             value: '',
@@ -88,10 +87,11 @@
         outItems.push({
           label: it.label,
           key: it.key || '',
+          batchNo: b.noBatchFull || '',
           isHeader: false,
           value: val,
           paChecklistRows: paRows,
-          batchBadge: firstNonHeader ? badge : '',
+          batchBadge: '',
           isLastOfBatch: isLast,
         });
         firstNonHeader = false;
@@ -107,19 +107,52 @@
     const handovers = res.source?.raw_material_handovers || [];
     const supplierName = res.input?.supplier || (res.source?.suppliers || []).join(', ') || '-';
     const rmwItems = [];
+    const entries = [];
 
-    if (handovers.length) {
-      handovers.forEach((rm, idx) => {
-        const badge = handovers.length > 1 ? `Armada #${idx + 1} (${rm.no_truk})` : rm.no_truk;
+    handovers.forEach((rm) => {
+      const sentLots = (rm.lots || []).filter((l) => l.sumber_jejak !== 'SISA_GBB');
+      if (sentLots.length) {
+        const byDate = new Map();
+        sentLots.forEach((l) => {
+          const dt = l.tgl_serah_terima || rm.tgl_serah_terima_upbm || '-';
+          if (!byDate.has(dt)) byDate.set(dt, { kg: 0, palet: 0 });
+          const g = byDate.get(dt);
+          g.kg = Number((g.kg + (Number(l.berat_keluar_kg) || 0)).toFixed(1));
+          g.palet += 1;
+        });
+        const toIsoSort = (d) => { const m = String(d || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(d || ''); };
+        [...byDate.entries()]
+          .sort((a, b) => toIsoSort(a[0]).localeCompare(toIsoSort(b[0])))
+          .forEach(([dt, g]) => {
+            entries.push({ rm, dt, jumlahText: `${fmtNum(g.kg)} KG (${g.palet} palet)` });
+          });
+      } else if (rm.terpakai_count > 0 || (rm.terpakai_count === undefined && rm.sumber_jejak !== 'SISA_GBB')) {
+        entries.push({
+          rm,
+          dt: rm.tgl_serah_terima_upbm || '-',
+          jumlahText: `${fmtNum(rm.berat_keluar_kg ?? rm.jumlah_kg)} KG (${rm.terpakai_count ?? rm.palet_count} palet)`,
+        });
+      } else {
+        entries.push({
+          rm,
+          dt: rm.tgl_serah_terima_upbm || 'Belum diserahkan ke UPBM (Sisa GBB)',
+          jumlahText: `0 KG (Sisa GBB: ${fmtNum(rm.sisa_gbb_kg ?? rm.jumlah_kg)} KG / ${rm.palet_count} palet)`,
+        });
+      }
+    });
+
+    if (entries.length) {
+      entries.forEach(({ rm, dt, jumlahText }, idx) => {
+        const badge = entries.length > 1 ? `#${idx + 1}` : '';
         rmwItems.push(
           { label: 'Tanggal kedatangan', value: rm.tanggal_kedatangan || '-', batchBadge: badge },
           { label: 'Jenis bahan', value: rm.jenis_bahan || '-' },
           { label: 'Nama supplier', value: supplierName },
           { label: 'Nomor truk', value: rm.no_truk || '-' },
           { label: 'Nomor Surat Jalan', value: rm.no_sj || '-' },
-          { label: 'Jumlah (kg)', value: `${fmtNum(rm.jumlah_kg)} KG (${rm.palet_count} palet)` },
+          { label: 'Jumlah (kg)', value: jumlahText },
           { label: 'Verifikasi kondisi truk', value: rm.status || 'OK' },
-          { label: 'Tanggal serah terima ke UPBM', value: rm.tgl_serah_terima_upbm || '-', isLastOfBatch: idx < handovers.length - 1 }
+          { label: 'Tanggal serah terima ke UPBM', value: dt, isLastOfBatch: idx < entries.length - 1 }
         );
       });
     } else {
@@ -128,6 +161,18 @@
 
     const blocks = [{ pic: rmwBlock.pic || 'RMW', docs: rmwBlock.docs || [], items: rmwItems }];
     if (qcBlock) {
+      const bkm = res.source?.qc_bkm || null;
+      const bkmVal = (k) => {
+        if (!bkm) return '';
+        if (k === 'qc_rmw_serangga_hidup') return bkm.serangga_hidup || '';
+        if (k === 'qc_rmw_biji_berbau') return bkm.biji_berbau || '';
+        if (k === 'qc_rmw_warna') return bkm.warna || '';
+        if (k === 'qc_rmw_kadar_air') return bkm.kadar_air ? (String(bkm.kadar_air).includes('%') ? bkm.kadar_air : `${bkm.kadar_air}%`) : '';
+        if (k === 'qc_rmw_biji_ok') return bkm.biji_ok || '';
+        if (k === 'qc_rmw_fm') return bkm.fm || '';
+        if (k === 'qc_rmw_status') return bkm.status || '';
+        return '';
+      };
       blocks.push({
         pic: qcBlock.pic || 'QC',
         docs: qcBlock.docs || [],
@@ -135,13 +180,66 @@
           label: it.label,
           key: it.key || '',
           isHeader: Boolean(it.isHeader),
-          value: it.isHeader ? '' : (firstTrace ? resolveValueFromTrace(it.key, firstTrace) : '-'),
+          value: it.isHeader ? '' : (bkmVal(it.key) || (firstTrace ? resolveValueFromTrace(it.key, firstTrace) : '-')),
           paChecklistRows: [],
         })),
       });
     }
     const totalRows = blocks.reduce((s, b) => s + b.items.length, 0);
     return { name: baseSec.name, totalRows, blocks };
+  }
+
+  function buildDistribusiFirstBlock(blk, b, trace) {
+    const dist = trace?.distribusi || b.distribusi;
+    let tpl = [...(blk.items || [])];
+    if (dist && dist.status_pengiriman !== 'BELUM_DIKIRIM') {
+      const shippedKeys = new Set(['dist_posisi_produk', 'dist_waktu_pengiriman', 'dist_no_sj', 'dist_no_truk', 'dist_jumlah', 'dist_tujuan']);
+      tpl = tpl.filter((it) => shippedKeys.has(it.key));
+    }
+    const items = tpl.map((it) => ({
+      label: it.label,
+      key: it.key || '',
+      isHeader: false,
+      value: trace ? resolveValueFromTrace(it.key, trace) : '-',
+      paChecklistRows: [],
+      batchBadge: '',
+      isLastOfBatch: false,
+    }));
+    return { pic: blk.pic || 'FGW', docs: blk.docs || [], items };
+  }
+
+  function buildSectionBlocksPerBatch(secName, baseSec, targetBatches, batchDetailsMap) {
+    const baseBlocks = baseSec.blocks || [];
+    if (!targetBatches.length) {
+      return baseBlocks.map((blk) => expandBlockForBatches(blk, [], batchDetailsMap, false));
+    }
+    const blocks = [];
+    targetBatches.forEach((b, bIdx) => {
+      const trace = batchDetailsMap?.[b.noBatchFull]?.trace || null;
+      const batchBlocks = baseBlocks.map((blk, blkIdx) => {
+        const expanded = (secName === 'DISTRIBUSI' && blkIdx === 0)
+          ? buildDistribusiFirstBlock(blk, b, trace)
+          : expandBlockForBatches(blk, [b], batchDetailsMap, false);
+        if (blkIdx === 0) {
+          expanded.items.unshift({
+            label: 'No. Batch',
+            key: '',
+            isHeader: false,
+            value: b.noBatchFull,
+            paChecklistRows: [],
+            batchBadge: '',
+            isLastOfBatch: false,
+          });
+        }
+        return expanded;
+      });
+      const lastBlk = batchBlocks[batchBlocks.length - 1];
+      if (lastBlk?.items?.length && bIdx < targetBatches.length - 1) {
+        lastBlk.items[lastBlk.items.length - 1].isLastOfBatch = true;
+      }
+      blocks.push(...batchBlocks);
+    });
+    return blocks;
   }
 
   function buildForwardDocumentSections(res, batchDetailsMap = {}, selectedBatch = '') {
@@ -180,34 +278,7 @@
         targetBatches = rework;
       }
 
-      const blocks = (baseSec.blocks || []).map((blk) => {
-        if (secName === 'DISTRIBUSI' && blk === baseSec.blocks[0] && targetBatches.length) {
-          const outItems = [];
-          targetBatches.forEach((b, bIdx) => {
-            const trace = batchDetailsMap?.[b.noBatchFull]?.trace || null;
-            const dist = trace?.distribusi || b.distribusi;
-            const badge = targetBatches.length > 1 ? `${b.noBatchFull} (T${b.tower})` : b.noBatchFull;
-            let tpl = [...(blk.items || [])];
-            if (dist && dist.status_pengiriman !== 'BELUM_DIKIRIM') {
-              const shippedKeys = new Set(['dist_posisi_produk', 'dist_waktu_pengiriman', 'dist_no_sj', 'dist_no_truk', 'dist_jumlah', 'dist_tujuan']);
-              tpl = tpl.filter((it) => shippedKeys.has(it.key));
-            }
-            tpl.forEach((it, iIdx) => {
-              outItems.push({
-                label: it.label,
-                key: it.key || '',
-                isHeader: false,
-                value: trace ? resolveValueFromTrace(it.key, trace) : '-',
-                paChecklistRows: [],
-                batchBadge: iIdx === 0 ? badge : '',
-                isLastOfBatch: iIdx === tpl.length - 1 && bIdx < targetBatches.length - 1,
-              });
-            });
-          });
-          return { pic: blk.pic || 'FGW', docs: blk.docs || [], items: outItems };
-        }
-        return expandBlockForBatches(blk, targetBatches, batchDetailsMap, false);
-      });
+      const blocks = buildSectionBlocksPerBatch(secName, baseSec, targetBatches, batchDetailsMap);
 
       sections.push({
         name: baseSec.name,

@@ -177,13 +177,26 @@ window.sjaFormDownload = (function () {
     }, 180);
   }
 
+  function cleanTextPreserveNewlines(el) {
+    if (!el) return '';
+    const html = String(el.innerHTML || '').replace(/<br\s*\/?>/gi, '\n');
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    return String(tmp.innerText || tmp.textContent || '')
+      .replace(/\r/g, '')
+      .split('\n')
+      .map((l) => l.replace(/[ \t]+/g, ' ').replace(/\s+,/g, ',').trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+
   function extractTableRows(tableEl) {
     return Array.from(tableEl?.querySelectorAll('tr') || []).map((tr) =>
-      Array.from(tr.children).map((td) => String(td.innerText || td.textContent || '').replace(/\s+/g, ' ').trim())
+      Array.from(tr.children).map((td) => cleanTextPreserveNewlines(td))
     );
   }
 
-  function buildExcelPayload(ctx = {}) {
+  function buildExcelPayload(ctx = {}, deferImages = false) {
     const clone = cloneFormDocument(false);
     const subtables = clone.querySelectorAll('.doc-subtable');
     const infoRaw = extractTableRows(subtables[0]).slice(1);
@@ -208,11 +221,46 @@ window.sjaFormDownload = (function () {
         isHeader = true;
         label = headerTitle.textContent.replace(/\s+/g, ' ').trim();
       } else if (procCell) {
-        label = procCell.querySelector('.proc-label')?.textContent.replace(/\s+/g, ' ').trim() || '';
+        const lblEl = procCell.querySelector('.proc-label');
+        if (lblEl) {
+          const lblClone = lblEl.cloneNode(true);
+          const badgeEl = lblClone.querySelector('.batch-badge-pill');
+          const badgeTxt = badgeEl ? badgeEl.textContent.replace(/\s+/g, ' ').trim() : '';
+          if (badgeEl) badgeEl.remove();
+          const baseLbl = lblClone.textContent.replace(/\s+/g, ' ').trim();
+          label = badgeTxt ? `${baseLbl} [${badgeTxt}]` : baseLbl;
+        }
         const checklistEl = procCell.querySelector('.proc-checklist-lines');
         value = checklistEl
           ? (checklistEl.getAttribute('data-export-text') || checklistEl.textContent).replace(/\r/g, '').trim()
-          : (procCell.querySelector('.proc-value')?.textContent.replace(/\s+/g, ' ').trim() || procCell.querySelector('[data-print-only="1"], .print-only')?.textContent.replace(/\s+/g, ' ').trim() || '-');
+          : (procCell.querySelector('.proc-value')?.textContent.replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim() || procCell.querySelector('[data-print-only="1"], .print-only')?.textContent.replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim() || '-');
+      }
+      const paramKey = procCell?.getAttribute('data-param-key');
+      const paramBatch = procCell?.getAttribute('data-param-batch') || '';
+      let imgPayload = {};
+      if (paramKey && deferImages) {
+        imgPayload = { _paramKey: paramKey, _paramBatch: paramBatch };
+      } else if (paramKey && typeof ctx.getParamTable === 'function' && window.sjaTableSnapshot) {
+        const images = [];
+        const rawTbl = ctx.getParamTable(paramKey, paramBatch);
+        const tblList = Array.isArray(rawTbl) ? rawTbl : (rawTbl ? [rawTbl] : []);
+        for (const tbl of tblList) {
+          if (!tbl?.rows?.length) continue;
+          const snap = window.sjaTableSnapshot.renderTablePng(tbl.columns, tbl.rows, ctx.formatParamCell, {
+            splitColumns: paramKey === 'dryer_parameter_kritis',
+          });
+          if (snap) {
+            images.push({
+              title: tbl.title || '',
+              imageBase64: snap.imageBase64,
+              imageWidth: snap.imageWidth,
+              imageHeight: snap.imageHeight,
+            });
+          }
+        }
+        imgPayload = images.length === 1 && !images[0].title
+          ? { imageBase64: images[0].imageBase64, imageWidth: images[0].imageWidth, imageHeight: images[0].imageHeight }
+          : (images.length ? { images } : {});
       }
       return {
         flowName: flowCell ? curFlow : '',
@@ -223,6 +271,7 @@ window.sjaFormDownload = (function () {
         value,
         docs: docCell ? curDocs : '',
         pic: picCell ? curPic : '',
+        ...imgPayload,
       };
     });
 
@@ -249,16 +298,64 @@ window.sjaFormDownload = (function () {
     };
   }
 
+  async function buildExcelPayloadAsync(ctx = {}) {
+    const payload = buildExcelPayload(ctx, true);
+    if (typeof ctx.getParamTable === 'function' && window.sjaTableSnapshot) {
+      for (const row of payload.flowRows) {
+        if (!row._paramKey) continue;
+        await new Promise((r) => setTimeout(r, 0));
+        const rawTbl = ctx.getParamTable(row._paramKey, row._paramBatch || '');
+        const tblList = Array.isArray(rawTbl) ? rawTbl : (rawTbl ? [rawTbl] : []);
+        const images = [];
+        for (const tbl of tblList) {
+          if (!tbl?.rows?.length) continue;
+          const snap = window.sjaTableSnapshot.renderTablePng(tbl.columns, tbl.rows, ctx.formatParamCell, {
+            splitColumns: row._paramKey === 'dryer_parameter_kritis',
+          });
+          if (snap) {
+            images.push({
+              title: tbl.title || '',
+              imageBase64: snap.imageBase64,
+              imageWidth: snap.imageWidth,
+              imageHeight: snap.imageHeight,
+            });
+          }
+        }
+        if (images.length === 1 && !images[0].title) {
+          row.imageBase64 = images[0].imageBase64;
+          row.imageWidth = images[0].imageWidth;
+          row.imageHeight = images[0].imageHeight;
+        } else if (images.length) {
+          row.images = images;
+        }
+        delete row._paramKey;
+        delete row._paramBatch;
+      }
+    }
+    return payload;
+  }
+
   async function downloadFormExcel(ctx = {}, authHeaders = {}) {
-    const payload = buildExcelPayload(ctx);
-    const res = await fetch('/api/trace/export-form', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
-      body: JSON.stringify(payload),
-    });
+    const payload = await buildExcelPayloadAsync(ctx);
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 90000) : null;
+    let res;
+    try {
+      res = await fetch('/api/trace/export-form', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(payload),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') throw new Error('Waktu unduh Excel habis (>90 detik). Pastikan server aktif dan coba lagi.');
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Gagal mengunduh Excel Form F/QC/01.030.');
+      throw new Error(err.error || `Gagal mengunduh Excel Form F/QC/01.030 (HTTP ${res.status}).`);
     }
     const blob = await res.blob();
     triggerBlobDownload(blob, `${buildBaseFilename(ctx)}.xlsx`);

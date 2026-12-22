@@ -18,6 +18,7 @@ const EXPECTED_COLUMNS = [
   { name: 'verified_at_qc', ddl: 'ADD COLUMN `verified_at_qc` DATETIME NULL DEFAULT NULL AFTER `verified_at_produksi`' },
   { name: 'verified_by_qc_user_id', ddl: 'ADD COLUMN `verified_by_qc_user_id` INT NULL DEFAULT NULL AFTER `verified_by_produksi_username`' },
   { name: 'verified_by_qc_username', ddl: 'ADD COLUMN `verified_by_qc_username` VARCHAR(50) NULL DEFAULT NULL AFTER `verified_by_qc_user_id`' },
+  { name: 'manual_pics', ddl: 'ADD COLUMN `manual_pics` TEXT NULL DEFAULT NULL AFTER `admin_correction_note`' },
 ];
 
 async function migrateVerificationSchema() {

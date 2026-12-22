@@ -66,10 +66,10 @@ function resolveReworkCols(headerRow) {
   };
 }
 
-async function syncProsesReworkTable(tableName, customSheetId = null) {
+async function syncProsesReworkTable(tableName, customSheetId = null, existingBuf = null) {
   const cfg = REWORK_CFG[tableName];
   if (!cfg) throw new Error(`Tabel proses rework tidak dikenal: ${tableName}`);
-  const buf = await fetchProdSheetBuffer(customSheetId || cfg.sheetId);
+  const buf = existingBuf || await fetchProdSheetBuffer(customSheetId || cfg.sheetId);
   const wb = XLSX.read(buf, { type: 'buffer', cellDates: false });
   const sheet = wb.Sheets[cfg.tab] || wb.Sheets[wb.SheetNames.find((s) => normH(s) === normH(cfg.tab))];
   if (!sheet) throw new Error(`Tab '${cfg.tab}' tidak ditemukan di spreadsheet.`);

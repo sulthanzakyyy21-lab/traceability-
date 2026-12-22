@@ -4,6 +4,7 @@ const {
   queryOutboundByUpbmKeys,
   queryInboundByLotIds,
 } = require('./gbbQueryHelper');
+const { queryQcBkmForDeliveries } = require('./qcBkmQueryService');
 
 function parseCoffeeCodes(rawJenis) {
   if (!rawJenis) return [];
@@ -87,8 +88,15 @@ async function getGbbFlow(
     const noTruk = rows.map((r) => r.no_pol).join(' ; ');
     const noSj = rows.map((r) => r.surat_jalan).join(' ; ');
     const jumlahKg = rows.map((r) => `${r.total_kg} KG`).join(' ; ');
-    const qcKadarAir = rows.map((r) => r.kadar_air).filter(Boolean).join(' ; ') || null;
-    const qcStatus = statusValues.join(' ; ') || null;
+    const queryBkm = deps.queryQcBkmForDeliveries || (deps.queryInboundByLotIds ? null : queryQcBkmForDeliveries);
+    const bkm = queryBkm ? await queryBkm(rows) : null;
+    const qcKadarAir = bkm?.kadar_air || rows.map((r) => r.kadar_air).filter(Boolean).join(' ; ') || null;
+    const qcStatus = bkm?.status || statusValues.join(' ; ') || null;
+    const qcSerangga = bkm?.serangga_hidup || notFound;
+    const qcBerbau = bkm?.biji_berbau || notFound;
+    const qcWarna = bkm?.warna || notFound;
+    const qcBijiOk = bkm?.biji_ok || notFound;
+    const qcFm = bkm?.fm || notFound;
 
     const deliveries = rows.map((r, idx) => {
       const lotSerah = new Set();
@@ -126,11 +134,13 @@ async function getGbbFlow(
       rmw_verifikasi_truk: verifikasiTruk, rmw_tgl_serah_terima_upbm: tglSerahTerimaUpbm, rmw_pic_rmw: picRmw,
       tgl_kedatangan: tglKedatangan, no_truk: noTruk, no_sj: noSj, jumlah_kg: jumlahKg, verifikasi_truk: verifikasiTruk,
       qc_kadar_air: qcKadarAir || notFound, qc_status: qcStatus || notFound,
-      qc_rmw_serangga_hidup: notFound, qc_rmw_biji_berbau: notFound, qc_rmw_warna: notFound,
-      qc_rmw_kadar_air: qcKadarAir || notFound, qc_rmw_biji_ok: notFound, qc_rmw_fm: notFound,
+      qc_rmw_serangga_hidup: qcSerangga, qc_rmw_biji_berbau: qcBerbau, qc_rmw_warna: qcWarna,
+      qc_rmw_kadar_air: qcKadarAir || notFound, qc_rmw_biji_ok: qcBijiOk, qc_rmw_fm: qcFm,
       qc_rmw_status: qcStatus || notFound, qc_rmw_pic: notFound,
-      serangga_hidup: notFound, biji_berbau: notFound, warna: notFound, kadar_air: qcKadarAir || notFound,
-      biji_ok: notFound, fm: notFound, status: qcStatus || notFound, deliveries, raw_rows: rows, outbound_rows: outboundRows,
+      serangga_hidup: qcSerangga, biji_berbau: qcBerbau, warna: qcWarna, kadar_air: qcKadarAir || notFound,
+      biji_ok: qcBijiOk, fm: qcFm, status: qcStatus || notFound,
+      qc_bkm_rows: bkm?.raw_rows || [], qc_bkm_no_kedatangan: bkm?.no_kedatangan || null,
+      deliveries, raw_rows: rows, outbound_rows: outboundRows,
     };
   } catch (err) {
     console.error('[GBB Service Error]:', err.message);

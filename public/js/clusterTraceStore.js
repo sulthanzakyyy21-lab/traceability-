@@ -239,11 +239,15 @@ function getTraceItemValue(key, d) {
 
   // 11. INCOMING BAHAN (Flow 11)
   if (key.startsWith('rmw_') || key.startsWith('qc_rmw_')) {
-    if (d.rmw && d.rmw[key]) {
+    if (key === 'qc_rmw_kadar_air') {
+      const ka = d.rmw?.qc_rmw_kadar_air || d.rmw?.qc_kadar_air || d.rmw?.kadar_air || '';
+      if (!ka || ka === 'Data tidak ditemukan') return '';
+      return String(ka).includes('%') ? String(ka) : `${ka}%`;
+    }
+    if (d.rmw && d.rmw[key] && d.rmw[key] !== 'Data tidak ditemukan') {
       return String(d.rmw[key]);
     }
-    if (key === 'qc_rmw_kadar_air' && d.rmw?.qc_kadar_air) return String(d.rmw.qc_kadar_air);
-    if (key === 'qc_rmw_status' && d.rmw?.qc_status) return String(d.rmw.qc_status);
+    if (key === 'qc_rmw_status' && d.rmw?.qc_status && d.rmw.qc_status !== 'Data tidak ditemukan') return String(d.rmw.qc_status);
     return '';
   }
 
@@ -552,7 +556,7 @@ function buildClusterData(traceResult, tower = '1') {
           prodTable: hasUpbm && d.upbm?.raw_rows?.length ? {
             title: 'Laporan Pengisian Silo UPBM (F/PRO/01.01)',
             tableName: 'upbm_pengisian_silo',
-            columns: ['stamp_waktu', 'tanggal_inload', 'shift', 'team', 'jenis_kopi', 'no_palet', 'silo_cell', 'jumlah_karung', 'berat_karung', 'saldo_in'],
+            columns: ['stamp_waktu', 'tanggal_inload', 'shift', 'team', 'jenis_kopi', 'no_palet', 'id_lot', 'sheet_penerimaan', 'silo_cell', 'jumlah_karung', 'berat_karung', 'saldo_in'],
             rows: d.upbm.raw_rows,
           } : null,
           qcTable: null,
@@ -588,6 +592,8 @@ function buildClusterData(traceResult, tower = '1') {
           ]),
           qcTitle: 'Analisa Kualitas Kedatangan Biji Kopi Mentah',
           qcRole: 'QC',
+          qcBkmRows: d.rmw?.qc_bkm_rows || [],
+          qcPic: (d.rmw?.pic_qc && d.rmw.pic_qc !== 'Data tidak ditemukan') ? d.rmw.pic_qc : '-',
           qcMetrics: [
             {
               label: 'Serangga hidup',
@@ -607,7 +613,7 @@ function buildClusterData(traceResult, tower = '1') {
             {
               label: 'Kadar air',
               value: ((d.rmw?.kadar_air && d.rmw.kadar_air !== 'Data tidak ditemukan') || (d.rmw?.qc_kadar_air && d.rmw.qc_kadar_air !== 'Data tidak ditemukan'))
-                ? `${d.rmw.kadar_air || d.rmw.qc_kadar_air}%`
+                ? (() => { const v = String(d.rmw.kadar_air || d.rmw.qc_kadar_air); return v.includes('%') ? v : `${v}%`; })()
                 : '-',
               spec: 'Maks. 12.0%'
             },
@@ -639,7 +645,21 @@ function buildClusterData(traceResult, tower = '1') {
             columns: ['tgl', 'jenis_kopi', 'supplier', 'no_pol', 'surat_jalan', 'total_kg', 'status_mutu', 'kadar_air', 'pic'],
             rows: d.rmw.raw_rows || [],
           } : null,
-          qcTable: null,
+          qcTable: (d.rmw?.qc_bkm_rows && d.rmw.qc_bkm_rows.length > 0) ? {
+            title: 'Analisa Kualitas & Defect Biji Kopi Mentah (QC BKM)',
+            badge: 'QC BKM',
+            tableName: 'qc_bkm',
+            columns: [
+              'no_kedatangan', 'tanggal', 'no_kendaraan', 'supplier', 'jenis_kopi', 'jumlah_karung',
+              'serangga_hidup', 'biji_berbau', 'warna', 'kadar_air_1', 'kadar_air_2', 'kadar_air_3',
+              'rata_rata_kadar_air', 'biji_ok_pct', 'kadar_kotoran_fm_pct',
+              'kulit_gram', 'ranting_gram', 'tanah_gram', 'batu_gram', 'lain2_gram',
+              'biji_hitam', 'biji_berjamur', 'hitam_sebagian', 'hitam_pecah', 'kopi_gelondong',
+              'biji_cokelat', 'biji_pecah', 'biji_muda', 'biji_berlubang_1', 'biji_berlubang_gt1',
+              'biji_bertutul', 'biji_ok_gram', 'status', 'keterangan',
+            ],
+            rows: d.rmw.qc_bkm_rows,
+          } : null,
           pic: { operasional: d.rmw?.pic_rmw || '', qc: (d.rmw?.pic_qc && d.rmw.pic_qc !== 'Data tidak ditemukan') ? d.rmw.pic_qc : '-' },
         },
       ],
@@ -898,7 +918,7 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Checklist Sanitasi', value: d.pa?.extraction_cip_checklist ? (d.pa.extraction_cip_checklist.recordedItems + ' / ' + d.pa.extraction_cip_checklist.totalItems + ' Titik Terverifikasi (' + d.pa.extraction_cip_checklist.plantName + ')') : '' },
             { label: 'Konsentrasi lye', value: d.pa?.cip?.extraction?.konsentrasi_lye || '' },
             { label: 'Verifikasi Final Rinse', value: d.pa?.cip?.extraction?.rinse || '' },
-            { label: 'PIC PA', value: '' },
+            { label: 'PIC PA', value: d.pa?.cip?.extraction?.pic || '' },
           ]),
           qcTitle: 'Hasil Pengujian Laboratorium Mutu Ekstraksi',
           qcRole: 'QC',
@@ -1120,7 +1140,7 @@ function buildClusterData(traceResult, tower = '1') {
                 { label: 'Waktu CIP/flushing terakhir', value: d.pa?.cip?.evaporation?.tanggal || '' },
                 { label: 'Konsentrasi lye', value: d.pa?.cip?.evaporation?.konsentrasi_lye || '' },
                 { label: 'Verifikasi Final Rinse', value: d.pa?.cip?.evaporation?.rinse || '' },
-                { label: 'PIC PA', value: '' },
+                { label: 'PIC PA', value: d.pa?.cip?.evaporation?.pic || '' },
               ]),
             },
             {
@@ -1135,7 +1155,7 @@ function buildClusterData(traceResult, tower = '1') {
                 { label: 'Konsentrasi lye', value: d.pa?.cip?.final_tank?.konsentrasi_lye || '' },
                 { label: 'Verifikasi Final Rinse', value: d.pa?.cip?.final_tank?.rinse || '' },
                 { label: 'Swab ATP', value: d.pa?.cip?.final_tank?.swab || '' },
-                { label: 'PIC PA', value: '' },
+                { label: 'PIC PA', value: d.pa?.cip?.final_tank?.pic || '' },
               ]),
             },
           ],
@@ -1251,7 +1271,7 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Waktu CIP terakhir', value: d.pa?.cip?.dryer?.tanggal || '' },
             { label: 'Konsentrasi lye', value: d.pa?.cip?.dryer?.konsentrasi_lye || '' },
             { label: 'Verifikasi Final Rinse', value: (d.pa?.cip?.dryer?.ph_lab && d.pa.cip.dryer.ph_lab !== '-' && d.pa.cip.dryer.ph_lab !== '0') ? `pH: ${d.pa.cip.dryer.ph_lab} (OK)` : '' },
-            { label: 'PIC PA', value: '' },
+            { label: 'PIC PA', value: d.pa?.cip?.dryer?.pic || '' },
           ]),
           qcTitle: 'Monitoring Kualitas Produk di VF2',
           qcRole: 'QC',
@@ -1312,7 +1332,11 @@ function buildClusterData(traceResult, tower = '1') {
           title: 'REWORK',
           refDoc: 'Form QF/PROD/IC/054 & F/QC/01.030',
           isAvailable: hasRework,
-          pendingPicName: hasRework ? 'Produksi & QC' : 'Data tidak ditemukan di database',
+          isNotApplicable: !hasRework,
+          unavailableBadge: 'Tidak Ada Rework',
+          noticeTitle: hasRework ? null : 'Tidak Ada Proses Rework',
+          noticeText: hasRework ? null : 'Batch ini tidak melalui proses rework (tidak ditemukan catatan proses rework di database MySQL).',
+          pendingPicName: hasRework ? 'Produksi & QC' : 'Produksi & QC',
           operationalTitle: 'Data Pengerjaan Ulang Rework',
           prodRole: 'Produksi',
           fields: cleanFields([
@@ -1332,7 +1356,7 @@ function buildClusterData(traceResult, tower = '1') {
             { label: 'Waktu CIP terakhir', value: d.pa?.cip?.rework?.tanggal || '' },
             { label: 'Konsentrasi lye', value: d.pa?.cip?.rework?.konsentrasi_lye || '' },
             { label: 'Verifikasi Final Rinse', value: d.pa?.cip?.rework?.rinse || '' },
-            { label: 'PIC PA', value: '' },
+            { label: 'PIC PA', value: d.pa?.cip?.rework?.pic || '' },
           ]),
           qcTitle: d.rework?.qc_raw_rows?.length ? 'Analisa Kualitas Rework (QF/PDQC/QC/016)' : null,
           qcMetrics: cleanMetrics([
@@ -1421,7 +1445,7 @@ function buildClusterData(traceResult, tower = '1') {
               fields: cleanFields([
                 { label: 'Waktu COP instrument packing terakhir', value: d.pa?.cop?.tanggal || '' },
                 { label: 'Verifikasi swab ATP', value: d.pa?.cop?.swab || '' },
-                { label: 'PIC Prod dan PA', value: '' },
+                { label: 'PIC Prod dan PA', value: d.pa?.cop?.pic || '' },
               ]),
             },
             {
