@@ -29,7 +29,7 @@ router.post('/inspect', verifyToken, requireRole('admin'), upload.single('file')
       return res.status(400).json({ error: 'File biner/teks tidak valid: bukan format arsip Excel atau CSV resmi (.xlsx/.xls/.csv).' });
     }
     const b = InspectBodySchema.safeParse(req.body);
-    res.json(await inspectExcelWithDiff(req.file.buffer, b.success ? b.data.pic : null, b.success ? b.data.tower : null, { inspectExcelWorkbook, sanitizePackingRow, excelCellToString }));
+    res.json(await inspectExcelWithDiff(req.file.buffer, b.success ? b.data.pic : null, b.success ? b.data.tower : null, { inspectExcelWorkbook, sanitizePackingRow, excelCellToString, fileName: req.file.originalname, overrideTable: b.success ? b.data.targetTable : null }));
   } catch (err) { res.status(500).json({ error: 'Terjadi kesalahan internal saat inspeksi file.' }); }
 });
 

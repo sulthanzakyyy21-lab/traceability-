@@ -7,7 +7,10 @@ const { applyRowUpdates } = require('./excelDiffSync');
 const { ensureSheetRowColumn } = require('../db/migrations/addSheetRowColumn');
 const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger');
 const { isTransferKopiTable, ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
+const { isQcRoastingTable, sanitizeQcRoastingRow } = require('../utils/qcRoastingParser');
+const { ensureQcRoastingTables } = require('../db/migrations/createQcRoastingTables');
 const { getUploadKeyRule, buildNaturalKey } = require('../utils/uploadNaturalKeyHelper');
+const { validateExcelMagicBytes } = require('../utils/excelMagic');
 
 const PREVIEW_MAX_ROWS = 100;
 
@@ -137,28 +140,28 @@ async function buildInspectUploadDiff(tableName, buffer, baseInspect, helpers) {
   const columns = TABLE_COLUMNS_MAP[tableName];
   if (!columns || !baseInspect?.detected) return null;
 
-  const workbook = xlsx.read(buffer, { type: 'buffer', cellDates: true, cellNF: true, cellText: true });
+  const workbook = validateExcelMagicBytes(buffer)
+    ? xlsx.read(buffer, { type: 'buffer', cellDates: true, cellNF: true, cellText: true })
+    : xlsx.read(buffer.toString('utf8').replace(/^\uFEFF/, ''), { type: 'string', raw: true });
   const { sheet, headerRow, colMapping } = findSheetAndColMapping(workbook, tableName, columns, baseInspect.sheetName || null);
   if (!sheet || !sheet['!ref']) return null;
   const range = xlsx.utils.decode_range(sheet['!ref']);
   if (range.e.r <= headerRow) return null;
-
   if (isTransferKopiTable(tableName)) await ensureTransferKopiTable(tableName);
+  if (isQcRoastingTable(tableName)) await ensureQcRoastingTables();
   const { incomingRows, sheetRowNumbers } = parseSheetRowsWithRejections(sheet, columns, colMapping, headerRow + 1, range.e.r, {
     xlsx, isPacking: tableName.startsWith('packing_'), isExtraction: tableName.startsWith('extraction_'),
     isEvap: tableName.startsWith('evaporation_'), isFgwDistribusi: tableName === 'fgw_distribusi',
-    isFgwIncomingKemas: tableName === 'fgw_incoming_kemas', isTransferKopi: isTransferKopiTable(tableName),
+    isFgwIncomingKemas: tableName === 'fgw_incoming_kemas', isTransferKopi: isTransferKopiTable(tableName), isQcRoasting: isQcRoastingTable(tableName), isPa: tableName.startsWith('pa_'),
     sanitizePackingRow: helpers.sanitizePackingRow, sanitizeFgwDistribusiRow: helpers.sanitizeFgwDistribusiRow,
-    sanitizeFgwIncomingKemasRow: helpers.sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString: helpers.excelCellToString,
+    sanitizeFgwIncomingKemasRow: helpers.sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, sanitizeQcRoastingRow, excelCellToString: helpers.excelCellToString,
   });
-
-  const seen = new Set();
-  const rowsToProcess = [], rowSheetNums = [];
+  const seen = new Set(), rowsToProcess = [], rowSheetNums = [], isQcRoast = isQcRoastingTable(tableName);
   let inBatchDuplicates = 0;
   for (let i = 0; i < incomingRows.length; i++) {
     const sig = buildSignature(incomingRows[i], columns);
     if (seen.has(sig)) inBatchDuplicates++;
-    else { seen.add(sig); rowsToProcess.push(incomingRows[i]); rowSheetNums.push(sheetRowNumbers[i]); }
+    else { seen.add(sig); rowsToProcess.push(incomingRows[i]); rowSheetNums.push((isQcRoast && !incomingRows[i][0]) ? null : sheetRowNumbers[i]); }
   }
 
   const diff = await computeUploadDiffBySheetRow(tableName, columns, rowsToProcess, rowSheetNums);
@@ -179,7 +182,7 @@ async function buildInspectUploadDiff(tableName, buffer, baseInspect, helpers) {
 const { sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow } = require('../utils/distribusiImportHelper');
 
 async function inspectExcelWithDiff(buffer, pic, tower, helpers) {
-  const inspected = helpers.inspectExcelWorkbook(buffer, pic, tower);
+  const inspected = helpers.inspectExcelWorkbook(buffer, pic, tower, helpers.fileName || '', helpers.overrideTable || null);
   if (!inspected?.detected || !inspected.table) return inspected;
   try {
     const diff = await buildInspectUploadDiff(inspected.table, buffer, inspected, {

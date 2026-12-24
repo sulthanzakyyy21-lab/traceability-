@@ -102,6 +102,9 @@ function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, re
       sheetUrl = base;
     }
   }
+  const maxYr = parseInt(getTodayWibDateString().slice(0, 4), 10);
+  const yrNum = issueYear ? Number(issueYear) : null;
+  const safeYear = yrNum && yrNum >= MIN_SCAN_YEAR && yrNum <= maxYr ? yrNum : null;
   return {
     table_name: item.key,
     division: item.division,
@@ -110,7 +113,7 @@ function makeIssue(item, sheetName, excelRow, severity, columnName, rawValue, re
     sheet_name: sheetName || item.sheetName || '-',
     sheet_url: sheetUrl,
     excel_row: excelRow,
-    issue_year: issueYear ? Number(issueYear) : null,
+    issue_year: safeYear,
     batch_context: batchContext ? String(batchContext).slice(0, 255) : null,
     severity,
     column_name: columnName || null,

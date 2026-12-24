@@ -1,6 +1,7 @@
 const {
   DEFAULT_PA_SHEET_ID,
   DEFAULT_QC_BKM_SHEET_ID,
+  DEFAULT_QC_ROASTING_SHEET_ID,
   DEFAULT_QC_SHEETS,
   DEFAULT_PROD_SHEETS,
   PROD_TABLE_MAP,
@@ -125,6 +126,14 @@ function buildCatalog() {
     sheetUrl: buildSheetUrl(DEFAULT_QC_BKM_SHEET_ID, getTableGid('qc_bkm')),
     isQc: true,
   });
+  for (const [key, sheetName] of [['qc_roasting_probat', 'PROBAT'], ['qc_roasting_scolari_1', 'SCL.1'], ['qc_roasting_scolari_2', 'SCL.2']]) {
+    const gid = getTableGid(key);
+    items.push({
+      key, label: TABLE_METADATA[key]?.label || key, division: 'QC', pic: 'QC', tower: 'Non-Tower',
+      pipeline: 'qc_roasting', sheetId: DEFAULT_QC_ROASTING_SHEET_ID, sheetName, gid,
+      sheetUrl: buildSheetUrl(DEFAULT_QC_ROASTING_SHEET_ID, gid), isQc: true,
+    });
+  }
 
   for (const [key, meta] of Object.entries(PA_TABLE_METADATA)) {
     items.push({

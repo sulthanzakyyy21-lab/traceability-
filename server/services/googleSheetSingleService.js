@@ -91,6 +91,9 @@ async function syncSingleTable(tableName, customSheetId, force = false, sheetBuf
   if (tableName === 'qc_bkm') {
     return require('./qcBkmSyncService').syncQcBkmTable({ customSheetId, force: Boolean(force) });
   }
+  if (['qc_roasting_probat', 'qc_roasting_scolari_1', 'qc_roasting_scolari_2'].includes(tableName)) {
+    return require('./qcRoastingSyncService').syncQcRoastingSingle(tableName, { customSheetId, force: Boolean(force) });
+  }
   if (tableName === 'fgw_distribusi' || tableName === 'fgw_incoming_kemas' || tableName === 'transfer_kopi_t1' || tableName === 'transfer_kopi_t2') {
     throw new Error(`Tabel (${tableName}) tidak menggunakan Live Sync — silakan gunakan fitur Upload File.`);
   }

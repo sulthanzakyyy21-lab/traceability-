@@ -12,6 +12,10 @@ function normHeader(h) {
     .toLowerCase();
 
   s = s.replace(/\bcuptest\b/g, 'cup test');
+  s = s.replace(/\broasitng\b/g, 'roasting');
+  s = s.replace(/^tgl$/g, 'tanggal');
+  s = s.replace(/\bsilo deg(?:gesing)?\b/g, 'silo degassing');
+  s = s.replace(/\bcolorette 4\b/g, 'colorette');
   s = s.replace(/\bdegasing\b/g, 'degassing');
   s = s.replace(/\bgr l\b/g, 'g l');
   s = s.replace(/\bsistem\b/g, 'system');
@@ -73,7 +77,7 @@ function matchColumns1to1(normExpected, normFile) {
   return { mapping, exactMatchCount, partialMatchCount, totalMatched: matchedExpected.size };
 }
 
-function scoreTableMatch(cand, expectedCols, normHeaders, sheetName, activePic, activeTower) {
+function scoreTableMatch(cand, expectedCols, normHeaders, sheetName, activePic, activeTower, fileName = '') {
   if (!expectedCols || expectedCols.length === 0) return { score: -1, matchPercentage: 0 };
 
   const normExpected = expectedCols.map(normHeader);
@@ -99,9 +103,11 @@ function scoreTableMatch(cand, expectedCols, normHeaders, sheetName, activePic, 
   if (precision >= 0.75) score += 15;
 
   const sheetLower = String(sheetName || '').toLowerCase();
+  const fileLower = String(fileName || '').toLowerCase();
   if (cand.sheetKeyword) {
     const kws = Array.isArray(cand.sheetKeyword) ? cand.sheetKeyword : [cand.sheetKeyword];
     if (kws.some((kw) => sheetLower.includes(kw))) score += 20;
+    else if (fileLower && kws.some((kw) => fileLower.includes(kw))) score += 20;
   }
 
   const combined = normHeaders.join(' ');

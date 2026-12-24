@@ -160,7 +160,9 @@ async function getTableRows(tableName, queryParams) {
 
   let orderClause = (tableName === 'transfer_kopi_t1' || tableName === 'transfer_kopi_t2')
     ? 'ORDER BY tanggal ASC, (jam IS NULL) ASC, jam ASC, id ASC'
-    : 'ORDER BY (sheet_row IS NULL) ASC, sheet_row ASC, id ASC';
+    : (tableName.startsWith('qc_roasting_')
+      ? 'ORDER BY tanggal ASC, (sheet_row IS NULL) DESC, sheet_row ASC, silo_degassing ASC, batch ASC, id ASC'
+      : 'ORDER BY (sheet_row IS NULL) ASC, sheet_row ASC, id ASC');
   if (hasEquipmentFilter || isCipOrPaSearch || startDate || endDate) {
     if (stampCol && dateCol) {
       orderClause = `ORDER BY COALESCE(\`${stampCol}\`, \`${dateCol}\`) DESC, id DESC`;
@@ -191,8 +193,5 @@ async function getTableRows(tableName, queryParams) {
   return { table: tableName, columns, totalRows, page, limit, totalPages: Math.ceil(totalRows / limit) || 1, rows, sheetUrl, lastSheetRow };
 }
 
-module.exports = {
-  getTableEquipments,
-  getTableRows
-};
+module.exports = { getTableEquipments, getTableRows };
 

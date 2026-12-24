@@ -7,6 +7,8 @@ const RESTORABLE_TABLES = new Set([
   'audit_manual_verifications',
   'audit_session_state',
   'traceability_work_orders',
+  'division_reviews',
+  'scan_error_whitelist',
 ]);
 
 function validateDumpBeforeRestore(dump, { allowEmptyRestore = false } = {}) {

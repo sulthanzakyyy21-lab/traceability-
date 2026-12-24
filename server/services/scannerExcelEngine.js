@@ -109,9 +109,9 @@ function scanExcelTable(item, workbook) {
         if (rowYear) break;
       }
     }
-    if (rowYear) lastSeenYear = rowYear;
-
-    const effectiveYear = rowYear || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
+    const maxYr = parseInt(todayStr.slice(0, 4), 10);
+    if (rowYear && rowYear <= maxYr) lastSeenYear = rowYear;
+    const effectiveYear = (rowYear && rowYear <= maxYr ? rowYear : null) || (effDate ? parseInt(effDate.slice(0, 4), 10) : null) || lastSeenYear;
     if (effectiveYear !== null && effectiveYear < MIN_SCAN_YEAR) continue;
     if (effectiveYear === null && dateColIdx !== -1) continue;
     const hasRawDate = dateColIdx !== -1 && isRealNonEmptyValue(rawCells[dateColIdx]);

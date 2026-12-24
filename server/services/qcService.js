@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { queryQcRoastingForTrace } = require('./qcRoastingQueryService');
 
 const EXCLUDE_AVG_COLS = new Set([
   'id', 'Batch', 'Batch Finished Good', 'No Pack', 'Nomor Box', 'Jam', 'Tanggal',
@@ -126,22 +127,13 @@ async function queryQcTable(tableName, batch, noBatchFull, customCol = null, tah
   }
 }
 
-async function getQcFlow(batch, tahun, tower, noBatchFull) {
+async function getQcFlow(batch, tahun, tower, noBatchFull, opts = {}) {
   const tw = String(tower || '1');
   const twKey = tw === '2' ? 't2' : 't1';
-
   const rework = { found: false, totalRows: 0, data: null, raw_rows: [] };
   const [
-    dryerRaw,
-    feedTank,
-    finalTank,
-    evaporasi,
-    tankSystem,
-    pureAroma,
-    hydro,
-    aroma,
-    grinding,
-    mesh,
+    dryerRaw, feedTank, finalTank, evaporasi, tankSystem,
+    pureAroma, hydro, aroma, grinding, mesh, roastingQc,
   ] = await Promise.all([
     queryQcTable(`qc_dryer_${twKey}`, batch, noBatchFull, null, tahun),
     queryQcTable(`qc_feed_tank_${twKey}`, batch, noBatchFull, null, tahun),
@@ -153,44 +145,20 @@ async function getQcFlow(batch, tahun, tower, noBatchFull) {
     queryQcTable(`qc_aroma_${twKey}`, batch, noBatchFull, null, tahun),
     queryQcTable(`qc_grinding_${twKey}`, batch, noBatchFull, null, tahun),
     queryQcTable(`qc_mesh_${twKey}`, batch, noBatchFull, null, tahun),
+    opts.roasting ? queryQcRoastingForTrace(opts.roasting, opts.extractionStartStr) : Promise.resolve({ found: false, per_silo: [], machine_tables: [] }),
   ]);
 
-  // Separate Finished Goods from VF2 monitoring in qc_dryer_t1
   const allDryerRows = dryerRaw.raw_rows || [];
   const fgRows = allDryerRows.filter((r) => String(r['Nomor Box'] || '').trim().toUpperCase() !== 'VF2');
   const vf2Rows = allDryerRows.filter((r) => String(r['Nomor Box'] || '').trim().toUpperCase() === 'VF2');
-
-  const dryer = {
-    found: allDryerRows.length > 0 || dryerRaw.found,
-    totalRows: allDryerRows.length || dryerRaw.totalRows,
-    data: averageQcRows(fgRows.length > 0 ? fgRows : allDryerRows),
-    raw_rows: allDryerRows,
-  };
-
-  const dryerVf2 = {
-    found: vf2Rows.length > 0,
-    totalRows: vf2Rows.length,
-    data: averageQcRows(vf2Rows),
-    raw_rows: vf2Rows,
-  };
-
-  const hasData = [rework, dryer, feedTank, finalTank, evaporasi, tankSystem, pureAroma, hydro, aroma, grinding, mesh].some(r => r.found);
+  const dryer = { found: allDryerRows.length > 0 || dryerRaw.found, totalRows: allDryerRows.length || dryerRaw.totalRows, data: averageQcRows(fgRows.length > 0 ? fgRows : allDryerRows), raw_rows: allDryerRows };
+  const dryerVf2 = { found: vf2Rows.length > 0, totalRows: vf2Rows.length, data: averageQcRows(vf2Rows), raw_rows: vf2Rows };
+  const hasData = [rework, dryer, feedTank, finalTank, evaporasi, tankSystem, pureAroma, hydro, aroma, grinding, mesh, roastingQc].some((r) => r && r.found);
 
   return {
-    tower: tw,
-    hasData,
-    rework,
-    dryer,
-    dryer_vf2: dryerVf2,
-    feed_tank: feedTank,
-    final_tank: finalTank,
-    evaporasi,
-    tank_system: tankSystem,
-    pure_aroma: pureAroma,
-    hydro,
-    aroma,
-    grinding,
-    mesh,
+    tower: tw, hasData, rework, dryer, dryer_vf2: dryerVf2,
+    feed_tank: feedTank, final_tank: finalTank, evaporasi, tank_system: tankSystem,
+    pure_aroma: pureAroma, hydro, aroma, grinding, mesh, roasting: roastingQc,
   };
 }
 

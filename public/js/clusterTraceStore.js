@@ -812,14 +812,25 @@ function buildClusterData(traceResult, tower = '1') {
           ]),
           qcTitle: 'Hasil Pengujian Laboratorium Mutu Biji Sangrai',
           qcRole: 'QC',
-          qcNotice: 'Data Analisa Laboratorium Mutu Biji Sangrai (QC) belum ada di database MySQL.',
-          qcMetrics: cleanMetrics([
+          qcNotice: (d.qc_raw?.roasting?.per_silo?.length > 0)
+            ? null
+            : 'Data Analisa Laboratorium Mutu Biji Sangrai (QC) belum tersedia di database MySQL untuk mesin/silo pada tanggal proses ini.',
+          qcRoastPerSilo: d.qc_raw?.roasting?.per_silo || [],
+          qcTables: (d.qc_raw?.roasting?.machine_tables || []).map((mt) => ({
+            title: `Analisa Kualitas Kopi Goreng (QC) • ${mt.machineName}`,
+            tableName: mt.table,
+            refForm: 'Form F/QC/01.030',
+            badge: `${mt.machine} (Silo ${(mt.silos || []).join(', ')})`,
+            rows: mt.raw_rows || [],
+            columns: Object.keys(mt.raw_rows?.[0] || {}).filter((k) => !['id', 'sheet_row', 'tgl_iso'].includes(k)),
+          })),
+          qcMetrics: (d.qc_raw?.roasting?.per_silo?.length > 0) ? [] : cleanMetrics([
             { label: 'Warna Kopi Goreng', value: d.qc?.qc_roast_warna || '', spec: 'Standar Agtron' },
             { label: 'Kadar air', value: d.qc?.qc_roast_kadar_air || '', spec: 'Maks. 5.50%' },
             { label: 'pH', value: d.qc?.qc_roast_ph || '', spec: 'Std 6.00 - 6.50' },
             { label: 'Brix', value: d.qc?.qc_roast_brix || '', spec: 'Std Brix' },
           ]),
-          cuptestMetrics: cleanFields([
+          cuptestMetrics: (d.qc_raw?.roasting?.per_silo?.length > 0) ? [] : cleanFields([
             { label: 'Wangi', value: d.qc?.qc_roast_wangi || '' },
             { label: 'Pahit', value: d.qc?.qc_roast_pahit || '' },
             { label: 'Asam', value: d.qc?.qc_roast_asam || '' },

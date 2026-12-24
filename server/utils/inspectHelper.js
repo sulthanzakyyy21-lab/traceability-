@@ -3,6 +3,7 @@ const { TABLE_COLUMNS_MAP, TABLE_METADATA } = require('../tableConfig');
 const { normHeader, matchColumns1to1, scoreTableMatch } = require('./headerMatcher');
 const { excelValueToString } = require('./excelDateHelper');
 const { validateExcelMagicBytes } = require('./excelMagic');
+const { resolveTwinTableByContent, getSiblingTables } = require('./uploadTowerDetector');
 
 function findSheetAndColMapping(workbook, tableName, expectedCols, targetSheetName) {
   let bestSheet = null;
@@ -52,11 +53,11 @@ function findSheetAndColMapping(workbook, tableName, expectedCols, targetSheetNa
   return { sheet: bestSheet, headerRow: bestHeaderRow, colMapping: bestColMapping, matchedCount: bestMatchCount };
 }
 
-function inspectExcelWorkbook(buffer, pic, tower) {
-  const workbook = xlsx.read(buffer, { type: 'buffer', sheetRows: 40, cellDates: true, cellNF: true, cellText: true });
+function inspectExcelWorkbook(buffer, pic, tower, fileName = '', overrideTable = null) {
   const isCsv = !validateExcelMagicBytes(buffer);
+  const workbook = isCsv ? xlsx.read(buffer.toString('utf8').replace(/^\uFEFF/, ''), { type: 'string', sheetRows: 40, raw: true }) : xlsx.read(buffer, { type: 'buffer', sheetRows: 40, cellDates: true, cellNF: true, cellText: true });
   const csvLineCount = isCsv ? buffer.toString('utf8').split(/\r?\n/).filter((l) => l.trim() !== '').length : 0;
-  const candidates = Object.values(TABLE_METADATA);
+  const candidates = (overrideTable && TABLE_METADATA[overrideTable]) ? [TABLE_METADATA[overrideTable]] : Object.values(TABLE_METADATA);
   const activePic = pic && pic !== 'Semua' ? String(pic).toLowerCase() : null;
   const activeTower = tower && tower !== 'Semua' && tower !== 'Non-Tower' && tower !== 'Non-Tower / Semua' ? String(tower).toLowerCase() : null;
 
@@ -80,7 +81,7 @@ function inspectExcelWorkbook(buffer, pic, tower) {
 
       for (const cand of candidates) {
         const expectedCols = TABLE_COLUMNS_MAP[cand.key] || [];
-        const matchResult = scoreTableMatch(cand, expectedCols, normHeaders, sName, activePic, activeTower);
+        const matchResult = scoreTableMatch(cand, expectedCols, normHeaders, sName, activePic, activeTower, fileName);
 
         if (matchResult.score > best.score) {
           best = {
@@ -112,10 +113,13 @@ function inspectExcelWorkbook(buffer, pic, tower) {
     };
   }
 
-  if (best.table.key === 'transfer_kopi_t1' || best.table.key === 'transfer_kopi_t2') {
+  if (!overrideTable && (best.table.key === 'transfer_kopi_t1' || best.table.key === 'transfer_kopi_t2')) {
     const { detectTransferKopiTowerFromSheet } = require('./transferKopiHelper');
     const resolvedKey = detectTransferKopiTowerFromSheet(workbook.Sheets[best.sheetName], best.headerRow, best.rawHeaders, xlsx);
     if (resolvedKey && TABLE_METADATA[resolvedKey]) best.table = TABLE_METADATA[resolvedKey];
+  } else if (!overrideTable) {
+    const resolvedTwin = resolveTwinTableByContent(best.table.key, workbook.Sheets[best.sheetName], best.headerRow, best.rawHeaders, xlsx, TABLE_METADATA);
+    if (resolvedTwin && TABLE_METADATA[resolvedTwin]) best.table = TABLE_METADATA[resolvedTwin];
   }
 
   const expectedCols = TABLE_COLUMNS_MAP[best.table.key] || [];
@@ -175,6 +179,7 @@ function inspectExcelWorkbook(buffer, pic, tower) {
     matchPercentage, matchedCount: matchedCols.length, missingCount: missingCols.length,
     missingColumns: missingCols.slice(0, 8), warning, score: best.score,
     columns: best.rawHeaders.filter(Boolean),
+    siblingTables: getSiblingTables(best.table.key, TABLE_METADATA),
     sampleRows,
     message: isValid
       ? `Terdeteksi ${best.table.pic} (${best.table.tower}) - ${best.table.label} [${matchPercentage}% cocok]`

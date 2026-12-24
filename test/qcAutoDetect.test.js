@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const xlsx = require('xlsx');
 const { QC_TABLE_COLUMNS_MAP } = require('../server/config/qcColumns');
+const { QC_TABLE_METADATA } = require('../server/config/qcMetadata');
 const { inspectExcelWorkbook } = require('../server/utils/inspectHelper');
 const { filterDuplicateRows } = require('../server/utils/dedupHelper');
 
@@ -9,7 +10,8 @@ test('QC Tower 1 - Akurasi Auto-Deteksi 10 Tabel & Anti-Salah Sasaran', () => {
   for (const [tblKey, cols] of Object.entries(QC_TABLE_COLUMNS_MAP)) {
     const wb = xlsx.utils.book_new();
     const ws = xlsx.utils.aoa_to_sheet([cols, cols.map((_, i) => 'val_' + i)]);
-    xlsx.utils.book_append_sheet(wb, ws, 'Sheet1');
+    const sheetName = tblKey.startsWith('qc_roasting_') ? (QC_TABLE_METADATA[tblKey]?.targetSheet || 'Sheet1') : 'Sheet1';
+    xlsx.utils.book_append_sheet(wb, ws, sheetName);
     const buf = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
     const expectedTower = tblKey.endsWith('_t2') ? 'Tower 2' : 'Tower 1';

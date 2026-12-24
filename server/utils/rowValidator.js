@@ -23,6 +23,12 @@ function isSequenceNumberColumn(colName) {
   return c === 'id_no' || c === 'no' || c === 'no.' || c === 'nomor' || c === 'no_urut' || c === '#' || c === 'seq' || c === 'id_keluar' || c === 'id_masuk';
 }
 
+function isCarryForwardBalanceColumn(colName) {
+  if (!colName) return false;
+  const c = colName.toLowerCase().trim().replace(/\s+/g, '_');
+  return /^(karton|plastik|inner).*(awal|akhir)$/.test(c) || /^saldo/.test(c);
+}
+
 function hasRealOperationalData(rowVals, columns) {
   if (!Array.isArray(rowVals)) return false;
   const cols = Array.isArray(columns) ? columns : [];
@@ -36,7 +42,7 @@ function hasRealOperationalData(rowVals, columns) {
     if (isTemplateOrEmptyCell(val)) continue;
 
     const colName = (cols[i] || '').toLowerCase().trim();
-    if (isSequenceNumberColumn(colName)) {
+    if (isSequenceNumberColumn(colName) || isCarryForwardBalanceColumn(colName)) {
       continue;
     }
 

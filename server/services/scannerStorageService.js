@@ -51,6 +51,9 @@ async function saveTableScanResult(item, result) {
   try {
     await conn.beginTransaction();
     await conn.execute("DELETE FROM scan_error_logs WHERE table_name = ? AND reason NOT LIKE '[IMPORT]%'", [item.key]);
+    if (item.key.startsWith('pemakaian_kemasan_') || item.pipeline === 'qc_roasting') {
+      await conn.execute("DELETE FROM scan_error_logs WHERE table_name = ? AND reason LIKE '[IMPORT] Baris tidak lengkap%'", [item.key]);
+    }
     const sortedIssues = [...issues].sort((a, b) => (Number(b.excel_row || 0) - Number(a.excel_row || 0)));
     const toStore = sortedIssues.slice(0, MAX_STORED_ERRORS_PER_TABLE);
     if (toStore.length > 0) {

@@ -10,6 +10,7 @@ const { scanGbbTable } = require('./scannerGbbEngine');
 const { scanFgwFromDatabase } = require('./scannerFgwEngine');
 const { scanTransferKopiFromDatabase } = require('./scannerTransferKopiEngine');
 const { scanQcBkmTable } = require('./scannerQcBkmEngine');
+const { scanQcRoastingTable } = require('./scannerQcRoastingEngine');
 const {
   saveTableScanResult, loadPersistedScanResults, clearPersistedScanResults,
 } = require('./scannerStorageService');
@@ -127,6 +128,8 @@ async function runDataErrorScan(options = {}) {
           res = await scanTransferKopiFromDatabase(item);
         } else if (item.pipeline === 'qc_bkm') {
           res = await scanQcBkmTable(item, signal);
+        } else if (item.pipeline === 'qc_roasting') {
+          res = await scanQcRoastingTable(item, signal);
         }
 
         if (scanCancelRequested || signal.aborted) break;
