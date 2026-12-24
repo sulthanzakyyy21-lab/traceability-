@@ -59,7 +59,7 @@ function isBadDateText(val) {
   return typeof val === 'string' && (/^\d{4}-00(-00)?/.test(val) || /-00-/.test(val) || val.endsWith('-00') || val.startsWith('0000-00-00'));
 }
 
-function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endRow, { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, isPa, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }) {
+function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endRow, { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, isQcRoasting, isPa, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, sanitizeQcRoastingRow, excelCellToString }) {
   const incomingRows = [], sheetRowNumbers = [], rejectedRows = [];
   const minMeaningfulCols = isPa ? 2 : 3;
   const todayStr = getTodayWibDateString();
@@ -71,6 +71,7 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
   const teamIdx = columns.findIndex((c) => /^team$/i.test(c.trim()));
 
   let pDate = null, pShift = null, pTeam = null, pBatch = null;
+  const qcRoastCtx = { pDate: null, pSilo: null, pShift: null };
 
   for (let R = startRow; R <= endRow; R++) {
     const rawSnapshot = {};
@@ -139,7 +140,7 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
 
     const meaningfulCount = countMeaningfulCells(rowVals);
     if (meaningfulCount < minMeaningfulCols) {
-      if (!rowWarned && !isToday && hasKeyProductionData(rowVals, columns)) {
+      if (!rowWarned && !isToday && !isQcRoasting && hasKeyProductionData(rowVals, columns)) {
         rejectedRows.push({ rowIndex: R + 1, issueYear, reason: `Baris tidak lengkap (${meaningfulCount}/${minMeaningfulCols} kolom)`, rawValue: Object.values(rawSnapshot).filter(Boolean).join(' | ').slice(0, 200), column: 'stamp', severity: 'warning' });
       }
       continue;
@@ -175,6 +176,11 @@ function parseSheetRowsWithRejections(sheet, columns, colMapping, startRow, endR
 
     if (isTransferKopi && typeof sanitizeTransferKopiRow === 'function') {
       rowVals = sanitizeTransferKopiRow(rowVals);
+      if (!rowVals) continue;
+    }
+
+    if (isQcRoasting && typeof sanitizeQcRoastingRow === 'function') {
+      rowVals = sanitizeQcRoastingRow(rowVals, qcRoastCtx);
       if (!rowVals) continue;
     }
 

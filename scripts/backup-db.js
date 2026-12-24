@@ -21,7 +21,9 @@ async function createBackup() {
     'audit_logs',
     'audit_manual_verifications',
     'audit_session_state',
-    'traceability_work_orders'
+    'traceability_work_orders',
+    'division_reviews',
+    'scan_error_whitelist',
   ];
   const mandatoryTables = new Set([
     'packing_tower_1',

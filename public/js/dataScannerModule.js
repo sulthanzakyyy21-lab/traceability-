@@ -192,7 +192,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
     scanProgress.isScanning = true;
     scanProgress.completedCount = 0;
-    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 53);
+    scanProgress.totalCount = customTableName || payload.tableName ? 1 : (fixedDiv ? (scanData.value?.totalTables || 1) : 59);
     scanProgress.currentLabel = customTableName ? customTableName : 'Menghubungkan ke Google Sheets...';
     if (!customTableName && (!payload.division || payload.division === 'all')) {
       const resetData = {
@@ -200,7 +200,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
         totalWarnings: 0,
         scannedTables: 0,
         problemTables: 0,
-        totalTables: 56,
+        totalTables: 59,
         divisionSummary: ALL_DIVISIONS.map((d) => ({
           division: d,
           errorCount: 0,
@@ -462,25 +462,27 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
   function resolveIssueYear(iss) {
     if (!iss) return null;
-    if (iss.issue_year && Number(iss.issue_year) >= 2025) return String(iss.issue_year);
+    const maxYr = new Date().getFullYear();
+    const yr = Number(iss.issue_year);
+    if (yr >= 2025 && yr <= maxYr) return String(yr);
     const txt = `${iss.raw_value || ''} ${iss.reason || ''}`;
     const y4 = txt.match(/\b(202[5-9])\b/);
-    if (y4) return y4[1];
+    if (y4 && Number(y4[1]) <= maxYr) return y4[1];
     const ySlash = txt.match(/\/\s*(2[5-9])(?:\b|[\s._-]*[A-Za-z])/);
-    if (ySlash) return `20${ySlash[1]}`;
+    if (ySlash && Number(`20${ySlash[1]}`) <= maxYr) return `20${ySlash[1]}`;
     return null;
   }
 
   const availableScanYears = computed(() => {
     const set = new Set();
+    const curYr = new Date().getFullYear();
     const tables = scanData.value?.tables || [];
     for (const t of tables) {
       for (const iss of (t.issues || [])) {
         const yr = resolveIssueYear(iss);
-        if (yr) set.add(yr);
+        if (yr && Number(yr) >= 2025 && Number(yr) <= curYr) set.add(yr);
       }
     }
-    const curYr = new Date().getFullYear();
     if (curYr >= 2025) set.add(String(curYr));
     set.add('2025');
     return Array.from(set).sort((a, b) => Number(b) - Number(a));

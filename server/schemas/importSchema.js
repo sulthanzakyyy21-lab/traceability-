@@ -23,6 +23,7 @@ const PicRowsQuerySchema = z.object({
 const InspectBodySchema = z.object({
   pic: z.string().optional().nullable(),
   tower: z.string().optional().nullable(),
+  targetTable: z.enum(ALLOWED_TABLES).optional().nullable(),
 });
 
 module.exports = {

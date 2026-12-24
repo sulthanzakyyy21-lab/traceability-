@@ -17,7 +17,7 @@ function buildRowKey(rowOrObj, cols, keyIndices, isObj) {
 
 async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
   keyCols = [], dateColName = null, fullSheetSync = true, minSheetRow = null,
-  allowDelete = true, hasRejectedRows = false,
+  minDate = null, allowDelete = true, hasRejectedRows = false,
 } = {}) {
   if (!rawRows || rawRows.length === 0) return { inserted: 0, updated: 0, deleted: 0, total: 0 };
 
@@ -56,7 +56,10 @@ async function reconcileAndUpsertRows(tableName, cols, rawRows, rawSheetNums, {
   const escapedCols = cols.map((c) => `\`${c}\``).join(', ');
   let whereSql = '';
   const whereParams = [];
-  if (!fullSheetSync && minSheetRow != null) {
+  if (minDate && dateColName) {
+    whereSql = ` WHERE \`${dateColName}\` >= ?`;
+    whereParams.push(minDate);
+  } else if (!fullSheetSync && minSheetRow != null) {
     if (dateColName && minWindowDate) {
       whereSql = ` WHERE sheet_row >= ? OR (sheet_row IS NULL AND \`${dateColName}\` >= ?)`;
       whereParams.push(minSheetRow, minWindowDate);

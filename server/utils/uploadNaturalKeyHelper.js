@@ -23,6 +23,21 @@ const NATURAL_KEY_RULES = {
     required: ['nama_barang'],
     requireAnyOf: ['no_batch', 'no_surat_jalan', 'pallet'],
   },
+  qc_roasting_probat: {
+    useSheetRow: false,
+    cols: ['tanggal', 'silo_degassing', 'shift', 'batch', 'jenis_produk'],
+    required: ['tanggal', 'silo_degassing', 'batch'],
+  },
+  qc_roasting_scolari_1: {
+    useSheetRow: false,
+    cols: ['tanggal', 'silo_degassing', 'shift', 'batch', 'jenis_produk'],
+    required: ['tanggal', 'silo_degassing', 'batch'],
+  },
+  qc_roasting_scolari_2: {
+    useSheetRow: false,
+    cols: ['tanggal', 'silo_degassing', 'shift', 'batch', 'jenis_produk'],
+    required: ['tanggal', 'silo_degassing', 'batch'],
+  },
 };
 
 function getUploadKeyRule(tableName) {

@@ -65,11 +65,18 @@ const QC_BKM_GIDS = {
   qc_bkm: '539132054',
 };
 
+const QC_ROASTING_GIDS = {
+  qc_roasting_probat: '0',
+  qc_roasting_scolari_1: '261625234',
+  qc_roasting_scolari_2: '1341865266',
+};
+
 function getTableGid(key, tower) {
   if (PROD_GIDS[key]) return PROD_GIDS[key];
   if (GBB_GIDS[key]) return GBB_GIDS[key];
   if (UPBM_GIDS[key]) return UPBM_GIDS[key];
   if (QC_BKM_GIDS[key]) return QC_BKM_GIDS[key];
+  if (QC_ROASTING_GIDS[key]) return QC_ROASTING_GIDS[key];
   if (tower === '1' || tower === 'Tower 1') return QC_T1_GIDS[key] || null;
   if (tower === '2' || tower === 'Tower 2') return QC_T2_GIDS[key] || null;
   return QC_T1_GIDS[key] || QC_T2_GIDS[key] || null;

@@ -145,8 +145,8 @@ router.get('/', async (req, res) => {
     result.upbm = roastResult.upbm;
     result.mass_balance = roastResult.mass_balance;
 
-    // 5. QC stage (Tower 1 & Tower 2)
-    const qcFlow = await getQcFlow(batch, tahun, effectiveTower, normalizedBatchFull);
+    // 5. QC stage (Tower 1 & Tower 2 + Non-Tower QC Roasting)
+    const qcFlow = await getQcFlow(batch, tahun, effectiveTower, normalizedBatchFull, { roasting: result.roasting, extractionStartStr: extractionResult?.extractionStartStr });
     result.qc = formatQcTrace(qcFlow, result.packing, result.roasting);
     result.qc_raw = qcFlow;
 

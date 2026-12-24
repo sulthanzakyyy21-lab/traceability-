@@ -10,6 +10,9 @@ const { parseSheetRowsWithRejections } = require('../utils/importRejectionLogger
 const { syncAndScanExcelTable } = require('./syncScannerBridge');
 const { sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow } = require('../utils/distribusiImportHelper');
 const { isTransferKopiTable, ensureTransferKopiTable, sanitizeTransferKopiRow } = require('../utils/transferKopiHelper');
+const { isQcRoastingTable, sanitizeQcRoastingRow } = require('../utils/qcRoastingParser');
+const { ensureQcRoastingTables } = require('../db/migrations/createQcRoastingTables');
+const { validateExcelMagicBytes } = require('../utils/excelMagic');
 
 function sanitizePackingRow(rowVals) {
   const pb = parseInt(rowVals[6]);
@@ -45,7 +48,9 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const fullSheetSync = Boolean(options && options.fullSheetSync);
   const workbook = bufferOrWorkbook && bufferOrWorkbook.SheetNames
     ? bufferOrWorkbook
-    : xlsx.read(bufferOrWorkbook, { type: 'buffer', cellDates: true, cellNF: true, cellText: true });
+    : (validateExcelMagicBytes(bufferOrWorkbook)
+      ? xlsx.read(bufferOrWorkbook, { type: 'buffer', cellDates: true, cellNF: true, cellText: true })
+      : xlsx.read(bufferOrWorkbook.toString('utf8').replace(/^\uFEFF/, ''), { type: 'string', raw: true }));
   const { sheet, headerRow, colMapping } = findSheetAndColMapping(workbook, tableName, columns, customSheetName);
 
   if (!sheet || !sheet['!ref']) return { imported: 0, duplicates: 0, message: 'Sheet atau kolom tabel tidak ditemukan dalam file.' };
@@ -53,6 +58,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   if (range.e.r <= headerRow) return { imported: 0, duplicates: 0, message: 'File hanya memiliki baris header tanpa data.' };
 
   if (isTransferKopiTable(tableName)) await ensureTransferKopiTable(tableName);
+  if (isQcRoastingTable(tableName)) await ensureQcRoastingTables();
   await ensureSheetRowColumn(tableName);
 
   const isPacking = tableName.startsWith('packing_');
@@ -61,11 +67,12 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   const isFgwDistribusi = tableName === 'fgw_distribusi';
   const isFgwIncomingKemas = tableName === 'fgw_incoming_kemas';
   const isTransferKopi = isTransferKopiTable(tableName);
+  const isQcRoasting = isQcRoastingTable(tableName);
   const isPa = tableName.startsWith('pa_');
 
   const { incomingRows, sheetRowNumbers, rejectedRows } = parseSheetRowsWithRejections(
     sheet, columns, colMapping, headerRow + 1, range.e.r,
-    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, isPa, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, excelCellToString }
+    { xlsx, isPacking, isExtraction, isEvap, isFgwDistribusi, isFgwIncomingKemas, isTransferKopi, isQcRoasting, isPa, sanitizePackingRow, sanitizeFgwDistribusiRow, sanitizeFgwIncomingKemasRow, sanitizeTransferKopiRow, sanitizeQcRoastingRow, excelCellToString }
   );
 
   if (incomingRows.length === 0) {
@@ -79,7 +86,7 @@ async function bulkInsertExcelData(tableName, bufferOrWorkbook, customSheetName,
   for (let i = 0; i < incomingRows.length; i++) {
     const sig = buildSignature(incomingRows[i], columns);
     if (seen.has(sig)) { inBatchDuplicates++; }
-    else { seen.add(sig); rowsToProcess.push(incomingRows[i]); rowSheetNums.push(sheetRowNumbers[i]); }
+    else { seen.add(sig); rowsToProcess.push(incomingRows[i]); rowSheetNums.push((isQcRoasting && !fullSheetSync && !incomingRows[i][0]) ? null : sheetRowNumbers[i]); }
   }
 
   if (rowsToProcess.length === 0) {

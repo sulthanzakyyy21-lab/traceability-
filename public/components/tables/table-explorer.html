@@ -708,6 +708,17 @@
             <button
               v-if="authRole === 'admin'"
               type="button"
+              @click="goToBackupPage()"
+              class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs shrink-0 border"
+              :class="backupHasRecent ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200' : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300'"
+              :title="backupHasRecent ? 'Backup terbaru (< 24 jam) tersedia — buka halaman Backup & Restore' : 'Belum ada backup 24 jam terakhir — klik untuk membuat backup sebelum menghapus tabel'"
+            >
+              <span class="w-2 h-2 rounded-full shrink-0" :class="backupHasRecent ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+              <span>{{ backupHasRecent ? 'Backup & Restore' : 'Backup Dulu' }}</span>
+            </button>
+            <button
+              v-if="authRole === 'admin'"
+              type="button"
               @click="clearAllTables()"
               :disabled="isClearingAll"
               class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/90 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"

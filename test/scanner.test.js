@@ -12,8 +12,8 @@ const { TABLE_COLUMNS_MAP } = require('../server/tableConfig');
 
 describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
-  test('SCAN-1: Katalog mencakup tepat 56 tabel dalam 5 divisi (termasuk FGW, Printer Label, Transfer Kopi T1/T2, & QC BKM)', () => {
-    assert.strictEqual(SCANNER_CATALOG.length, 56, 'Katalog harus mencakup tepat 56 tabel');
+  test('SCAN-1: Katalog mencakup tepat 59 tabel dalam 5 divisi (termasuk FGW, Printer Label, Transfer Kopi T1/T2, QC BKM & QC Roasting)', () => {
+    assert.strictEqual(SCANNER_CATALOG.length, 59, 'Katalog harus mencakup tepat 59 tabel');
     assert.deepStrictEqual(DIVISIONS, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const byDiv = {};
@@ -25,13 +25,17 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     }
 
     assert.strictEqual(byDiv.Produksi, 20);
-    assert.strictEqual(byDiv.QC, 23);
+    assert.strictEqual(byDiv.QC, 26);
     assert.strictEqual(byDiv.PA, 8);
     assert.strictEqual(byDiv.RMW, 3);
     assert.strictEqual(byDiv.FGW, 2);
 
     assert.strictEqual(SCANNER_CATALOG_MAP.qc_bkm.pic, 'QC');
     assert.strictEqual(SCANNER_CATALOG_MAP.qc_bkm.pipeline, 'qc_bkm');
+    assert.strictEqual(SCANNER_CATALOG_MAP.qc_roasting_probat.pic, 'QC');
+    assert.strictEqual(SCANNER_CATALOG_MAP.qc_roasting_probat.pipeline, 'qc_roasting');
+    assert.strictEqual(SCANNER_CATALOG_MAP.qc_roasting_scolari_1.pipeline, 'qc_roasting');
+    assert.strictEqual(SCANNER_CATALOG_MAP.qc_roasting_scolari_2.pipeline, 'qc_roasting');
 
     assert.strictEqual(SCANNER_CATALOG_MAP.transfer_kopi_t1.pic, 'Produksi');
     assert.strictEqual(SCANNER_CATALOG_MAP.transfer_kopi_t1.pipeline, 'transfer_kopi');
@@ -53,9 +57,9 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     assert.strictEqual(SCANNER_CATALOG_MAP.fgw_incoming_kemas.pic, 'FGW');
   });
 
-  test('SCAN-2: Resolve scope mendukung Semua (56), per divisi, dan per 1 tabel spesifik', () => {
-    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 56);
-    assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 23);
+  test('SCAN-2: Resolve scope mendukung Semua (59), per divisi, dan per 1 tabel spesifik', () => {
+    assert.strictEqual(resolveTargetItems({ scope: 'all' }).length, 59);
+    assert.strictEqual(resolveTargetItems({ division: 'QC' }).length, 26);
     assert.strictEqual(resolveTargetItems({ division: 'Produksi' }).length, 20);
     assert.strictEqual(resolveTargetItems({ division: 'RMW' }).length, 3);
     assert.strictEqual(resolveTargetItems({ division: 'FGW' }).length, 2);
@@ -442,11 +446,11 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
 
     assert.strictEqual((await req(null, '/catalog')).status, 401);
     const adminCat = await (await req(1, '/catalog')).json();
-    assert.strictEqual(adminCat.totalTables, 56);
+    assert.strictEqual(adminCat.totalTables, 59);
     assert.deepStrictEqual(adminCat.divisions, ['Produksi', 'QC', 'PA', 'RMW', 'FGW']);
 
     const qcCat = await (await req(2, '/catalog')).json();
-    assert.strictEqual(qcCat.totalTables, 23);
+    assert.strictEqual(qcCat.totalTables, 26);
     assert.deepStrictEqual(qcCat.divisions, ['QC']);
 
     const fgwCat = await (await req(3, '/catalog')).json();
@@ -862,6 +866,43 @@ describe('Scan Data Error - Catalog, Validation & Read-Only Integrity', () => {
     });
     assert.strictEqual(incomingRows.length, 2, 'Dua baris FWT dengan 2 kolom terisi wajib lolos import');
     assert.strictEqual(rejectedRows.length, 0, 'Tidak boleh ada penolakan import untuk baris FWT valid 2 kolom');
+  });
+
+  test('SCAN-25: Pemakaian Kemasan baris kosong dengan rumus saldo (karton_awal/akhir & 00:00:00) diabaikan sebagai template, typo tanggal nyata tetap tertangkap', () => {
+    const { parseSheetRowsWithRejections } = require('../server/utils/importRejectionLogger');
+    const { excelValueToString } = require('../server/utils/excelDateHelper');
+    const excelCellToString = (cell) => (cell ? excelValueToString(cell.v) : null);
+    const kemasItem = SCANNER_CATALOG_MAP.pemakaian_kemasan_t1;
+    const kemasCols = TABLE_COLUMNS_MAP.pemakaian_kemasan_t1;
+
+    const mkKemas = (patch) => {
+      const r = new Array(kemasCols.length).fill('');
+      for (const [k, v] of Object.entries(patch)) {
+        const idx = kemasCols.indexOf(k);
+        if (idx !== -1) r[idx] = v;
+      }
+      return r;
+    };
+
+    const wb = xlsx.utils.book_new();
+    const sheet = xlsx.utils.aoa_to_sheet([
+      kemasCols,
+      mkKemas({ stamp: '2026-11-17 08:00:00', tanggal: '17/11/2026', nama: 'Budi', shift: '1', penggunaan_box: '100', karton_awal: '500', karton_akhir: '400' }),
+      mkKemas({ stamp: '2026-11-17 09:00:00', tanggal: '17/11/5025', nama: 'Budi', shift: '1', penggunaan_box: '20', karton_awal: '400', karton_akhir: '380' }), // Real typo -> error!
+      mkKemas({ stamp: '00:00:00', karton_awal: '380', karton_akhir: '380' }), // Template carry-forward -> SKIP!
+      mkKemas({ stamp: '00:00:00', karton_awal: '380', karton_akhir: '380', plastik_awal: '500', plastik_akhir: '500' }), // 4 rumus saldo saja -> SKIP!
+    ]);
+    xlsx.utils.book_append_sheet(wb, sheet, kemasItem.sheetName);
+
+    const scanRes = scanExcelTable(kemasItem, wb);
+    assert.strictEqual(scanRes.totalRowsScanned, 2, 'Hanya 2 baris nyata yang boleh dipindai; 2 baris rumus saldo wajib dilewati');
+    assert.strictEqual(scanRes.issues.length, 1, 'Hanya typo tanggal 17/11/5025 yang boleh jadi error');
+    assert.strictEqual(scanRes.issues[0].excel_row, 3);
+
+    const colMapping = kemasCols.map((_, idx) => idx);
+    const { incomingRows, rejectedRows } = parseSheetRowsWithRejections(sheet, kemasCols, colMapping, 1, 4, { xlsx, excelCellToString });
+    assert.strictEqual(incomingRows.length, 2);
+    assert.strictEqual(rejectedRows.filter((r) => r.rowIndex >= 4).length, 0, 'Baris kosong dengan rumus saldo (380 | 380) tidak boleh dicatat sebagai [IMPORT] Baris tidak lengkap');
   });
 
 });

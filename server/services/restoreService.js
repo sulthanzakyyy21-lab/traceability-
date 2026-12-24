@@ -7,6 +7,13 @@ const { validateDumpBeforeRestore, buildRestorePlan } = require('./restoreValida
 
 function serializeRestoreParam(v) {
   if (v === undefined) return null;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v)) {
+    const d = new Date(v);
+    if (!isNaN(d.getTime())) {
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    }
+  }
   if (v !== null && typeof v === 'object' && !(v instanceof Date) && !Buffer.isBuffer(v)) {
     return JSON.stringify(v);
   }

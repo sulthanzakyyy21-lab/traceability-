@@ -218,6 +218,11 @@
                           {{ tbl.label }} (GBB / UPBM)
                         </option>
                       </optgroup>
+                      <optgroup label="── Quality Control (QC) Non-Tower ──">
+                        <option v-for="tbl in tablesByScope('non-tower', 'QC')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (QC)
+                        </option>
+                      </optgroup>
                     </template>
                   </select>
                 </div>
@@ -318,12 +323,28 @@
           <!-- ══════════════════════════════════════════ -->
           <div v-else-if="ingestionStep === 2">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <p class="clean-hint" style="margin-bottom: 0">
-                Tabel tujuan MySQL: <b>{{ previewTargetInfo }}</b>
-                <span v-if="ingestionTab === 'file' && previewSummary.totalChangesCount > 0" class="ml-1.5 text-slate-500">
-                  &bull; Menampilkan {{ Math.min(filteredPreviewRows.length, previewSummary.previewLimit || 100) }} dari {{ Number(previewSummary.totalChangesCount).toLocaleString('id-ID') }} perubahan terbaru
-                </span>
-              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="clean-hint" style="margin-bottom: 0">
+                  Tabel tujuan MySQL:
+                  <select
+                    v-if="ingestionTab === 'file' && inspectState.data?.siblingTables?.length > 1"
+                    :value="inspectState.data.table"
+                    :disabled="inspectState.loading"
+                    @change="changeUploadTargetTable($event.target.value)"
+                    class="ml-1 px-2.5 py-1 rounded-lg border border-teal-300 bg-teal-50/70 text-teal-950 font-bold text-xs cursor-pointer focus:outline-none focus:border-[#0f625c]"
+                    title="Ubah tabel tujuan jika nama file/sheet tidak spesifik"
+                  >
+                    <option v-for="st in inspectState.data.siblingTables" :key="st.key" :value="st.key">
+                      {{ st.key }} ({{ st.label }})
+                    </option>
+                  </select>
+                  <b v-else>{{ previewTargetInfo }}</b>
+                  <span v-if="ingestionTab === 'file' && inspectState.loading" class="ml-1.5 text-xs font-semibold text-teal-700">Memeriksa ulang...</span>
+                  <span v-else-if="ingestionTab === 'file' && previewSummary.totalChangesCount > 0" class="ml-1.5 text-slate-500">
+                    &bull; Menampilkan {{ Math.min(filteredPreviewRows.length, previewSummary.previewLimit || 100) }} dari {{ Number(previewSummary.totalChangesCount).toLocaleString('id-ID') }} perubahan terbaru
+                  </span>
+                </p>
+              </div>
 
               <!-- Filter Tab Perubahan (Khusus Upload File) -->
               <div v-if="ingestionTab === 'file' && (previewSummary.newCount > 0 || previewSummary.updatedCount > 0)" class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold">

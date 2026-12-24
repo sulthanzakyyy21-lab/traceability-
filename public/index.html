@@ -4012,22 +4012,22 @@
       </div>
 
       <!-- Rincian Pengiriman per SJ (Flow 1 Distribusi) -->
-      <div v-if="flow.distribusiBreakdown && flow.distribusiBreakdown.length > 0" class="mt-3.5 bg-white rounded-xl border border-slate-200/90 overflow-x-auto">
-        <div class="px-3.5 py-2 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between text-[11px]">
-          <span class="font-bold text-slate-800 uppercase tracking-wider">Rincian Pengiriman per Surat Jalan</span>
-          <span class="font-mono font-semibold text-slate-500">{{ flow.distribusiBreakdown.length }} Surat Jalan</span>
+      <div v-if="flow.distribusiBreakdown && flow.distribusiBreakdown.length > 0" class="mt-3.5 bg-white rounded-xl border border-[#C8A890] overflow-x-auto">
+        <div class="px-3.5 py-2 bg-[#5C3A21] border-b border-[#4A2C1D] text-white flex items-center justify-between text-[11px]">
+          <span class="font-bold uppercase tracking-wider">Rincian Pengiriman per Surat Jalan</span>
+          <span class="font-mono font-bold text-[#F3E8DF]">{{ flow.distribusiBreakdown.length }} Surat Jalan</span>
         </div>
         <table class="w-full text-left text-xs border-collapse">
           <thead>
-            <tr class="border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase bg-white">
+            <tr class="border-b border-[#E6CFC0] text-[10px] font-bold text-[#5C3A21] uppercase bg-[#FBF7F4]">
               <th class="py-2 px-2.5 text-center">No</th><th class="py-2 px-2.5">Tgl Keluar</th><th class="py-2 px-2.5">No. SJ</th><th class="py-2 px-2.5">No. Truk</th><th class="py-2 px-2.5">Tujuan</th><th class="py-2 px-2.5 text-right">Box</th><th class="py-2 px-2.5 text-right">Berat</th><th class="py-2 px-2.5">Pallet</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="sj in flow.distribusiBreakdown" :key="sj.no">
+            <tr v-for="sj in flow.distribusiBreakdown" :key="sj.no" class="hover:bg-[#FBF7F4]">
               <td class="py-2 px-2.5 text-center font-mono text-slate-400">{{ sj.no }}</td>
               <td class="py-2 px-2.5 font-mono font-semibold">{{ sj.tanggal_keluar }}</td>
-              <td class="py-2 px-2.5 font-mono font-bold text-emerald-800">{{ sj.no_sj }}</td>
+              <td class="py-2 px-2.5 font-mono font-bold text-[#5C3A21]">{{ sj.no_sj }}</td>
               <td class="py-2 px-2.5 font-mono">{{ sj.no_pol }}</td>
               <td class="py-2 px-2.5 font-semibold">{{ sj.tujuan }}</td>
               <td class="py-2 px-2.5 text-right font-mono font-bold">{{ sj.jumlah_box }} Box</td>
@@ -4039,21 +4039,21 @@
       </div>
 
       <!-- Pemisahan BO / Rework ke Produksi -->
-      <div v-if="flow.distribusiRework && flow.distribusiRework.rows.length > 0" class="mt-3.5 bg-white rounded-xl border border-[#C8A890] overflow-x-auto">
-        <div class="px-3.5 py-2 bg-[#5C3A21] text-white flex items-center justify-between text-[11px]">
+      <div v-if="flow.distribusiRework && flow.distribusiRework.rows.length > 0" class="mt-3.5 bg-white rounded-xl border border-rose-300 overflow-x-auto">
+        <div class="px-3.5 py-2 bg-rose-800 border-b border-rose-900 text-white flex items-center justify-between text-[11px]">
           <span class="font-bold uppercase tracking-wider">Pemisahan BO / Rework ke Produksi</span>
-          <span class="font-mono font-bold">{{ flow.distribusiRework.totalBox }} Box &bull; {{ flow.distribusiRework.rows.length }} Baris</span>
+          <span class="font-mono font-bold text-rose-100">{{ flow.distribusiRework.totalBox }} Box &bull; {{ flow.distribusiRework.rows.length }} Baris</span>
         </div>
         <table class="w-full text-left text-xs border-collapse">
           <thead>
-            <tr class="border-b border-[#E6CFC0] text-[10px] font-bold text-[#5C3A21] uppercase bg-[#FBF7F4]">
+            <tr class="border-b border-rose-200 text-[10px] font-bold text-rose-900 uppercase bg-rose-50/90">
               <th class="py-2 px-2.5">Tgl Keluar</th><th class="py-2 px-2.5">No. SJ</th><th class="py-2 px-2.5">Tujuan / BO</th><th class="py-2 px-2.5">Batch Rework</th><th class="py-2 px-2.5 text-right">Box</th><th class="py-2 px-2.5 text-right">Berat</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no">
+            <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no" class="hover:bg-rose-50/60">
               <td class="py-2 px-2.5 font-mono font-semibold">{{ rw.tanggal_keluar }}</td>
-              <td class="py-2 px-2.5 font-mono font-bold text-[#5C3A21]">{{ rw.no_sj }}</td>
+              <td class="py-2 px-2.5 font-mono font-bold text-rose-800">{{ rw.no_sj }}</td>
               <td class="py-2 px-2.5">{{ rw.tujuan }} <span v-if="rw.kode_bo" class="font-mono text-[10px] text-slate-500">({{ rw.kode_bo }})</span></td>
               <td class="py-2 px-2.5 font-mono font-bold text-emerald-800">{{ rw.batch_rework }}</td>
               <td class="py-2 px-2.5 text-right font-mono font-bold">{{ rw.jumlah_box }} Box</td>
@@ -4164,7 +4164,7 @@
     </div>
 
     <!-- ── CONTAINER 3: PIC QC (Quality Control & Laboratorium) ── -->
-    <div v-if="(flow.qcSections && flow.qcSections.length > 0) || (flow.qcMetrics && flow.qcMetrics.length > 0) || (flow.cuptestMetrics && flow.cuptestMetrics.length > 0) || flow.qcTable || (flow.extraQcBlocks && flow.extraQcBlocks.length > 0) || flow.qcNotice"
+    <div v-if="(flow.qcSections && flow.qcSections.length > 0) || (flow.qcRoastPerSilo && flow.qcRoastPerSilo.length > 0) || (flow.qcTables && flow.qcTables.length > 0) || (flow.qcMetrics && flow.qcMetrics.length > 0) || (flow.cuptestMetrics && flow.cuptestMetrics.length > 0) || flow.qcTable || (flow.extraQcBlocks && flow.extraQcBlocks.length > 0) || flow.qcNotice"
       class="border border-amber-300 bg-amber-50/50 rounded-2xl p-4 shadow-2xs">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 pb-2.5 border-b border-amber-200">
         <div class="flex items-center gap-2 flex-wrap">
@@ -4174,12 +4174,22 @@
             <span class="px-2 py-0.5 rounded-md text-[10.5px] font-black bg-amber-100 text-amber-950 border border-amber-300 normal-case">({{ getQcRole(flow) }})</span>
           </h6>
         </div>
-        <button v-if="flow.qcTable && flow.qcTable.rows?.length > 0 && (!flow.qcSections || !flow.qcSections.some(s => s.qcTable))" type="button"
-          @click="openInspectQc(flow)"
-          class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 rounded-xl cursor-pointer">
-          <span class="font-bold">Inspect Table {{ flow.qcTable.badge || 'QC' }}</span>
-          <span class="text-[9.5px] font-mono px-1.5 rounded bg-amber-600 text-white font-bold">{{ flow.qcTable.rows.length }} Baris</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <template v-if="flow.qcTables && flow.qcTables.length > 0">
+            <button v-for="(qt, qtIdx) in flow.qcTables" :key="qt.tableName + '-' + qtIdx" type="button"
+              @click="openInspectQc(qt)"
+              class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 rounded-xl cursor-pointer">
+              <span class="font-bold">Inspect QC {{ qt.badge }}</span>
+              <span class="text-[9.5px] font-mono px-1.5 rounded bg-amber-600 text-white font-bold">{{ qt.rows.length }} Baris</span>
+            </button>
+          </template>
+          <button v-else-if="flow.qcTable && flow.qcTable.rows?.length > 0 && (!flow.qcSections || !flow.qcSections.some(s => s.qcTable))" type="button"
+            @click="openInspectQc(flow)"
+            class="btn-secondary-action inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 rounded-xl cursor-pointer">
+            <span class="font-bold">Inspect Table {{ flow.qcTable.badge || 'QC' }}</span>
+            <span class="text-[9.5px] font-mono px-1.5 rounded bg-amber-600 text-white font-bold">{{ flow.qcTable.rows.length }} Baris</span>
+          </button>
+        </div>
       </div>
 
       <div v-if="flow.qcNotice" class="p-3 rounded-xl bg-amber-50 border border-amber-300/80 text-xs text-amber-950 mb-3">
@@ -4223,6 +4233,80 @@
       </template>
 
       <template v-else>
+        <div v-if="flow.qcRoastPerSilo && flow.qcRoastPerSilo.length > 0" class="rounded-xl border border-amber-200/90 bg-white overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50/90 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <th class="py-2 px-2.5 whitespace-nowrap">Mesin</th>
+                  <th class="py-2 px-2.5 whitespace-nowrap">Silo</th>
+                  <th class="py-2 px-2.5 whitespace-nowrap">Tgl QC</th>
+                  <th class="py-2 px-2 text-center whitespace-nowrap">Sampel</th>
+                  <th class="py-2 px-2 text-center whitespace-nowrap">Vis/FM</th>
+                  <th class="py-2 px-2.5 text-right whitespace-nowrap">Warna (QC)</th>
+                  <th class="py-2 px-2.5 text-right whitespace-nowrap">Kadar Air</th>
+                  <th class="py-2 px-2.5 text-right whitespace-nowrap">pH</th>
+                  <th class="py-2 px-2.5 text-right whitespace-nowrap">Brix</th>
+                  <th class="py-2 px-2 text-right whitespace-nowrap">Wangi</th>
+                  <th class="py-2 px-2 text-right whitespace-nowrap">Pahit</th>
+                  <th class="py-2 px-2 text-right whitespace-nowrap">Asam</th>
+                  <th class="py-2 px-2 text-right whitespace-nowrap">Sepat</th>
+                  <th class="py-2 px-2 text-right whitespace-nowrap">Body</th>
+                  <th class="py-2 px-2 text-center whitespace-nowrap">Bau Asing</th>
+                  <th class="py-2 px-2.5 whitespace-nowrap">PIC QC</th>
+                  <th class="py-2 px-2.5 text-right whitespace-nowrap">Sheet</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="(rs, rIdx) in flow.qcRoastPerSilo" :key="rs.tableName + '-' + rs.silo + '-' + rIdx" class="hover:bg-amber-50/35">
+                  <td class="py-2 px-2.5 whitespace-nowrap">
+                    <span class="inline-flex px-2 py-0.5 rounded-md font-mono font-extrabold text-[10.5px] border"
+                      :class="rs.machine === 'PRB' ? 'bg-teal-50 text-teal-900 border-teal-200' : (rs.machine === 'SCL 1' ? 'bg-amber-50 text-amber-950 border-amber-300' : 'bg-indigo-50 text-indigo-900 border-indigo-200')">
+                      {{ rs.machine }}
+                    </span>
+                  </td>
+                  <td class="py-2 px-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">Silo {{ rs.silo }}</td>
+                  <td class="py-2 px-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">{{ rs.tanggal_qc || '-' }}</td>
+                  <td class="py-2 px-2 text-center font-mono text-[11px] text-slate-600 whitespace-nowrap">{{ rs.sample_count }}&times;</td>
+                  <td class="py-2 px-2 text-center whitespace-nowrap">
+                    <span class="inline-flex px-1.5 py-0.5 rounded-md font-bold text-[10.5px] border"
+                      :class="String(rs.visual_fm || '').toUpperCase().includes('NOT') ? 'bg-rose-50 text-rose-800 border-rose-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'">
+                      {{ rs.visual_fm || '-' }}
+                    </span>
+                  </td>
+                  <td class="py-2 px-2.5 text-right font-mono font-extrabold text-slate-900 whitespace-nowrap">{{ rs.warna }}</td>
+                  <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ rs.kadar_air }}</td>
+                  <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ rs.ph }}</td>
+                  <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ rs.brix }}</td>
+                  <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.wangi }}</td>
+                  <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.pahit }}</td>
+                  <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.asam }}</td>
+                  <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.sepat }}</td>
+                  <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.body }}</td>
+                  <td class="py-2 px-2 text-center font-mono text-[11px] text-slate-700 whitespace-nowrap">{{ rs.bau_asing }}</td>
+                  <td class="py-2 px-2.5 text-[11px] font-semibold text-slate-800 whitespace-nowrap">{{ rs.pic || '-' }}</td>
+                  <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                    <div v-if="rs.sheet_row_start" class="relative inline-flex group">
+                      <a :href="getSheetRowUrl(rs.tableName, rs.sheet_row_start, rs.sheet_row_end)" target="_blank" rel="noopener noreferrer"
+                        class="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-white border border-slate-300 text-amber-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-amber-500 active:scale-95 no-underline"
+                        :title="'Buka Sheet ' + rs.machineName + ' baris #' + rs.sheet_row_start + (rs.sheet_row_end && rs.sheet_row_end !== rs.sheet_row_start ? '-' + rs.sheet_row_end : '')"
+                        :aria-label="'Buka Sheet ' + rs.machineName + ' Silo ' + rs.silo">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                      </a>
+                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                        {{ rs.machine }} #{{ rs.sheet_row_start }}<template v-if="rs.sheet_row_end && rs.sheet_row_end !== rs.sheet_row_start">-{{ rs.sheet_row_end }}</template>
+                      </span>
+                    </div>
+                    <span v-else class="text-slate-400">-</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="px-3 py-1.5 bg-amber-50/50 border-t border-amber-200/70 text-[10.5px] text-amber-900/90 font-medium">
+            Rata-rata dihitung terpisah per mesin &amp; silo degassing tanpa pembulatan (nilai real). Warna diambil dari Colorette 4 (QC).
+          </div>
+        </div>
         <div v-if="flow.qcMetrics && flow.qcMetrics.length > 0" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
           <div v-for="(m, mIdx) in flow.qcMetrics" :key="mIdx" class="param-metric-card flex flex-col justify-between" :class="m.colSpan || ''">
             <span class="param-metric-label mb-1" :title="m.label">{{ m.label }}</span>
@@ -4814,16 +4898,16 @@
 
                 <!-- ── RINCIAN PENGIRIMAN PER SURAT JALAN (KHUSUS FLOW 1 DISTRIBUSI) ── -->
                 <div v-if="flow.distribusiBreakdown && flow.distribusiBreakdown.length > 0"
-                  class="slide-up-item mt-4 bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden"
+                  class="slide-up-item mt-4 bg-white rounded-xl border border-[#C8A890] shadow-2xs overflow-hidden"
                   :style="{ animationDelay: '0.20s' }">
-                  <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between text-xs">
-                    <span class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">Rincian Pengiriman per Surat Jalan</span>
-                    <span class="font-mono text-[11px] font-semibold text-slate-500">{{ flow.distribusiBreakdown.length }} Surat Jalan</span>
+                  <div class="px-4 py-2.5 bg-[#5C3A21] border-b border-[#4A2C1D] flex items-center justify-between text-xs text-white">
+                    <span class="font-bold text-white uppercase tracking-wider text-[11px]">Rincian Pengiriman per Surat Jalan</span>
+                    <span class="font-mono text-[11px] font-bold text-[#F3E8DF]">{{ flow.distribusiBreakdown.length }} Surat Jalan</span>
                   </div>
                   <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr class="border-b border-slate-200 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider bg-white">
+                        <tr class="border-b border-[#E6CFC0] text-[10.5px] font-bold text-[#5C3A21] uppercase tracking-wider bg-[#FBF7F4]">
                           <th class="py-2.5 px-3 text-center w-10">NO</th>
                           <th class="py-2.5 px-3 whitespace-nowrap">TGL KELUAR</th>
                           <th class="py-2.5 px-3 whitespace-nowrap">NO. SURAT JALAN</th>
@@ -4835,10 +4919,10 @@
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-slate-100 text-slate-800">
-                        <tr v-for="sj in flow.distribusiBreakdown" :key="sj.no" class="hover:bg-slate-50/70">
+                        <tr v-for="sj in flow.distribusiBreakdown" :key="sj.no" class="hover:bg-[#FBF7F4]">
                           <td class="py-2.5 px-3 text-center font-mono text-slate-400">{{ sj.no }}</td>
                           <td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">{{ sj.tanggal_keluar }}</td>
-                          <td class="py-2.5 px-3 font-mono font-bold text-emerald-800 whitespace-nowrap">{{ sj.no_sj }}</td>
+                          <td class="py-2.5 px-3 font-mono font-bold text-[#5C3A21] whitespace-nowrap">{{ sj.no_sj }}</td>
                           <td class="py-2.5 px-3 font-mono whitespace-nowrap">{{ sj.no_pol }}</td>
                           <td class="py-2.5 px-3 font-semibold whitespace-nowrap">{{ sj.tujuan }}</td>
                           <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{{ sj.jumlah_box }} Box</td>
@@ -4852,21 +4936,21 @@
 
                 <!-- ── PEMISAHAN BO / REWORK KE PRODUKSI (TERSTRUKTUR PER BARIS) ── -->
                 <div v-if="flow.distribusiRework && flow.distribusiRework.rows.length > 0"
-                  class="slide-up-item mt-4 bg-white rounded-xl border border-[#C8A890] shadow-2xs overflow-hidden"
+                  class="slide-up-item mt-4 bg-white rounded-xl border border-rose-300 shadow-2xs overflow-hidden"
                   :style="{ animationDelay: '0.24s' }">
-                  <div class="px-4 py-2.5 bg-[#5C3A21] border-b border-[#4A2C1D] flex flex-wrap items-center justify-between gap-2 text-xs text-white">
+                  <div class="px-4 py-2.5 bg-rose-800 border-b border-rose-900 flex flex-wrap items-center justify-between gap-2 text-xs text-white">
                     <div class="flex items-center gap-2">
                       <span class="font-bold text-white uppercase tracking-wider text-[11px]">Pemisahan BO / Rework ke Produksi</span>
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-white/15 text-white border border-white/30">DIPISAH</span>
                     </div>
-                    <span class="font-mono text-[11px] font-bold text-[#F3E8DF]">
+                    <span class="font-mono text-[11px] font-bold text-rose-100">
                       {{ flow.distribusiRework.totalBox }} Box &bull; {{ flow.distribusiRework.rows.length }} Baris
                     </span>
                   </div>
                   <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr class="border-b border-[#E6CFC0] text-[10.5px] font-bold text-[#5C3A21] uppercase tracking-wider bg-[#FBF7F4]">
+                        <tr class="border-b border-rose-200 text-[10.5px] font-bold text-rose-900 uppercase tracking-wider bg-rose-50/90">
                           <th class="py-2.5 px-3 text-center w-10">NO</th>
                           <th class="py-2.5 px-3 whitespace-nowrap">TGL KELUAR</th>
                           <th class="py-2.5 px-3 whitespace-nowrap">NO. SURAT JALAN</th>
@@ -4878,10 +4962,10 @@
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-slate-100 text-slate-800">
-                        <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no" class="hover:bg-[#FBF7F4]">
+                        <tr v-for="rw in flow.distribusiRework.rows" :key="rw.no" class="hover:bg-rose-50/60">
                           <td class="py-2.5 px-3 text-center font-mono text-slate-400">{{ rw.no }}</td>
                           <td class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap">{{ rw.tanggal_keluar }}</td>
-                          <td class="py-2.5 px-3 font-mono font-bold text-[#5C3A21] whitespace-nowrap">{{ rw.no_sj }}</td>
+                          <td class="py-2.5 px-3 font-mono font-bold text-rose-800 whitespace-nowrap">{{ rw.no_sj }}</td>
                           <td class="py-2.5 px-3 whitespace-nowrap">
                             <span class="font-semibold text-slate-800">{{ rw.tujuan }}</span>
                             <span v-if="rw.kode_bo" class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">{{ rw.kode_bo }}</span>
@@ -5122,7 +5206,7 @@
 
               <!-- ── CONTAINER 3: PIC QC (Quality Control & Laboratorium) - Aksen Kuning Industri ── -->
               <div
-                v-if="(flow.qcSections && flow.qcSections.length > 0) || (flow.qcMetrics && flow.qcMetrics.length > 0) || (flow.cuptestMetrics && flow.cuptestMetrics.length > 0) || flow.qcTable || (flow.extraQcBlocks && flow.extraQcBlocks.length > 0) || flow.qcNotice"
+                v-if="(flow.qcSections && flow.qcSections.length > 0) || (flow.qcRoastPerSilo && flow.qcRoastPerSilo.length > 0) || (flow.qcTables && flow.qcTables.length > 0) || (flow.qcMetrics && flow.qcMetrics.length > 0) || (flow.cuptestMetrics && flow.cuptestMetrics.length > 0) || flow.qcTable || (flow.extraQcBlocks && flow.extraQcBlocks.length > 0) || flow.qcNotice"
                 class="slide-up-box slide-up-box-2 border border-amber-300 bg-amber-50/50 rounded-2xl p-4 sm:p-5 shadow-2xs"
                 :style="{ animationDelay: (Math.min(flowIdx, 2) * 0.04 + 0.08).toFixed(3) + 's' }">
                 <div class="slide-up-item slide-up-header flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-amber-200">
@@ -5138,8 +5222,24 @@
                   </div>
                   <!-- Action Button QC: Inspect Table Sesuai Batch -->
                   <div class="flex items-center gap-2 flex-wrap">
+                    <template v-if="flow.qcTables && flow.qcTables.length > 0">
+                      <button v-for="(qt, qtIdx) in flow.qcTables" :key="qt.tableName + '-' + qtIdx"
+                        type="button" @click="openInspectQc(qt)"
+                        class="btn-secondary-action inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97"
+                        :title="'Inspect tabel ' + (qt.title || qt.tableName)">
+                        <svg class="w-3.5 h-3.5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                          <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                          <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                          <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                        </svg>
+                        <span class="font-bold">Inspect QC {{ qt.badge }}</span>
+                        <span class="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-amber-600 text-white font-bold">
+                          {{ qt.rows.length }} Baris
+                        </span>
+                      </button>
+                    </template>
                     <button
-                      v-if="flow.qcTable && flow.qcTable.rows?.length > 0 && (!flow.qcSections || flow.qcSections.length === 0 || !flow.qcSections.some(s => s.qcTable))"
+                      v-else-if="flow.qcTable && flow.qcTable.rows?.length > 0 && (!flow.qcSections || flow.qcSections.length === 0 || !flow.qcSections.some(s => s.qcTable))"
                       type="button" @click="openInspectQc(flow)"
                       class="btn-secondary-action inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 rounded-xl transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-97"
                       :title="'Inspect tabel ' + (flow.qcTable.title || flow.qcTable.tableName)">
@@ -5285,6 +5385,81 @@
 
                 <!-- ── FALLBACK FORMAT (JIKA qcSections TIDAK DIDEFINISIKAN) ── -->
                 <template v-else>
+                  <!-- Tabel Per-Mesin & Silo Degassing Analisa Kualitas Kopi Goreng (QC Roasting) -->
+                  <div v-if="flow.qcRoastPerSilo && flow.qcRoastPerSilo.length > 0" class="rounded-xl border border-amber-200/90 bg-white overflow-hidden">
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr class="border-b border-slate-200 bg-slate-50/90 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                            <th class="py-2 px-2.5 whitespace-nowrap">Mesin</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Silo</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">Tgl QC</th>
+                            <th class="py-2 px-2 text-center whitespace-nowrap">Sampel</th>
+                            <th class="py-2 px-2 text-center whitespace-nowrap">Vis/FM</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Warna (QC)</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Kadar Air</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">pH</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Brix</th>
+                            <th class="py-2 px-2 text-right whitespace-nowrap">Wangi</th>
+                            <th class="py-2 px-2 text-right whitespace-nowrap">Pahit</th>
+                            <th class="py-2 px-2 text-right whitespace-nowrap">Asam</th>
+                            <th class="py-2 px-2 text-right whitespace-nowrap">Sepat</th>
+                            <th class="py-2 px-2 text-right whitespace-nowrap">Body</th>
+                            <th class="py-2 px-2 text-center whitespace-nowrap">Bau Asing</th>
+                            <th class="py-2 px-2.5 whitespace-nowrap">PIC QC</th>
+                            <th class="py-2 px-2.5 text-right whitespace-nowrap">Sheet</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                          <tr v-for="(rs, rIdx) in flow.qcRoastPerSilo" :key="rs.tableName + '-' + rs.silo + '-' + rIdx" class="hover:bg-amber-50/35 transition-colors">
+                            <td class="py-2 px-2.5 whitespace-nowrap">
+                              <span class="inline-flex px-2 py-0.5 rounded-md font-mono font-extrabold text-[10.5px] border"
+                                :class="rs.machine === 'PRB' ? 'bg-teal-50 text-teal-900 border-teal-200' : (rs.machine === 'SCL 1' ? 'bg-amber-50 text-amber-950 border-amber-300' : 'bg-indigo-50 text-indigo-900 border-indigo-200')">
+                                {{ rs.machine }}
+                              </span>
+                            </td>
+                            <td class="py-2 px-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">Silo {{ rs.silo }}</td>
+                            <td class="py-2 px-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">{{ rs.tanggal_qc || '-' }}</td>
+                            <td class="py-2 px-2 text-center font-mono text-[11px] text-slate-600 whitespace-nowrap">{{ rs.sample_count }}&times;</td>
+                            <td class="py-2 px-2 text-center whitespace-nowrap">
+                              <span class="inline-flex px-1.5 py-0.5 rounded-md font-bold text-[10.5px] border"
+                                :class="String(rs.visual_fm || '').toUpperCase().includes('NOT') ? 'bg-rose-50 text-rose-800 border-rose-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'">
+                                {{ rs.visual_fm || '-' }}
+                              </span>
+                            </td>
+                            <td class="py-2 px-2.5 text-right font-mono font-extrabold text-slate-900 whitespace-nowrap">{{ rs.warna }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ rs.kadar_air }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ rs.ph }}</td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{{ rs.brix }}</td>
+                            <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.wangi }}</td>
+                            <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.pahit }}</td>
+                            <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.asam }}</td>
+                            <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.sepat }}</td>
+                            <td class="py-2 px-2 text-right font-mono font-semibold text-amber-950 whitespace-nowrap">{{ rs.body }}</td>
+                            <td class="py-2 px-2 text-center font-mono text-[11px] text-slate-700 whitespace-nowrap">{{ rs.bau_asing }}</td>
+                            <td class="py-2 px-2.5 text-[11px] font-semibold text-slate-800 whitespace-nowrap">{{ rs.pic || '-' }}</td>
+                            <td class="py-2 px-2.5 text-right whitespace-nowrap">
+                              <div v-if="rs.sheet_row_start" class="relative inline-flex group">
+                                <a :href="getSheetRowUrl(rs.tableName, rs.sheet_row_start, rs.sheet_row_end)" target="_blank" rel="noopener noreferrer"
+                                  class="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-white border border-slate-300 text-amber-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-amber-500 active:scale-95 no-underline"
+                                  :title="'Buka Sheet ' + rs.machineName + ' baris #' + rs.sheet_row_start + (rs.sheet_row_end && rs.sheet_row_end !== rs.sheet_row_start ? '-' + rs.sheet_row_end : '')"
+                                  :aria-label="'Buka Sheet ' + rs.machineName + ' Silo ' + rs.silo">
+                                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                </a>
+                                <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
+                                  {{ rs.machine }} #{{ rs.sheet_row_start }}<template v-if="rs.sheet_row_end && rs.sheet_row_end !== rs.sheet_row_start">-{{ rs.sheet_row_end }}</template>
+                                </span>
+                              </div>
+                              <span v-else class="text-slate-400">-</span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div class="px-3 py-1.5 bg-amber-50/50 border-t border-amber-200/70 text-[10.5px] text-amber-900/90 font-medium">
+                      Rata-rata dihitung terpisah per mesin &amp; silo degassing tanpa pembulatan (nilai real). Warna diambil dari Colorette 4 (QC).
+                    </div>
+                  </div>
                   <!-- Tabel Per-Truk Analisa Kualitas Biji Kopi Mentah (QC BKM) -->
                   <div v-if="flow.qcBkmRows && flow.qcBkmRows.length > 0" class="rounded-xl border border-amber-200/90 bg-white overflow-hidden">
                     <div class="overflow-x-auto">
@@ -6421,6 +6596,11 @@
                           {{ tbl.label }} (GBB / UPBM)
                         </option>
                       </optgroup>
+                      <optgroup label="── Quality Control (QC) Non-Tower ──">
+                        <option v-for="tbl in tablesByScope('non-tower', 'QC')" :key="tbl.key" :value="tbl.key">
+                          {{ tbl.label }} (QC)
+                        </option>
+                      </optgroup>
                     </template>
                   </select>
                 </div>
@@ -6521,12 +6701,28 @@
           <!-- ══════════════════════════════════════════ -->
           <div v-else-if="ingestionStep === 2">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <p class="clean-hint" style="margin-bottom: 0">
-                Tabel tujuan MySQL: <b>{{ previewTargetInfo }}</b>
-                <span v-if="ingestionTab === 'file' && previewSummary.totalChangesCount > 0" class="ml-1.5 text-slate-500">
-                  &bull; Menampilkan {{ Math.min(filteredPreviewRows.length, previewSummary.previewLimit || 100) }} dari {{ Number(previewSummary.totalChangesCount).toLocaleString('id-ID') }} perubahan terbaru
-                </span>
-              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="clean-hint" style="margin-bottom: 0">
+                  Tabel tujuan MySQL:
+                  <select
+                    v-if="ingestionTab === 'file' && inspectState.data?.siblingTables?.length > 1"
+                    :value="inspectState.data.table"
+                    :disabled="inspectState.loading"
+                    @change="changeUploadTargetTable($event.target.value)"
+                    class="ml-1 px-2.5 py-1 rounded-lg border border-teal-300 bg-teal-50/70 text-teal-950 font-bold text-xs cursor-pointer focus:outline-none focus:border-[#0f625c]"
+                    title="Ubah tabel tujuan jika nama file/sheet tidak spesifik"
+                  >
+                    <option v-for="st in inspectState.data.siblingTables" :key="st.key" :value="st.key">
+                      {{ st.key }} ({{ st.label }})
+                    </option>
+                  </select>
+                  <b v-else>{{ previewTargetInfo }}</b>
+                  <span v-if="ingestionTab === 'file' && inspectState.loading" class="ml-1.5 text-xs font-semibold text-teal-700">Memeriksa ulang...</span>
+                  <span v-else-if="ingestionTab === 'file' && previewSummary.totalChangesCount > 0" class="ml-1.5 text-slate-500">
+                    &bull; Menampilkan {{ Math.min(filteredPreviewRows.length, previewSummary.previewLimit || 100) }} dari {{ Number(previewSummary.totalChangesCount).toLocaleString('id-ID') }} perubahan terbaru
+                  </span>
+                </p>
+              </div>
 
               <!-- Filter Tab Perubahan (Khusus Upload File) -->
               <div v-if="ingestionTab === 'file' && (previewSummary.newCount > 0 || previewSummary.updatedCount > 0)" class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold">
@@ -7501,6 +7697,17 @@
                 class="w-full bg-white border border-stone-200 text-stone-900 placeholder-stone-400 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-[#15803d] shadow-2xs"
               />
             </div>
+            <button
+              v-if="authRole === 'admin'"
+              type="button"
+              @click="goToBackupPage()"
+              class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs shrink-0 border"
+              :class="backupHasRecent ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200' : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300'"
+              :title="backupHasRecent ? 'Backup terbaru (< 24 jam) tersedia — buka halaman Backup & Restore' : 'Belum ada backup 24 jam terakhir — klik untuk membuat backup sebelum menghapus tabel'"
+            >
+              <span class="w-2 h-2 rounded-full shrink-0" :class="backupHasRecent ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+              <span>{{ backupHasRecent ? 'Backup & Restore' : 'Backup Dulu' }}</span>
+            </button>
             <button
               v-if="authRole === 'admin'"
               type="button"

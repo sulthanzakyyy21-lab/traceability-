@@ -58,6 +58,17 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
             reportSyncTableDone(0, 0);
           }
         }
+        if (!isSyncCancelled()) {
+          try {
+            const { syncAllQcRoastingTables } = require('./qcRoastingSyncService');
+            const roastQcRes = await syncAllQcRoastingTables({ force, signal, isCancelled: isSyncCancelled });
+            allResults = allResults.concat(roastQcRes.results || []);
+            totalImported += roastQcRes.imported || 0;
+            totalDuplicates += roastQcRes.duplicates || 0;
+          } catch (rqErr) {
+            if (!isSyncCancelled() && rqErr.name !== 'AbortError') console.error('QC Roasting Sync Error:', rqErr);
+          }
+        }
       }
     }
 

@@ -990,4 +990,122 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
     assert.strictEqual(gbb.qc_bkm_rows.length, 1);
   });
 
+  test('FIX-21: QC Roasting (Analisa Kualitas Kopi Goreng) tanpa pembulatan, pisah per mesin & silo, upload Jan-Nov carry-forward, dan scanner abaikan lompatan 3 batch', async () => {
+    const { truncReal, queryQcRoastingForTrace } = require('../server/services/qcRoastingQueryService');
+    const { sanitizeQcRoastingRow } = require('../server/utils/qcRoastingParser');
+    const { formatQcTrace } = require('../server/services/qcFormatter');
+    const { scanQcRoastingRows } = require('../server/services/scannerQcRoastingEngine');
+
+    // 1. truncReal: TIDAK pernah membulatkan (real truncated, bukan round!)
+    assert.strictEqual(truncReal(10 / 3, 3), '3.333');
+    assert.strictEqual(truncReal(2 / 3, 3), '0.666'); // BUKAN 0.667!
+    assert.strictEqual(truncReal((111.5 + 112.9 + 113.6) / 3, 3), '112.666'); // BUKAN 112.667!
+    assert.strictEqual(truncReal(2.5, 3), '2.5');
+    assert.strictEqual(truncReal(3.0, 3), '3');
+
+    // 2. sanitizeQcRoastingRow: upload manual Jan-Nov dengan carry-forward baris lanjutan + '√' -> 'OK'
+    const ctx = {};
+    const r1 = sanitizeQcRoastingRow([null, '15/06/2026', '5', '1', 'C', '1', '√', 'DR 2', '108,5', '110,2', '2,89', '5,63', '2,12', '2,5', '3', '2,5', '2,5', '2,5', '0', 'OK', null, 'Chelvya'], ctx);
+    assert.strictEqual(r1[1], '2026-06-15');
+    assert.strictEqual(r1[2], 5);
+    assert.strictEqual(r1[6], 'OK');
+    assert.strictEqual(r1[9], 110.2);
+    const r2 = sanitizeQcRoastingRow([null, '', '', '', '', '3', '√', '', '109', '111,8', '3,01', '5,61', '2,10', '2,5', '3', '2,5', '2,5', '2,5', '0', 'OK', null, 'Chelvya'], ctx);
+    assert.strictEqual(r2[1], '2026-06-15', 'Tanggal kosong pada baris lanjutan wajib carry-forward');
+    assert.strictEqual(r2[2], 5, 'Silo kosong pada baris lanjutan wajib carry-forward');
+    assert.strictEqual(r2[3], '1', 'Shift kosong pada baris lanjutan wajib carry-forward');
+    assert.strictEqual(r2[5], 3);
+
+    // 3. queryQcRoastingForTrace: pisah per (Mesin, Silo) + H+1 fallback + zero-rounding
+    const mockDb = {
+      query: async (sql) => {
+        if (String(sql).includes('CREATE TABLE')) return [{}];
+        if (String(sql).includes('qc_roasting_probat')) {
+          return [[
+            { id: 1, sheet_row: 10, tgl_iso: '2026-12-01', tanggal: '01/12/2026', silo_degassing: 5, batch: 1, foreign_matter: 'OK', jenis_produk: 'DR 2', colorette_qc: 108.5, kadar_air: 2.8, ph: 5.61, brix: 2.1, cup_test_wangi: 2.5, cup_test_pahit: 3, cup_test_asam: 2.5, cup_test_sepat: 2.5, cup_test_body: 2.5, cup_test_bau_asing: '0', ttd: 'Gufron' },
+            { id: 2, sheet_row: 11, tgl_iso: '2026-12-01', tanggal: '01/12/2026', silo_degassing: 5, batch: 3, foreign_matter: 'OK', jenis_produk: 'DR 2', colorette_qc: 109.5, kadar_air: 3.1, ph: 5.62, brix: 2.2, cup_test_wangi: 2.5, cup_test_pahit: 3, cup_test_asam: 2.5, cup_test_sepat: 2.5, cup_test_body: 2.5, cup_test_bau_asing: '0', ttd: 'Gufron' },
+          ]];
+        }
+        return [[
+          { id: 3, sheet_row: 40, tgl_iso: '2026-12-02', tanggal: '02/12/2026', silo_degassing: 8, batch: 1, foreign_matter: 'OK', jenis_produk: 'DR 2', colorette_qc: 111.5, kadar_air: 3.0, ph: 5.6, brix: 2.1, cup_test_wangi: 2.5, cup_test_pahit: 3, cup_test_asam: 2.5, cup_test_sepat: 2.5, cup_test_body: 2.5, cup_test_bau_asing: '0', ttd: 'Chelvya' },
+          { id: 4, sheet_row: 41, tgl_iso: '2026-12-02', tanggal: '02/12/2026', silo_degassing: 8, batch: 3, foreign_matter: 'OK', jenis_produk: 'DR 2', colorette_qc: 112.9, kadar_air: 3.0, ph: 5.6, brix: 2.1, cup_test_wangi: 2.5, cup_test_pahit: 3, cup_test_asam: 2.5, cup_test_sepat: 2.5, cup_test_body: 2.5, cup_test_bau_asing: '0', ttd: 'Chelvya' },
+          { id: 5, sheet_row: 42, tgl_iso: '2026-12-02', tanggal: '02/12/2026', silo_degassing: 8, batch: 6, foreign_matter: 'OK', jenis_produk: 'DR 2', colorette_qc: 113.6, kadar_air: 3.0, ph: 5.6, brix: 2.1, cup_test_wangi: 2.5, cup_test_pahit: 3, cup_test_asam: 2.5, cup_test_sepat: 2.5, cup_test_body: 2.5, cup_test_bau_asing: '0', ttd: 'Chelvya' },
+          { id: 6, sheet_row: 43, tgl_iso: '2026-12-02', tanggal: '02/12/2026', silo_degassing: 9, batch: 1, foreign_matter: 'OK', jenis_produk: 'DR 2', colorette_qc: 110, kadar_air: 2.9, ph: 5.7, brix: 2.0, cup_test_wangi: 2.5, cup_test_pahit: 2.5, cup_test_asam: 2.5, cup_test_sepat: 2.5, cup_test_body: 2.5, cup_test_bau_asing: '0', ttd: 'Chelvya' },
+        ]];
+      },
+    };
+    const mockRoastingFlow = {
+      machine_tables: [
+        { table: 'roasting_probat', raw_rows: [{ Tanggal: '01/12/2026', 'Silo Degassing': '5', Batch: '12', 'Mode Goreng': 'DR 2' }] },
+        { table: 'roasting_scolari_1', raw_rows: [
+          { Tanggal: '01/12/2026', 'Silo Degassing': '8', Batch: '24', 'Mode Goreng': 'DR 2' },
+          { Tanggal: '01/12/2026', 'Silo Degassing': '9', Batch: '20', 'Mode Goreng': 'DR 2' },
+        ] },
+      ],
+    };
+    const qcRoast = await queryQcRoastingForTrace(mockRoastingFlow, '02/12/2026 10:00', mockDb);
+    assert.strictEqual(qcRoast.found, true);
+    assert.strictEqual(qcRoast.per_silo.length, 3, 'Harus 3 baris terpisah: PRB S5, SCL 1 S8, SCL 1 S9');
+    assert.strictEqual(qcRoast.per_silo[0].machine, 'PRB');
+    assert.strictEqual(qcRoast.per_silo[0].silo, 5);
+    assert.strictEqual(qcRoast.per_silo[0].warna, '109');
+    assert.strictEqual(qcRoast.per_silo[1].machine, 'SCL 1');
+    assert.strictEqual(qcRoast.per_silo[1].silo, 8);
+    assert.strictEqual(qcRoast.per_silo[1].warna, '112.666', 'Rata-rata SCL 1 S8 tidak boleh dibulatkan menjadi 112.667');
+    assert.strictEqual(qcRoast.per_silo[2].silo, 9);
+    assert.strictEqual(qcRoast.per_silo[2].warna, '110');
+
+    // 4. formatQcTrace mengisi qc_roast_* terpisah per mesin & silo
+    const formatted = formatQcTrace({ roasting: qcRoast });
+    assert.strictEqual(formatted.qc_roast_visual_fm, 'OK');
+    assert.strictEqual(formatted.qc_roast_warna, 'PRB S5: 109 | SCL 1 S8: 112.666 | SCL 1 S9: 110');
+    assert.strictEqual(formatted.qc_roast_pic, 'Gufron, Chelvya');
+
+    // 5. Scanner QC Roasting: abaikan lompatan 3 batch (1, 3, 6, 9, 12) & skip data < 2026-12-01, tetapi tangkap tanggal rusak / silo kosong
+    const mkRow = (tgl, silo, batch, warna) => {
+      const a = new Array(21).fill('');
+      a[0] = 'RST-1'; a[1] = tgl; a[2] = silo; a[3] = '1'; a[4] = 'C'; a[5] = batch;
+      a[6] = 'OK'; a[7] = 'DR 2'; a[9] = warna; a[10] = '3.0'; a[11] = '5.6'; a[12] = '2.1';
+      return a;
+    };
+    const scanRes = scanQcRoastingRows([
+      mkRow('17/09/2026', '5', '1', '110'),    // < 2026-12-01 -> diabaikan!
+      mkRow('03/12/2026', '8', '1', '111'),
+      mkRow('03/12/2026', '8', '3', '112'),
+      mkRow('03/12/2026', '8', '6', '113'),
+      mkRow('03/12/2026', '8', '9', '114'),
+      mkRow('03/12/2026', '', '12', '115'),    // Silo kosong -> error!
+    ], { todayStr: '2026-12-22', hasKeterangan: false });
+    assert.strictEqual(scanRes.totalRowsScanned, 5, 'Baris dummy < 2026-12-01 wajib diabaikan');
+    assert.strictEqual(scanRes.issues.length, 1, 'Lompatan 1->3->6->9->12 tidak boleh dianggap error, hanya silo kosong yang error');
+    assert.strictEqual(scanRes.issues[0].column, 'Silo Degassing');
+
+    // 6. Auto-deteksi CSV dari nama file (Probat vs Scolari 1 vs Scolari 2) + tanggal DD/MM/YYYY tidak terbalik menjadi MM/DD/YYYY
+    const { inspectExcelWorkbook } = require('../server/utils/inspectHelper');
+    const csvBuf = Buffer.from(
+      'Tgl,Silo Deg.,shift,Sampling oleh,Batch,Foreign Matter,Jenis Produk,COLORETTE 4 (R),COLORETTE 4 (QC),Kadar air,pH,Brix,Wangi,Pahit,Asam,Sepat,Body,Bau Asing,Status,TTD\n' +
+      '12/01/2026,8,1,C,1,√,TIC 18,110,"112,5","4,85","6,28","1,18","2,5","2,5",3,"2,5","2,5",0,OK,Chelvya\n'
+    );
+    const inspS1 = inspectExcelWorkbook(csvBuf, null, null, 'ANALISA ROASTING - jan-nov scolari 1.csv');
+    const inspS2 = inspectExcelWorkbook(csvBuf, null, null, 'ANALISA ROASTING - jan-nov scolari 2.csv');
+    const inspPrb = inspectExcelWorkbook(csvBuf, null, null, 'ANALISA ROASTING - jan-nov probat.csv');
+    assert.strictEqual(inspS1.table, 'qc_roasting_scolari_1');
+    assert.strictEqual(inspS2.table, 'qc_roasting_scolari_2');
+    assert.strictEqual(inspPrb.table, 'qc_roasting_probat');
+    assert.strictEqual(inspS1.sampleRows[0].Tgl, '2026-01-12', 'Tanggal CSV DD/MM/YYYY 12/01/2026 wajib jadi 2026-01-12 (bukan 2026-12-01)');
+    assert.strictEqual(inspS1.sampleRows[0]['Foreign Matter'], '√', 'CSV UTF-8 wajib baca simbol √ utuh (bukan mojibake âˆš)');
+    assert.strictEqual(inspS1.siblingTables.length, 3, 'QC Roasting wajib menyediakan 3 opsi sibling mesin');
+
+    // 7. Override manual targetTable & auto-deteksi Tower 1/2 dari prefix Batch A/B (tanpa butuh T1/T2 di nama file)
+    const inspOverride = inspectExcelWorkbook(csvBuf, null, null, 'export.csv', 'qc_roasting_scolari_2');
+    assert.strictEqual(inspOverride.table, 'qc_roasting_scolari_2');
+    const qcDryerCsv = Buffer.from(
+      'Stamp,Batch,Nomor Box,Produk,Tanggal,Jam,Kadar Air (%),Density (g/L),FM,Vis,Warna,Brix (°brix),pH,Floating Particles,Fluidity,Solubility (s),Cup Test Wangi,Cup Test Pahit,Cup Test Asam,Cup Test Body,Cup Test Sepet,Keterangan,TTD\n' +
+      '01/12/2026 08:00,B591/26,1,SIC,01/12/2026,08:00,2.5,250,OK,OK,30,1.2,5.3,0,FF,2.5,2.5,2.5,3,2.5,2.5,-,PIC\n' +
+      '01/12/2026 09:00,B592/26,2,SIC,01/12/2026,09:00,2.4,251,OK,OK,30,1.2,5.3,0,FF,2.5,2.5,2.5,3,2.5,2.5,-,PIC\n'
+    );
+    const inspT2ByBatch = inspectExcelWorkbook(qcDryerCsv, null, null, 'export_generic.csv');
+    assert.strictEqual(inspT2ByBatch.table, 'qc_dryer_t2', 'Prefix Batch B591/26 wajib otomatis deteksi Tower 2 walau nama file generik');
+  });
+
 });

@@ -282,6 +282,10 @@ createApp({
           restoreTarget.value = null;
           restoreConfirmText.value = '';
           await fetchBackups();
+          await refreshAllCounts();
+          if (picSelectedTable.value) {
+            await loadPicTable(picSelectedTable.value, 1);
+          }
         } else {
           backupError.value = data.error || 'Gagal melakukan restore database.';
         }
@@ -5576,6 +5580,9 @@ createApp({
       { key: 'qc_grinding_t2',     label: 'QC Grinding T2',               sheetName: 'Grinding',    flow: 'EXTRACTION',  pic: 'QC', tower: 'Tower 2', count: null },
       { key: 'qc_mesh_t2',         label: 'QC Mesh Test T2',              sheetName: 'Mesh',        flow: 'PACKING',     pic: 'QC', tower: 'Tower 2', count: null },
       { key: 'qc_bkm',             label: 'QC Analisa Biji Kopi Mentah (BKM)', sheetName: 'BKM',  flow: 'INCOMING BAHAN', pic: 'QC', tower: 'Non-Tower', count: null },
+      { key: 'qc_roasting_probat',    label: 'QC Analisa Roasting Probat',    sheetName: 'PROBAT', flow: 'ROASTING', pic: 'QC', tower: 'Non-Tower', count: null },
+      { key: 'qc_roasting_scolari_1', label: 'QC Analisa Roasting Scolari 1', sheetName: 'SCL.1',  flow: 'ROASTING', pic: 'QC', tower: 'Non-Tower', count: null },
+      { key: 'qc_roasting_scolari_2', label: 'QC Analisa Roasting Scolari 2', sheetName: 'SCL.2',  flow: 'ROASTING', pic: 'QC', tower: 'Non-Tower', count: null },
       // PA (Product Assurance) Tower 1 & Tower 2 (8 Tabel)
       { key: 'pa_fwt_t1',          label: 'FWT Tower 1',                  sheetName: 'FWT 1',       flow: 'WATER PROCESS',  pic: 'PA', tower: 'Tower 1', count: null },
       { key: 'pa_fwt_t2',          label: 'FWT Tower 2',                  sheetName: 'FWT T2',      flow: 'WATER PROCESS',  pic: 'PA', tower: 'Tower 2', count: null },
@@ -5667,6 +5674,9 @@ createApp({
         gbb_penerimaan: 'https://docs.google.com/spreadsheets/d/12-KuVWk_kfvv9aM10y8BXrMuPJPiEcEAl8BSaKmHPxk/edit#gid=2004318855',
         gbb_transaksi_keluar: 'https://docs.google.com/spreadsheets/d/12-KuVWk_kfvv9aM10y8BXrMuPJPiEcEAl8BSaKmHPxk/edit#gid=864196862',
         qc_bkm: 'https://docs.google.com/spreadsheets/d/12rRRLU_Dd5J5V2jq0ZMMCl4-4NPj0fWZHs_jgQBbfU0/edit#gid=539132054',
+        qc_roasting_probat: 'https://docs.google.com/spreadsheets/d/1BigAuiRflWJJJZ1w1785MeHvSpltFpzAFpjE-x2MbXc/edit#gid=0',
+        qc_roasting_scolari_1: 'https://docs.google.com/spreadsheets/d/1BigAuiRflWJJJZ1w1785MeHvSpltFpzAFpjE-x2MbXc/edit#gid=261625234',
+        qc_roasting_scolari_2: 'https://docs.google.com/spreadsheets/d/1BigAuiRflWJJJZ1w1785MeHvSpltFpzAFpjE-x2MbXc/edit#gid=1341865266',
       };
       if (PROD_SHEETS[key]) return PROD_SHEETS[key];
       const PA_GIDS = { pa_fwt_t1: '0', pa_fwt_t2: '547010875', pa_cip_t1: '1098252307', pa_cip_t2: '421463944', pa_emp_t1: '1510652778', pa_emp_t2: '566601296', pa_abe_t1: '1253124175', pa_abe_t2: '590380202' };
@@ -6627,6 +6637,33 @@ createApp({
       }
     }
 
+    async function changeUploadTargetTable(newTableKey) {
+      if (!inspectState.file || !newTableKey || newTableKey === inspectState.data?.table) return;
+      inspectState.loading = true;
+      inspectState.error = '';
+      try {
+        const fd = new FormData();
+        fd.append('file', inspectState.file);
+        fd.append('targetTable', newTableKey);
+        const res = await fetch('/api/import/inspect', {
+          method: 'POST',
+          headers: { ...(window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {}) },
+          body: fd,
+        });
+        const data = await res.json();
+        if (data.detected && data.valid !== false) {
+          inspectState.data = data;
+          goToInspectPreview();
+        } else {
+          inspectState.error = data.warning || data.message || data.error || 'Gagal mengganti tabel tujuan.';
+        }
+      } catch (err) {
+        inspectState.error = 'Gagal memeriksa ulang tabel tujuan: ' + err.message;
+      } finally {
+        inspectState.loading = false;
+      }
+    }
+
     function resetAutoInspect() {
       inspectState.file = null;
       inspectState.fileName = '';
@@ -6709,6 +6746,10 @@ createApp({
             await loadPicTable(target, 1);
           }
           alert(data.message || `Tabel ${label} berhasil dikosongkan.`);
+        } else if (data.requireBackup) {
+          if (confirm(`⚠️ ${data.message || 'Wajib membuat backup terlebih dahulu sebelum menghapus tabel.'}\n\nBuka halaman Backup & Restore sekarang?`)) {
+            goToBackupPage();
+          }
         } else {
           alert('Gagal menghapus data tabel: ' + (data.error || 'Terjadi kesalahan'));
         }
@@ -6716,6 +6757,15 @@ createApp({
         alert('Gagal menghapus data tabel: ' + err.message);
       }
     }
+
+    function goToBackupPage() {
+      openAllSheetsModal.value = false;
+      activeTab.value = 'backup';
+      fetchBackups();
+    }
+    watch(openAllSheetsModal, (isOpen) => {
+      if (isOpen && authRole.value === 'admin') fetchBackups();
+    });
 
     async function clearAllTables() {
       if (authRole.value !== 'admin') {
@@ -6748,6 +6798,10 @@ createApp({
             await loadPicTable(picSelectedTable.value, 1);
           }
           alert(data.message || `Seluruh data pada ${targetKeys.length} tabel berhasil dikosongkan.`);
+        } else if (data.requireBackup) {
+          if (confirm(`⚠️ ${data.message || 'Wajib membuat backup terlebih dahulu sebelum menghapus tabel.'}\n\nBuka halaman Backup & Restore sekarang?`)) {
+            goToBackupPage();
+          }
         } else {
           alert('Gagal menghapus tabel: ' + (data.error || 'Terjadi kesalahan'));
         }
@@ -7828,6 +7882,7 @@ createApp({
       setIngestionTab,
       downloadTemplate,
       goToInspectPreview,
+      changeUploadTargetTable,
       goToSheetPreview,
       goToManualPreview,
       executeConfirmedIngestion,
@@ -8041,6 +8096,7 @@ createApp({
       getSheetRowUrl,
       clearTable,
       clearAllTables,
+      goToBackupPage,
       isClearingAll,
       deleteTableRow,
       doTrace,

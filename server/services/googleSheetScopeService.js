@@ -17,7 +17,7 @@ function computeExpectedSyncCount(division = 'all', tower = 'all') {
   if (division === 'all' || division === 'qc') {
     const towers = (activeTower === 'all' || activeTower === 'both') ? ['1', '2'] : ((activeTower === '1' || activeTower === '2') ? [activeTower] : []);
     for (const t of towers) count += (QC_TABLES_BY_TOWER[t] || []).length;
-    if (['all', 'both', 'non-tower', 'nontower'].includes(activeTower) || division === 'qc') count += 1;
+    if (['all', 'both', 'non-tower', 'nontower'].includes(activeTower) || division === 'qc') count += 4;
   }
   if (division === 'all' || division === 'pa') {
     for (const meta of Object.values(PA_TABLE_METADATA)) {
@@ -70,8 +70,10 @@ async function hasEmptyTablesInScope(division, tower) {
         }
       }
       if (['all', 'both', 'non-tower', 'nontower'].includes(activeTower) || division === 'qc') {
-        const [r] = await pool.query('SELECT 1 FROM `qc_bkm` LIMIT 1');
-        if (r.length === 0) return true;
+        for (const ntQc of ['qc_bkm', 'qc_roasting_probat', 'qc_roasting_scolari_1', 'qc_roasting_scolari_2']) {
+          const [r] = await pool.query(`SELECT 1 FROM \`${ntQc}\` LIMIT 1`);
+          if (r.length === 0) return true;
+        }
       }
     }
     if (division === 'all' || division === 'pa') {
