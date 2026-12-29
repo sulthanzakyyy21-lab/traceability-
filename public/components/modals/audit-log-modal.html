@@ -1,4 +1,4 @@
-    <!-- ── MODAL: REKAM JEJAK AUDIT & AKTIVITAS SISTEM (KHUSUS SUPER ADMIN) ── -->
+    <!-- ── MODAL: REKAM JEJAK AUDIT & AKTIVITAS SISTEM (KHUSUS ADMIN) ── -->
     <teleport to="body">
       <div
         v-if="isAuditLogModalOpen && isAdmin"
@@ -19,7 +19,7 @@
                 <div class="flex items-center gap-2 flex-wrap">
                   <h3 class="text-base font-extrabold text-slate-900 tracking-tight">Jejak Audit &amp; Integritas Data</h3>
                   <span class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                    Khusus Super Admin
+                    Khusus Admin
                   </span>
                   <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>

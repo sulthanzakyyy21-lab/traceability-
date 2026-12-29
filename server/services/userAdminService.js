@@ -42,7 +42,7 @@ async function resetUserPasswordByAdmin({ targetUserId, newPassword, actingUserI
       recordId: String(id),
       beforeData: { id: target.id, username: target.username, role: target.role },
       afterData: { id: target.id, username: target.username, password_reset: true },
-      reason: `Reset kata sandi akun @${target.username} oleh Super Admin @${actingUsername}`,
+      reason: `Reset kata sandi akun @${target.username} oleh Admin @${actingUsername}`,
       ipAddress: ipAddress || null,
     });
 
@@ -77,7 +77,7 @@ async function deleteUserByAdmin({ targetUserId, actingUserId, actingUsername, i
     if (target.role === 'admin' && target.is_active) {
       const [[adm]] = await conn.query("SELECT COUNT(*) AS cnt FROM `users` WHERE role = 'admin' AND is_active = 1");
       if (Number(adm?.cnt || 0) <= 1) {
-        throw httpErr(400, 'Tidak dapat menghapus satu-satunya akun Super Admin aktif.');
+        throw httpErr(400, 'Tidak dapat menghapus satu-satunya akun Admin aktif.');
       }
     }
 
@@ -101,7 +101,7 @@ async function deleteUserByAdmin({ targetUserId, actingUserId, actingUsername, i
       recordId: String(id),
       beforeData: target,
       afterData: null,
-      reason: `Hapus akun @${target.username} (${target.role}) oleh Super Admin @${actingUsername}`,
+      reason: `Hapus akun @${target.username} (${target.role}) oleh Admin @${actingUsername}`,
       ipAddress: ipAddress || null,
     });
 

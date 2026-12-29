@@ -10,13 +10,16 @@ async function syncRmwDivision(allResults, cancelOpts = {}) {
   reportSyncTableStart('gbb_penerimaan', 'Penerimaan Kopi Mentah & Pengeluaran UPBM (GBB)', 'RMW');
   try {
     const gbbRes = await syncGbbData();
-    allResults.push({ table: 'gbb_penerimaan', label: 'Penerimaan Kopi Mentah', pic: 'RMW', tower: 'Non-Tower', imported: gbbRes.insertedPenerimaan || 0, duplicates: 0, message: 'Sinkronisasi GBB Penerimaan berhasil.', success: true });
+    const okIn = !gbbRes.errorPenerimaan;
+    const okOut = !gbbRes.errorKeluar;
+    allResults.push({ table: 'gbb_penerimaan', label: 'Penerimaan Kopi Mentah', pic: 'RMW', tower: 'Non-Tower', imported: gbbRes.insertedPenerimaan || 0, duplicates: 0, message: gbbRes.errorPenerimaan || 'Sinkronisasi GBB Penerimaan berhasil.', success: okIn });
     reportSyncTableDone(gbbRes.insertedPenerimaan || 0, 0);
     reportSyncTableStart('gbb_transaksi_keluar', 'Pengeluaran ke UPBM', 'RMW');
-    allResults.push({ table: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM', pic: 'RMW', tower: 'Non-Tower', imported: gbbRes.insertedKeluar || 0, duplicates: 0, message: 'Sinkronisasi GBB Pengeluaran berhasil.', success: true });
+    allResults.push({ table: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM', pic: 'RMW', tower: 'Non-Tower', imported: gbbRes.insertedKeluar || 0, duplicates: 0, message: gbbRes.errorKeluar || 'Sinkronisasi GBB Pengeluaran berhasil.', success: okOut });
     reportSyncTableDone(gbbRes.insertedKeluar || 0, 0);
     imported += (gbbRes.insertedPenerimaan || 0) + (gbbRes.insertedKeluar || 0);
   } catch (rmwErr) {
+    console.error('[RMW Sync] GBB gagal:', rmwErr.message);
     allResults.push({ table: 'gbb_penerimaan', label: 'Penerimaan Kopi Mentah', pic: 'RMW', tower: 'Non-Tower', imported: 0, duplicates: 0, message: rmwErr.message, success: false });
     allResults.push({ table: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM', pic: 'RMW', tower: 'Non-Tower', imported: 0, duplicates: 0, message: rmwErr.message, success: false });
     reportSyncTableDone(0, 0);

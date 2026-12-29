@@ -1,3 +1,4 @@
+const { GBB_IN_LIMITS, GBB_OUT_LIMITS, firstLine, sanitizeGbbRow } = require('./gbbCellSanitizer');
 const FORMULA_ERR_RE = /^#(REF|N\/A|VALUE|NAME|DIV\/0|NUM|NULL|ERROR)[!?]?$/i;
 
 function normalizeHeader(h) {
@@ -124,9 +125,9 @@ function parseGbbInboundRows(rows) {
   const validRows = [], sheetNums = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    const idLot = r ? cleanStr(cell(r, 'id_lot')) : null;
+    const idLot = r ? firstLine(cleanStr(cell(r, 'id_lot'))) : null;
     if (!idLot) continue;
-    validRows.push([
+    validRows.push(sanitizeGbbRow([
       idLot, excelDateToISO(cell(r, 'tanggal_masuk')), cleanStr(cell(r, 'gudang')),
       cleanStr(cell(r, 'id_lokasi')), cleanStr(cell(r, 'no_lot')), cleanStr(cell(r, 'jenis_kopi')),
       cleanStr(cell(r, 'kadar_air')), cleanStr(cell(r, 'no_pol')), cleanStr(cell(r, 'supplier')),
@@ -135,7 +136,7 @@ function parseGbbInboundRows(rows) {
       parseDecSafe(cell(r, 'berat_netto')), cleanStr(cell(r, 'no_po')),
       cleanStr(cell(r, 'surat_jalan')), cleanStr(cell(r, 'status_mutu')),
       cleanStr(cell(r, 'keterangan')), cleanStr(cell(r, 'pic_rmw')),
-    ]);
+    ], GBB_IN_COLS, GBB_IN_LIMITS));
     sheetNums.push(i + 1);
   }
   return { validRows, sheetNums };
@@ -148,16 +149,16 @@ function parseGbbOutboundRows(rows) {
   const validRows = [], sheetNums = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    const idKeluar = r ? cleanStr(cell(r, 'id_keluar')) : null;
+    const idKeluar = r ? firstLine(cleanStr(cell(r, 'id_keluar'))) : null;
     if (!idKeluar) continue;
-    validRows.push([
+    validRows.push(sanitizeGbbRow([
       idKeluar, cleanStr(cell(r, 'id_permintaan')), excelDateToISO(cell(r, 'tanggal_keluar')),
       excelTimeToHHMMSS(cell(r, 'jam_keluar')), cleanStr(cell(r, 'shift_keluar')),
       cleanStr(cell(r, 'id_lot')), cleanStr(cell(r, 'id_lokasi')), cleanStr(cell(r, 'no_palet')),
       cleanStr(cell(r, 'jenis_kopi')), parseIntSafe(cell(r, 'karung_keluar')),
       parseDecSafe(cell(r, 'kg_keluar')), cleanStr(cell(r, 'status_fifo')),
       cleanStr(cell(r, 'tujuan')), cleanStr(cell(r, 'komposisi')),
-    ]);
+    ], GBB_OUT_COLS, GBB_OUT_LIMITS));
     sheetNums.push(i + 1);
   }
   return { validRows, sheetNums };

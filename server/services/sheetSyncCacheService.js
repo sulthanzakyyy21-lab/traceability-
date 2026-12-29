@@ -1,6 +1,7 @@
 const pool = require('../db');
 const { getProdAccessToken } = require('./prodGoogleAuthService');
 const { getQcAccessToken } = require('./qcGoogleAuthService');
+const { retryableFetch } = require('../utils/fetchWithRetry');
 
 let metaTableReady = false;
 
@@ -20,10 +21,11 @@ async function getDriveModifiedTime(sheetId, isQc = false, signal = undefined, t
   try {
     const token = tokenOverride || (isQc ? await getQcAccessToken() : await getProdAccessToken());
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sheetId)}?fields=modifiedTime&supportsAllDrives=true&includeItemsFromAllDrives=true`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal,
-    });
+    const res = await retryableFetch(
+      url,
+      { headers: { Authorization: `Bearer ${token}` }, signal },
+      { maxAttempts: 3, baseDelayMs: 1000, label: `Drive metadata [${sheetId}]` }
+    );
     if (!res.ok) return null;
     const data = await res.json();
     return data?.modifiedTime ? String(data.modifiedTime) : null;

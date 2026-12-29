@@ -1,42 +1,40 @@
 <template id="division-workspace-template">
   <div class="space-y-6 no-print slow-smooth-entrance">
-    <!-- Header & Department Filter -->
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">Pemeriksaan Departemen</h1>
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border" :class="deptBadgeClass(selectedDept)">
-            {{ selectedDept.toUpperCase() }}
-          </span>
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border" :class="isManager ? 'bg-[#0f625c] text-white border-[#0f625c]' : deptBadgeClass(actor.role)">
-            Akun: {{ actor.full_name }} ({{ isManager ? 'MANAGER · SEMUA DIVISI' : (actor.role.toUpperCase() + (actor.job_level ? ' · ' + actor.job_level.toUpperCase() : '')) }})
-          </span>
-        </div>
-        <p class="text-xs text-slate-500 mt-1">
-          Staff &amp; SPV memeriksa blok bukti &amp; mengisi parameter lapangan lalu mengajukan ke Manager. Manager mencakup <strong>seluruh divisi</strong> dan dapat melakukan checklist persetujuan satu per satu untuk setiap divisi.
-        </p>
-      </div>
-
-      <!-- Segmented Control 5 Departemen (Super Admin & Manager Semua Divisi) -->
-      <div v-if="canSwitchAllDepts" class="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/75 shrink-0">
-        <button
-          v-for="d in depts"
-          :key="d.key"
-          type="button"
-          @click="selectedDept = d.key; showReturnBox = false"
-          class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
-          :class="selectedDept === d.key ? 'bg-white text-[#0f625c] shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
-        >
-          <span>{{ d.label }}</span>
-          <span v-if="deptStatusFor(d.key)?.completed" class="text-emerald-600 font-black text-[11px]" title="Divisi selesai disetujui">✓</span>
-          <span v-else-if="deptStatusFor(d.key)?.canApprove" class="w-2 h-2 rounded-full bg-amber-500" title="Siap disetujui Manager"></span>
-          <span v-else-if="actor.role === d.key && !isManager" class="w-1.5 h-1.5 rounded-full" :class="deptDotClass(d.key)" title="Departemen akun Anda"></span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Work Order Context Bar (Sinkron 2 Arah dengan Pelacakan & Form F/QC/01.030) -->
+    <!-- Header & Work Order Context Bar (1 Container Terpadu) -->
     <section class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+      <!-- Baris 1: Judul Halaman, Identitas Akun & Switcher Departemen -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">Pemeriksaan Departemen</h1>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border" :class="deptBadgeClass(selectedDept)">
+              {{ selectedDept.toUpperCase() }}
+            </span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border" :class="isManager ? 'bg-[#0f625c] text-white border-[#0f625c]' : deptBadgeClass(actor.role)">
+              Akun: {{ actor.full_name }} ({{ isManager ? 'MANAGER · SEMUA DIVISI' : (actor.role.toUpperCase() + (actor.job_level ? ' · ' + actor.job_level.toUpperCase() : '')) }})
+            </span>
+          </div>
+        </div>
+
+        <!-- Segmented Control 5 Departemen (Admin & Manager Semua Divisi) -->
+        <div v-if="canSwitchAllDepts" class="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 shrink-0">
+          <button
+            v-for="d in depts"
+            :key="d.key"
+            type="button"
+            @click="selectedDept = d.key; showReturnBox = false"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
+            :class="selectedDept === d.key ? 'bg-white text-[#0f625c] shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+          >
+            <span>{{ d.label }}</span>
+            <span v-if="deptStatusFor(d.key)?.completed" class="text-emerald-600 font-black text-[11px]" title="Divisi selesai disetujui">✓</span>
+            <span v-else-if="deptStatusFor(d.key)?.canApprove" class="w-2 h-2 rounded-full bg-amber-500" title="Siap disetujui Manager"></span>
+            <span v-else-if="actor.role === d.key && !isManager" class="w-1.5 h-1.5 rounded-full" :class="deptDotClass(d.key)" title="Departemen akun Anda"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Baris 2: Work Order Selector & Tombol Pintas -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <!-- Kiri: Work Order Selector (Terkunci ke Daftar WO Resmi) -->
         <div class="flex flex-wrap items-center gap-2.5 text-xs min-w-0">
@@ -121,48 +119,60 @@
         <span>Pilih <strong>Work Order</strong> pada dropdown di atas untuk memuat daftar kerja pemeriksaan departemen. Pilihan otomatis sinkron dengan Pelacakan Alur Batch &amp; Form F/QC/01.030.</span>
       </div>
 
-      <!-- Ringkasan Progres Batch -->
-      <div v-if="loaded && summary" class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs">
-        <div class="font-bold text-slate-900">
-          Batch <span class="font-mono text-[#0f625c]">{{ loaded.batch }}</span> &middot; Tahun {{ loaded.tahun }} &middot; Tower {{ loaded.tower }}
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span
-            v-for="d in activeDivisionsWithData"
-            :key="d.role"
-            class="px-2.5 py-0.5 rounded-full font-bold border"
-            :class="d.completed
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : (d.readyForManager ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200')"
-          >
-            {{ d.label }}: {{ d.completed ? '✓ Selesai' : (d.readyForManager ? 'Menunggu Manager' : d.verifiedCount + '/' + d.totalAvailable) }}
+      <!-- Ringkasan Progres Batch (Fokus Per-Role) -->
+      <div v-if="loaded && summary" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 text-xs">
+        <!-- Mode Admin / Manager / Viewer: Ringkasan Total Agregat -->
+        <template v-if="canSwitchAllDepts || !activeDeptStatus">
+          <span class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            {{ summary.approvedCount }}/{{ summary.eligibleBlocks }} Disetujui Manager
           </span>
-          <span class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800">{{ summary.approvedCount }}/{{ summary.eligibleBlocks }} Disetujui Manager</span>
-          <span v-if="summary.pendingManagerCount" class="px-2.5 py-0.5 rounded-full font-bold bg-amber-50 text-amber-800">{{ summary.pendingManagerCount }} Menunggu Manager</span>
-          <span v-if="summary.returnedCount" class="px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-800">{{ summary.returnedCount }} Dikembalikan</span>
-          <span v-if="summary.unmappedCount" class="px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600">{{ summary.unmappedCount }} Belum Bisa Disetujui (SOP)</span>
+          <span v-if="summary.pendingManagerCount" class="px-2.5 py-0.5 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            {{ summary.pendingManagerCount }} Menunggu Manager
+          </span>
+          <span v-if="summary.returnedCount" class="px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-800 border border-rose-200">
+            {{ summary.returnedCount }} Dikembalikan
+          </span>
+        </template>
+
+        <!-- Mode User Divisi (Staff / SPV): Hanya Progres Divisinya Sendiri + Parameter Lapangan -->
+        <template v-else>
           <span
-            v-if="isAdmin || isManager || isPa"
+            v-if="activeDeptStatus.totalAvailable > 0"
+            class="px-2.5 py-0.5 rounded-full font-bold border"
+            :class="activeDeptStatus.completed
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : (activeDeptStatus.readyForManager ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-700 border-slate-200')"
+          >
+            Progres {{ activeDeptStatus.label }}: {{ activeDeptStatus.completed ? '✓ Selesai' : (activeDeptStatus.readyForManager ? 'Menunggu Manager' : activeDeptStatus.verifiedCount + '/' + activeDeptStatus.totalAvailable) }}
+          </span>
+          <span
+            v-if="activeDeptStatus.returnedCount > 0"
+            class="px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-800 border border-rose-200"
+          >
+            {{ activeDeptStatus.returnedCount }} Dikembalikan
+          </span>
+          <span
+            v-if="isPa"
             class="px-2.5 py-0.5 rounded-full font-bold border"
             :class="auditVerification?.status_pa === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
           >
             PA Lye: {{ auditVerification?.status_pa === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.konsentrasi_lye ? 'Draft' : 'Belum Diisi') }}
           </span>
           <span
-            v-if="isAdmin || isManager || isProduksi"
+            v-if="isProduksi"
             class="px-2.5 py-0.5 rounded-full font-bold border"
             :class="auditVerification?.status_produksi === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
           >
             Produksi Helper: {{ auditVerification?.status_produksi === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.helper_packing ? 'Draft' : 'Belum Diisi') }}
           </span>
           <span
-            v-if="isAdmin || isManager || isQc"
+            v-if="isQc"
             class="px-2.5 py-0.5 rounded-full font-bold border"
             :class="auditVerification?.status_qc === 'verified' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
           >
             QC CoA: {{ auditVerification?.status_qc === 'verified' ? 'Terkonfirmasi ✓' : (auditVerification?.no_coa ? 'Draft' : 'Belum Diisi') }}
           </span>
-        </div>
+        </template>
       </div>
     </section>
 
@@ -338,29 +348,19 @@
           :class="focusUnit === s.id ? 'border-[#0f625c] ring-2 ring-[#0f625c]/15' : 'border-slate-200/90'"
         >
           <!-- Baris Judul + Status Terpisah -->
-          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div class="space-y-1.5 min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700">{{ s.flowNumber }}</span>
-                <h2 class="text-sm font-extrabold text-slate-900">{{ s.flowTitle }} &middot; PIC {{ s.role.toUpperCase() }}</h2>
-              </div>
-              <div class="flex items-center gap-2 flex-wrap text-[11.5px]">
-                <span class="px-2.5 py-0.5 rounded-full font-bold" :class="dataBadgeClass(s.dataStatus)">
-                  Data: {{ dataLabels[s.dataStatus] || s.dataStatus }}
-                </span>
-                <span class="px-2.5 py-0.5 rounded-full font-bold" :class="reviewBadgeClass(s.status)">
-                  Pemeriksaan: {{ reviewLabels[s.status] || s.status }}
-                </span>
-              </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700">{{ s.flowNumber }}</span>
+              <h2 class="text-sm font-extrabold text-slate-900">{{ s.flowTitle }} &middot; PIC {{ s.role.toUpperCase() }}</h2>
             </div>
-
-            <button
-              type="button"
-              @click="openInFullTrace(s.clusterKey)"
-              class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition active:scale-95 shrink-0"
-            >
-              Lihat di {{ s.flowNumber }}
-            </button>
+            <div class="flex items-center gap-2 flex-wrap text-[11.5px]">
+              <span class="px-2.5 py-0.5 rounded-full font-bold" :class="dataBadgeClass(s.dataStatus)">
+                Data: {{ dataLabels[s.dataStatus] || s.dataStatus }}
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full font-bold" :class="reviewBadgeClass(s.status)">
+                Pemeriksaan: {{ reviewLabels[s.status] || s.status }}
+              </span>
+            </div>
           </div>
 
           <!-- Info Keterkaitan SOP / Persetujuan / Pengembalian -->
@@ -382,7 +382,6 @@
             <div class="flex items-center justify-between flex-wrap gap-2">
               <div class="flex items-center gap-2">
                 <span class="font-extrabold text-slate-900">Parameter Lapangan: CoA &amp; Verifikasi Kendaraan Pengiriman</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">Wewenang QC</span>
               </div>
               <span class="text-[10.5px] font-mono text-slate-500">Dokumen: CoA/IC/SJA-SKD</span>
             </div>
@@ -483,7 +482,6 @@
             <div class="flex items-center justify-between flex-wrap gap-2">
               <div class="flex items-center gap-2">
                 <span class="font-extrabold text-slate-900">Parameter Lapangan: Konsentrasi Lye (Sanitasi CIP)</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">Wewenang PA</span>
               </div>
               <span class="text-[10.5px] text-slate-500">Standar: 3% &middot; Sinkron ke 5 Titik CIP</span>
             </div>
@@ -555,7 +553,6 @@
             <div class="flex items-center justify-between flex-wrap gap-2">
               <div class="flex items-center gap-2">
                 <span class="font-extrabold text-slate-900">Parameter Lapangan: Nama Helper Packing</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">Wewenang Produksi</span>
               </div>
               <span class="text-[10.5px] text-slate-500">Operator Packing: <strong class="text-slate-700">{{ packingOperator || 'Data tidak ditemukan' }}</strong></span>
             </div>
@@ -627,7 +624,6 @@
             <div class="flex items-center justify-between flex-wrap gap-2">
               <div class="flex items-center gap-2">
                 <span class="font-extrabold text-slate-900">Input Manual PIC</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border" :class="deptBadgeClass(s.role)">Wewenang {{ s.role.toUpperCase() }}</span>
               </div>
               <span class="text-[10.5px] text-slate-500">Otomatis sinkron ke Form F/QC/01.030 &amp; Excel</span>
             </div>
@@ -665,28 +661,36 @@
             </div>
           </div>
 
-          <!-- Bukti Sumber MySQL (Hanya milik departemen akun aktif) -->
-          <details v-if="s.rows?.length" class="pt-1">
-            <summary class="cursor-pointer text-xs font-bold text-[#0f625c] hover:underline">
-              Periksa {{ s.rows.length }} baris bukti sumber MySQL
-            </summary>
-            <div class="mt-3 overflow-auto max-h-80 border border-slate-200 rounded-xl">
-              <table class="w-full text-left border-collapse text-[11.5px]">
-                <thead class="bg-slate-50 sticky top-0 border-b border-slate-200">
-                  <tr>
-                    <th v-for="col in Object.keys(s.rows[0])" :key="col" class="px-3 py-2 font-bold text-slate-600 whitespace-nowrap">{{ col }}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-for="(row, i) in s.rows" :key="i" class="hover:bg-slate-50/70">
-                    <td v-for="col in Object.keys(s.rows[0])" :key="col" class="px-3 py-2 whitespace-nowrap font-mono text-slate-800">
-                      {{ row[col] === null || row[col] === '' ? 'Data tidak ditemukan' : row[col] }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </details>
+          <!-- Tombol Inspect (Seragam 1-to-1 dengan Batch Traceability) -->
+          <div v-if="getBlockInspectButtons(s).length" class="pt-1 flex flex-wrap items-center gap-2">
+            <button
+              v-for="btn in getBlockInspectButtons(s)"
+              :key="btn.key"
+              type="button"
+              :disabled="btn.disabled"
+              @click="!btn.disabled && $emit('inspect-item', btn)"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-2xs"
+              :class="btn.disabled
+                ? 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+                : 'border-slate-200 bg-white hover:bg-teal-50/70 hover:border-[#0f625c]/40 text-slate-800 hover:text-[#0f625c] cursor-pointer active:scale-95'"
+              :title="btn.disabled ? (btn.label + ' — Data tidak ditemukan di database') : ('Buka ' + btn.label + ' di pop-up modal')"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" :class="btn.disabled ? 'text-slate-400' : 'text-[#0f625c]'" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="3" y1="9" x2="21" y2="9"></line>
+                <line x1="9" y1="21" x2="9" y2="9"></line>
+              </svg>
+              <span>{{ btn.label }}</span>
+              <span
+                class="text-[10px] font-mono px-1.5 py-0.5 rounded-md border font-bold"
+                :class="btn.disabled
+                  ? 'bg-slate-100 text-slate-400 border-slate-200'
+                  : 'bg-slate-50 text-[#0f625c] border-slate-200/90'"
+              >
+                {{ btn.badge }}
+              </span>
+            </button>
+          </div>
           <div v-else-if="s.role !== actor.role" class="text-[11.5px] text-slate-500">
             Rincian baris sumber departemen lain dilihat melalui tampilan <strong>Traceability Lengkap</strong>; pemeriksaan/persetujuan hanya oleh pemilik departemen {{ s.role.toUpperCase() }}.
           </div>

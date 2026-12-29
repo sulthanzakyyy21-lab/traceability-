@@ -1,17 +1,81 @@
-    <!-- ── UNIFIED INSPECTOR POP-UP MODAL (TERANG BERWARNA BIRU CLEAN, UKURAN PAS & DITENGAH LAYAR) ── -->
+    <!-- ── UNIFIED INSPECTOR POP-UP MODAL ── -->
     <teleport to="body">
     <div
       v-if="activeInspectModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/15 no-print transition-all overflow-y-auto"
-      :class="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'p-1.5 sm:p-2.5' : 'p-4 sm:p-6 md:p-8'"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/25 no-print transition-all overflow-y-auto"
+      :class="activeInspectModal.columns || ['cip', 'cop', 'emp_internal', 'emp_external', 'abe'].includes(activeInspectModal.type) || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'p-1.5 sm:p-2.5' : 'p-4 sm:p-6 md:p-8'"
       @click.self="closeInspectModal"
     >
       <div
-        class="bg-white border border-slate-200/90 rounded-2xl shadow-2xl w-full flex flex-col overflow-hidden text-slate-800 my-auto"
-        :class="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'max-w-[98vw] max-h-[93vh]' : 'max-w-5xl xl:max-w-6xl max-h-[82vh]'"
+        class="bg-white border border-neutral-200 rounded-xl shadow-2xl w-full flex flex-col overflow-hidden text-neutral-900 my-auto"
+        :class="activeInspectModal.columns || ['cip', 'cop', 'emp_internal', 'emp_external', 'abe'].includes(activeInspectModal.type) || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'max-w-[98vw] max-h-[93vh]' : 'max-w-5xl xl:max-w-6xl max-h-[82vh]'"
       >
-        <!-- Header Inspector (1 Baris Padat untuk Tabel Data, Tetap Lengkap untuk Checklist) -->
+        <!-- Header Khusus PA Checklist (1 Baris Padat, Monokrom Hitam-Putih, Tanpa Elemen Filler) -->
         <div
+          v-if="['cip', 'cop', 'emp_internal', 'emp_external', 'abe'].includes(activeInspectModal.type)"
+          class="px-3 py-2 bg-white border-b border-neutral-200 flex items-center justify-between gap-2 shrink-0 flex-wrap sm:flex-nowrap"
+        >
+          <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+            <h3 class="text-xs sm:text-sm font-bold text-neutral-900 tracking-tight truncate">
+              {{ activeInspectModal.title }}
+            </h3>
+            <span class="text-[11px] font-mono text-neutral-500 truncate">
+              <template v-if="activeInspectModal.tableName">{{ activeInspectModal.tableName }}</template>
+              <template v-if="activeInspectModal.refForm"> &middot; {{ activeInspectModal.refForm }}</template>
+              <template v-if="activeInspectModal.latestCipDate && activeInspectModal.latestCipDate !== '-'"> &middot; {{ activeInspectModal.latestCipDate }}</template>
+              <template v-else-if="activeInspectModal.sessionDate && activeInspectModal.sessionDate !== '-'"> &middot; {{ activeInspectModal.sessionDate }}</template>
+              <template v-if="activeInspectModal.type === 'cip' || activeInspectModal.type === 'cop'"> &middot; {{ activeInspectModal.recordedItems }}/{{ activeInspectModal.totalItems }} Titik</template>
+              <template v-else> &middot; {{ activeInspectModal.totalItems }} Titik</template>
+              <template v-if="activeInspectModal.type === 'abe' && activeInspectModal.waktuTeam && activeInspectModal.waktuTeam !== '-'"> &middot; {{ activeInspectModal.waktuTeam }}</template>
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div class="relative flex items-center">
+              <input
+                type="text"
+                v-model="inspectSearchInput"
+                placeholder="Cari..."
+                class="w-36 sm:w-44 bg-white border border-neutral-300 rounded-md px-2.5 py-1 text-[11px] text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-neutral-800"
+              />
+              <button
+                v-if="inspectSearchInput"
+                type="button"
+                @click="inspectSearchInput = ''; inspectSearchQuery = ''"
+                class="absolute right-1.5 text-xs text-neutral-400 hover:text-neutral-900 cursor-pointer px-0.5"
+                title="Bersihkan pencarian"
+              >&times;</button>
+            </div>
+
+            <a
+              v-if="inspectSheetLink.url"
+              :href="inspectSheetLink.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-neutral-100 text-neutral-800 border border-neutral-300 text-[11px] font-semibold rounded-md transition-colors cursor-pointer no-underline shrink-0"
+              :title="inspectSheetLink.rowNum ? 'Buka Google Sheets baris #' + inspectSheetLink.rowNum : 'Buka Google Sheets'"
+            >
+              <span>Sheet</span>
+              <span v-if="inspectSheetLink.rowNum" class="font-mono text-[10px] text-neutral-500">#{{ inspectSheetLink.rowNum }}</span>
+              <svg class="w-3 h-3 text-neutral-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+            </a>
+
+            <button
+              type="button"
+              @click="closeInspectModal"
+              class="px-2 py-1 rounded-md text-[11px] font-bold text-neutral-700 hover:text-neutral-950 bg-white hover:bg-neutral-100 border border-neutral-300 transition-colors cursor-pointer shrink-0"
+              title="Tutup (Esc)"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- Header Inspector Lainnya (Tabel Data & QC Checklist) -->
+        <div
+          v-else
           class="border-b flex items-center justify-between gap-2 shrink-0"
           :class="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'px-3 py-1.5 bg-stone-50/95 border-stone-200 flex-nowrap' : 'px-5 py-3.5 bg-gradient-to-r from-blue-50/80 via-white to-blue-50/40 border-blue-100 flex-wrap gap-3'"
         >
@@ -173,106 +237,65 @@
           </div>
         </div>
 
-        <!-- Contextual Toolbar for CIP Checklist -->
+        <!-- Sub-Table Switcher untuk Blok Multi-Tabel (mis. PA Packing COP/EMP/ABE, QC Ekstraksi) -->
+        <div
+          v-if="activeInspectModal.sourceTabs && activeInspectModal.sourceTabs.length > 1"
+          class="px-3 py-1.5 bg-white border-b border-slate-200 flex flex-wrap items-center gap-1.5 shrink-0"
+        >
+          <span class="text-[10.5px] font-bold text-slate-500 mr-1">Tabel Sumber:</span>
+          <button
+            v-for="tab in activeInspectModal.sourceTabs"
+            :key="tab.tableName"
+            type="button"
+            @click="switchInspectSourceTab(tab.index)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer border"
+            :class="activeInspectModal.activeSourceTab === tab.index
+              ? 'bg-[#0f625c] text-white border-[#0f625c] shadow-2xs'
+              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'"
+          >
+            {{ tab.label }} <span class="opacity-75">({{ tab.rows.length }})</span>
+          </button>
+        </div>
+
+        <!-- Filter Lantai Tipis Monokrom (Khusus CIP / COP) -->
         <div
           v-if="activeInspectModal.type === 'cip' || activeInspectModal.type === 'cop'"
-          class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0"
+          class="px-3 py-1 bg-neutral-50 border-b border-neutral-200 flex items-center justify-between gap-2 shrink-0 text-[11px]"
         >
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-              Terverifikasi DB: <strong>{{ activeInspectModal.recordedItems }} / {{ activeInspectModal.totalItems }} Titik</strong>
-            </span>
-            <span class="text-xs text-slate-600 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-medium">
-              Belum Tercatat: <strong>{{ activeInspectModal.totalItems - activeInspectModal.recordedItems }}</strong>
-            </span>
-            <span class="text-xs text-slate-600 font-mono px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-              Sesi: <strong class="text-slate-900">{{ activeInspectModal.latestCipDate }}</strong>
-            </span>
-          </div>
-
-          <!-- Quick Floor Filter Chips -->
-          <div class="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs">
+          <span class="text-neutral-500 font-mono">
+            Filter area: <strong class="text-neutral-900">{{ filteredInspectCipItems.length }}</strong> baris
+          </span>
+          <div class="flex items-center gap-1">
             <button
               type="button"
               @click="inspectCipFilter = 'all'"
-              :class="inspectCipFilter === 'all' ? 'bg-[#0f625c] text-white font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
-              class="px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              :class="inspectCipFilter === 'all' ? 'bg-neutral-900 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'"
+              class="px-2 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap"
             >Semua ({{ activeInspectModal.totalItems }})</button>
             <button
               type="button"
               @click="inspectCipFilter = 'lt1'"
-              :class="inspectCipFilter === 'lt1' ? 'bg-[#0f625c] text-white font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
-              class="px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              :class="inspectCipFilter === 'lt1' ? 'bg-neutral-900 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'"
+              class="px-2 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap"
             >Lt. 1</button>
             <button
               type="button"
               @click="inspectCipFilter = 'lt2'"
-              :class="inspectCipFilter === 'lt2' ? 'bg-[#0f625c] text-white font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
-              class="px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              :class="inspectCipFilter === 'lt2' ? 'bg-neutral-900 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'"
+              class="px-2 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap"
             >Lt. 2</button>
             <button
               type="button"
               @click="inspectCipFilter = 'lt3'"
-              :class="inspectCipFilter === 'lt3' ? 'bg-[#0f625c] text-white font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
-              class="px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              :class="inspectCipFilter === 'lt3' ? 'bg-neutral-900 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'"
+              class="px-2 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap"
             >Lt. 3+</button>
             <button
               type="button"
               @click="inspectCipFilter = 'swab'"
-              :class="inspectCipFilter === 'swab' ? 'bg-[#0f625c] text-white font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
-              class="px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >Khusus Swab</button>
-          </div>
-        </div>
-
-        <!-- Contextual Toolbar for EMP Checklist (Internal / Eksternal) -->
-        <div
-          v-else-if="activeInspectModal.type === 'emp_internal' || activeInspectModal.type === 'emp_external'"
-          class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0"
-        >
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-              Terverifikasi DB: <strong>{{ activeInspectModal.totalItems }} Titik</strong>
-            </span>
-            <span class="text-xs text-slate-600 font-mono px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-              Sesi: <strong class="text-slate-900">{{ activeInspectModal.sessionDate }}</strong>
-            </span>
-            <span class="text-xs text-slate-600 font-mono px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-              {{ activeInspectModal.refForm }}
-            </span>
-            <span v-if="inspectSearchQuery" class="text-xs text-slate-600 font-semibold ml-1">
-              (Ditemukan: {{ filteredInspectEmpItems.length }} titik)
-            </span>
-          </div>
-        </div>
-
-        <!-- Contextual Toolbar for ABE Checklist (Air Bacteria Exposed) -->
-        <div
-          v-else-if="activeInspectModal.type === 'abe'"
-          class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0"
-        >
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-              Terverifikasi DB: <strong>{{ activeInspectModal.totalItems }} Titik Uji</strong>
-            </span>
-            <span class="text-xs text-slate-600 font-mono px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-              Tanggal: <strong class="text-slate-900">{{ activeInspectModal.sessionDate }}</strong>
-            </span>
-            <span class="text-xs text-slate-600 font-mono px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-              Waktu (Team): <strong class="text-slate-900">{{ activeInspectModal.waktuTeam }}</strong>
-            </span>
-            <span class="text-xs text-slate-600 font-mono px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-              {{ activeInspectModal.refForm }}
-            </span>
-            <span class="text-xs text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg font-medium">
-              Standar: &le; 1000 CFU/m&sup3; (TPC &amp; YM)
-            </span>
-            <span v-if="inspectSearchQuery" class="text-xs text-slate-600 font-semibold ml-1">
-              (Ditemukan: {{ filteredInspectAbeItems.length }} titik)
-            </span>
+              :class="inspectCipFilter === 'swab' ? 'bg-neutral-900 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'"
+              class="px-2 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap"
+            >Swab</button>
           </div>
         </div>
 
@@ -322,345 +345,319 @@
           </div>
         </div>
 
-        <!-- Inspector Body (Padat tanpa margin terbuang pada mode Tabel Data) -->
+        <!-- Inspector Body (Padat tanpa margin terbuang pada mode Tabel Data & PA Checklist) -->
         <div
-          class="flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-100/70"
-          :class="activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'p-1.5 sm:p-2' : 'p-3 sm:p-4'"
+          class="flex-1 min-h-0 flex flex-col overflow-hidden bg-neutral-100/70"
+          :class="activeInspectModal.columns || ['cip', 'cop', 'emp_internal', 'emp_external', 'abe'].includes(activeInspectModal.type) || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw') ? 'p-1.5 sm:p-2' : 'p-3 sm:p-4'"
         >
-          <!-- 1. CHECKLIST CIP / COP TABLE (Standard Form QF/PDQC/SS/010 Format) -->
-          <div v-if="activeInspectModal.type === 'cip' || activeInspectModal.type === 'cop'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 bg-white">
-            <table class="w-full min-w-[1000px] text-left text-xs border-collapse">
-              <thead class="sticky top-0 z-10 font-bold uppercase tracking-wider text-[10.5px]">
-                <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
-                  <th rowspan="2" class="py-2.5 px-3 w-12 text-center border-r border-slate-200">No.</th>
-                  <th rowspan="2" class="py-2.5 px-3 w-28 text-center whitespace-nowrap border-r border-slate-200">Tanggal</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-20 text-center whitespace-nowrap border-r border-slate-200">Team</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-20 text-center whitespace-nowrap border-r border-slate-200">Waktu</th>
-                  <th rowspan="2" class="py-2.5 px-3 min-w-[200px] border-r border-slate-200">Peralatan</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-20 text-center whitespace-nowrap border-r border-slate-200">Sampling</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-16 text-center whitespace-nowrap border-r border-slate-200">Visual</th>
-                  <th colspan="4" class="py-1.5 px-2 text-center border-r border-b border-slate-200 bg-slate-200/70 text-slate-700 text-[10px] tracking-widest">Analisa Laboratorium</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-24 text-center whitespace-nowrap border-r border-slate-200">Verifikasi</th>
-                  <th rowspan="2" class="py-2.5 px-3 w-24 text-center whitespace-nowrap border-r border-slate-200">Status</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-20 text-center whitespace-nowrap">Sheet</th>
+          <!-- 1. CHECKLIST CIP / COP TABLE (Monokrom Hitam-Putih Padat) -->
+          <div v-if="activeInspectModal.type === 'cip' || activeInspectModal.type === 'cop'" class="flex-1 min-h-0 overflow-auto rounded-lg border border-neutral-200 bg-white">
+            <table class="w-full min-w-[960px] text-left text-[11.5px] border-collapse">
+              <thead class="sticky top-0 z-10 font-bold uppercase tracking-wider text-[10px]">
+                <tr class="bg-neutral-100 text-neutral-800 border-b border-neutral-200">
+                  <th rowspan="2" class="py-1.5 px-2.5 w-10 text-center border-r border-neutral-200">No</th>
+                  <th rowspan="2" class="py-1.5 px-2.5 w-24 text-center whitespace-nowrap border-r border-neutral-200">Tanggal</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-16 text-center whitespace-nowrap border-r border-neutral-200">Team</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-16 text-center whitespace-nowrap border-r border-neutral-200">Waktu</th>
+                  <th rowspan="2" class="py-1.5 px-2.5 min-w-[190px] border-r border-neutral-200">Peralatan</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-16 text-center whitespace-nowrap border-r border-neutral-200">Sampling</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-14 text-center whitespace-nowrap border-r border-neutral-200">Visual</th>
+                  <th colspan="4" class="py-1 px-2 text-center border-r border-b border-neutral-200 bg-neutral-200/60 text-neutral-800 text-[9.5px] tracking-widest">Analisa Laboratorium</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-20 text-center whitespace-nowrap border-r border-neutral-200">Verifikasi</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-16 text-center whitespace-nowrap border-r border-neutral-200">Status</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-14 text-center whitespace-nowrap">Sheet</th>
                 </tr>
-                <tr class="bg-slate-50 text-slate-500 text-[10px] border-b border-slate-200">
-                  <th class="py-1.5 px-3 text-right whitespace-nowrap border-r border-slate-200 w-20">pH</th>
-                  <th class="py-1.5 px-3 text-right whitespace-nowrap border-r border-slate-200 w-28">Conductivity (mS)</th>
-                  <th class="py-1.5 px-3 text-center whitespace-nowrap border-r border-slate-200 w-24">Swab (RLU)</th>
-                  <th class="py-1.5 px-3 text-center whitespace-nowrap border-r border-slate-200 w-20">pH Inline</th>
+                <tr class="bg-neutral-50 text-neutral-600 text-[9.5px] border-b border-neutral-200">
+                  <th class="py-1 px-2.5 text-right whitespace-nowrap border-r border-neutral-200 w-16">pH</th>
+                  <th class="py-1 px-2.5 text-right whitespace-nowrap border-r border-neutral-200 w-24">Cond (mS)</th>
+                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-neutral-200 w-20">Swab (RLU)</th>
+                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-neutral-200 w-16">pH Inline</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100 font-mono text-slate-900">
+              <tbody class="divide-y divide-neutral-100 font-mono text-neutral-900">
                 <tr
                   v-for="item in filteredInspectCipItems"
                   :key="item.no"
-                  class="hover:bg-slate-50 transition-colors"
-                  :class="item.status === 'OK' ? 'bg-white' : 'bg-slate-50/40'"
+                  class="hover:bg-neutral-50 transition-colors"
+                  :class="item.status === 'OK' ? 'bg-white' : 'bg-neutral-50/50 text-neutral-500'"
                 >
-                  <td class="py-2.5 px-3 text-center text-slate-400 font-sans whitespace-nowrap">{{ item.no }}</td>
-                  <td class="py-2.5 px-3 text-center text-slate-700 whitespace-nowrap">{{ item.tanggal || (item.waktuCip ? item.waktuCip.slice(0, 10) : '-') }}</td>
-                  <td class="py-2.5 px-2.5 text-center text-slate-400 whitespace-nowrap">{{ item.teamGroup || '-' }}</td>
-                  <td class="py-2.5 px-2.5 text-center font-semibold text-slate-800 whitespace-nowrap">{{ item.waktu || (item.waktuCip && item.waktuCip.length > 10 ? item.waktuCip.slice(11) : '-') }}</td>
-                  <td class="py-2.5 px-3 font-sans font-medium text-slate-900 whitespace-nowrap">{{ item.item || item.peralatan }}</td>
-                  <td class="py-2.5 px-2.5 text-center text-slate-400 whitespace-nowrap">{{ item.samplingKe || '-' }}</td>
-                  <td class="py-2.5 px-2.5 text-center text-slate-400 whitespace-nowrap">{{ item.visual || '-' }}</td>
-                  <td class="py-2.5 px-3 text-right whitespace-nowrap" :class="item.phLab && item.phLab !== '-' ? 'text-slate-900 font-semibold' : 'text-slate-300'">
+                  <td class="py-1.5 px-2.5 text-center text-neutral-400 font-sans whitespace-nowrap">{{ item.no }}</td>
+                  <td class="py-1.5 px-2.5 text-center text-neutral-700 whitespace-nowrap">{{ item.tanggal || (item.waktuCip ? item.waktuCip.slice(0, 10) : '-') }}</td>
+                  <td class="py-1.5 px-2 text-center text-neutral-500 whitespace-nowrap">{{ item.teamGroup || '-' }}</td>
+                  <td class="py-1.5 px-2 text-center font-semibold text-neutral-800 whitespace-nowrap">{{ item.waktu || (item.waktuCip && item.waktuCip.length > 10 ? item.waktuCip.slice(11) : '-') }}</td>
+                  <td class="py-1.5 px-2.5 font-sans font-medium text-neutral-900 whitespace-nowrap">{{ item.item || item.peralatan }}</td>
+                  <td class="py-1.5 px-2 text-center text-neutral-500 whitespace-nowrap">{{ item.samplingKe || '-' }}</td>
+                  <td class="py-1.5 px-2 text-center text-neutral-500 whitespace-nowrap">{{ item.visual || '-' }}</td>
+                  <td class="py-1.5 px-2.5 text-right whitespace-nowrap" :class="item.phLab && item.phLab !== '-' ? 'text-neutral-900 font-semibold' : 'text-neutral-300'">
                     {{ item.phLab || '-' }}
                   </td>
-                  <td class="py-2.5 px-3 text-right whitespace-nowrap" :class="item.conductivity && item.conductivity !== '-' ? 'text-slate-900 font-semibold' : 'text-slate-300'">
+                  <td class="py-1.5 px-2.5 text-right whitespace-nowrap" :class="item.conductivity && item.conductivity !== '-' ? 'text-neutral-900 font-semibold' : 'text-neutral-300'">
                     {{ item.conductivity || '-' }}
                   </td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                    <span v-if="item.swabResult && item.swabResult !== '-'" class="inline-flex items-center justify-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 whitespace-nowrap min-w-[32px]">
-                      {{ item.swabResult }}
-                    </span>
-                    <span v-else class="text-slate-300">-</span>
+                  <td class="py-1.5 px-2.5 text-center whitespace-nowrap" :class="item.swabResult && item.swabResult !== '-' ? 'text-neutral-900 font-semibold' : 'text-neutral-300'">
+                    {{ item.swabResult || '-' }}
                   </td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap" :class="item.phInline && item.phInline !== '-' ? 'text-slate-900' : 'text-slate-300'">
+                  <td class="py-1.5 px-2.5 text-center whitespace-nowrap" :class="item.phInline && item.phInline !== '-' ? 'text-neutral-900' : 'text-neutral-300'">
                     {{ item.phInline || '-' }}
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <span v-if="item.verifikasiTangki === 'OK'" class="inline-flex items-center justify-center px-2 py-0.5 rounded text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      OK
-                    </span>
-                    <span v-else class="text-slate-300">-</span>
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap font-sans" :class="item.verifikasiTangki === 'OK' ? 'font-semibold text-neutral-900' : 'text-neutral-300'">
+                    {{ item.verifikasiTangki === 'OK' ? 'OK' : '-' }}
                   </td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap font-sans">
-                    <span v-if="item.status === 'OK'" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span> OK
-                    </span>
-                    <span v-else class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100 text-slate-500 whitespace-nowrap">
-                      Belum
-                    </span>
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap font-sans" :class="item.status === 'OK' ? 'font-bold text-neutral-900' : 'text-neutral-400'">
+                    {{ item.status === 'OK' ? 'OK' : 'Belum' }}
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap">
                     <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
                       <a
                         :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        class="h-6 w-6 rounded-md flex items-center justify-center shrink-0 bg-white border border-neutral-300 text-neutral-700 cursor-pointer transition-all duration-150 hover:scale-105 hover:border-neutral-800 hover:text-neutral-950 active:scale-95 no-underline"
                         :title="'Buka Google Sheets baris #' + item.sheetRow"
                         :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
                       >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                       </a>
-                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                        Sheet #{{ item.sheetRow }}
+                      <span class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-30">
+                        #{{ item.sheetRow }}
                       </span>
                     </div>
-                    <span v-else class="text-slate-300">-</span>
+                    <span v-else class="text-neutral-300">-</span>
                   </td>
                 </tr>
                 <tr v-if="filteredInspectCipItems.length === 0">
-                  <td colspan="14" class="py-8 text-center text-slate-400 italic font-sans">
-                    Tidak ada titik instrumen yang sesuai filter / pencarian.
+                  <td colspan="14" class="py-8 text-center text-neutral-400 italic font-sans">
+                    Data tidak ditemukan.
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <!-- 2. CHECKLIST EMP INTERNAL (Non-Pathogen Form F/QC.2.35) -->
-          <div v-else-if="activeInspectModal.type === 'emp_internal'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 bg-white">
-            <table class="w-full min-w-[1100px] text-left text-xs border-collapse">
-              <thead class="sticky top-0 z-10 font-bold uppercase tracking-wider text-[10.5px]">
-                <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
-                  <th rowspan="3" class="py-2.5 px-3 w-12 text-center border-r border-slate-200">No.</th>
-                  <th rowspan="3" class="py-2.5 px-3 w-36 text-center whitespace-nowrap border-r border-slate-200">Tanggal</th>
-                  <th rowspan="3" class="py-2.5 px-2.5 w-16 text-center whitespace-nowrap border-r border-slate-200">Jam</th>
-                  <th rowspan="3" class="py-2.5 px-3 min-w-[200px] border-r border-slate-200">Sampling Point</th>
-                  <th rowspan="3" class="py-2.5 px-2.5 w-16 text-center whitespace-nowrap border-r border-slate-200">Team</th>
-                  <th rowspan="3" class="py-2.5 px-2.5 w-20 text-center whitespace-nowrap border-r border-slate-200">Area</th>
-                  <th rowspan="3" class="py-2.5 px-2.5 w-24 text-center whitespace-nowrap border-r border-slate-200">Zona</th>
-                  <th colspan="4" class="py-1.5 px-2 text-center border-r border-b border-slate-200 bg-slate-200/70 text-slate-700 text-[10px] tracking-widest">Indikator</th>
-                  <th colspan="1" class="py-1.5 px-2 text-center border-r border-b border-slate-200 bg-slate-200/70 text-slate-700 text-[10px] tracking-widest">Spoilage</th>
-                  <th rowspan="3" class="py-2.5 px-3 w-20 text-center whitespace-nowrap border-r border-slate-200">Status</th>
-                  <th rowspan="3" class="py-2.5 px-2.5 w-20 text-center whitespace-nowrap">Sheet</th>
+          <!-- 2. CHECKLIST EMP INTERNAL (Monokrom Hitam-Putih Padat) -->
+          <div v-else-if="activeInspectModal.type === 'emp_internal'" class="flex-1 min-h-0 overflow-auto rounded-lg border border-neutral-200 bg-white">
+            <table class="w-full min-w-[980px] text-left text-[11.5px] border-collapse">
+              <thead class="sticky top-0 z-10 font-bold uppercase tracking-wider text-[10px]">
+                <tr class="bg-neutral-100 text-neutral-800 border-b border-neutral-200">
+                  <th rowspan="3" class="py-1.5 px-2.5 w-10 text-center border-r border-neutral-200">No</th>
+                  <th rowspan="3" class="py-1.5 px-2.5 w-28 text-center whitespace-nowrap border-r border-neutral-200">Tanggal</th>
+                  <th rowspan="3" class="py-1.5 px-2 w-14 text-center whitespace-nowrap border-r border-neutral-200">Jam</th>
+                  <th rowspan="3" class="py-1.5 px-2.5 min-w-[190px] border-r border-neutral-200">Sampling Point</th>
+                  <th rowspan="3" class="py-1.5 px-2 w-14 text-center whitespace-nowrap border-r border-neutral-200">Team</th>
+                  <th rowspan="3" class="py-1.5 px-2 w-18 text-center whitespace-nowrap border-r border-neutral-200">Area</th>
+                  <th rowspan="3" class="py-1.5 px-2 w-24 text-center whitespace-nowrap border-r border-neutral-200">Zona</th>
+                  <th colspan="4" class="py-1 px-2 text-center border-r border-b border-neutral-200 bg-neutral-200/60 text-neutral-800 text-[9.5px] tracking-widest">Indikator</th>
+                  <th colspan="1" class="py-1 px-2 text-center border-r border-b border-neutral-200 bg-neutral-200/60 text-neutral-800 text-[9.5px] tracking-widest">Spoilage</th>
+                  <th rowspan="3" class="py-1.5 px-2 w-16 text-center whitespace-nowrap border-r border-neutral-200">Status</th>
+                  <th rowspan="3" class="py-1.5 px-2 w-14 text-center whitespace-nowrap">Sheet</th>
                 </tr>
-                <tr class="bg-slate-50 text-slate-600 text-[10px] border-b border-slate-200">
-                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-slate-200 w-24">E-coli</th>
-                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-slate-200 w-24">Coliform</th>
-                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-slate-200 w-28">Enterobacteria</th>
-                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-slate-200 w-24">TPC</th>
-                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-slate-200 w-28">Yeast &amp; Mold</th>
+                <tr class="bg-neutral-50 text-neutral-700 text-[9.5px] border-b border-neutral-200">
+                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-neutral-200 w-20">E-coli</th>
+                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-neutral-200 w-20">Coliform</th>
+                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-neutral-200 w-24">Enterobacteria</th>
+                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-neutral-200 w-18">TPC</th>
+                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-neutral-200 w-24">Yeast &amp; Mold</th>
                 </tr>
-                <tr class="bg-slate-50/70 text-slate-400 text-[9.5px] font-mono border-b border-slate-200">
-                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-slate-200 font-normal">Std: Negatif</th>
-                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-slate-200 font-normal">Std: &lt;10</th>
-                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-slate-200 font-normal">Std: Negatif</th>
-                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-slate-200 font-normal">Std: 3000</th>
-                  <th class="py-1 px-2 text-center whitespace-nowrap border-r border-slate-200 font-normal">Std: 100</th>
+                <tr class="bg-neutral-50/70 text-neutral-400 text-[9px] font-mono border-b border-neutral-200">
+                  <th class="py-0.5 px-2 text-center whitespace-nowrap border-r border-neutral-200 font-normal">Std: Negatif</th>
+                  <th class="py-0.5 px-2 text-center whitespace-nowrap border-r border-neutral-200 font-normal">Std: &lt;10</th>
+                  <th class="py-0.5 px-2 text-center whitespace-nowrap border-r border-neutral-200 font-normal">Std: Negatif</th>
+                  <th class="py-0.5 px-2 text-center whitespace-nowrap border-r border-neutral-200 font-normal">Std: 3000</th>
+                  <th class="py-0.5 px-2 text-center whitespace-nowrap border-r border-neutral-200 font-normal">Std: 100</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100 font-mono text-slate-900">
+              <tbody class="divide-y divide-neutral-100 font-mono text-neutral-900">
                 <tr
                   v-for="item in filteredInspectEmpItems"
                   :key="item.no"
-                  class="hover:bg-blue-50/40 transition-colors bg-white"
+                  class="hover:bg-neutral-50 transition-colors bg-white"
                 >
-                  <td class="py-2.5 px-3 text-center text-slate-500 font-sans whitespace-nowrap">{{ item.no }}</td>
-                  <td class="py-2.5 px-3 text-center text-slate-700 whitespace-nowrap font-sans">{{ item.tanggalIndo || item.tanggal }}</td>
-                  <td class="py-2.5 px-2.5 text-center font-bold text-slate-800 whitespace-nowrap">{{ item.jam }}</td>
-                  <td class="py-2.5 px-3 font-sans font-medium text-slate-900 whitespace-nowrap">{{ item.titikUji }}</td>
-                  <td class="py-2.5 px-2.5 text-center text-slate-600 whitespace-nowrap font-sans">{{ item.team }}</td>
-                  <td class="py-2.5 px-2.5 text-center text-slate-600 whitespace-nowrap font-sans">{{ item.area }}</td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                      {{ item.zona }}
-                    </span>
-                  </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap font-semibold" :class="item.ecoli === 'Negatif' ? 'text-emerald-700' : 'text-rose-600 font-bold'">
+                  <td class="py-1.5 px-2.5 text-center text-neutral-400 font-sans whitespace-nowrap">{{ item.no }}</td>
+                  <td class="py-1.5 px-2.5 text-center text-neutral-700 whitespace-nowrap font-sans">{{ item.tanggalIndo || item.tanggal }}</td>
+                  <td class="py-1.5 px-2 text-center font-semibold text-neutral-800 whitespace-nowrap">{{ item.jam }}</td>
+                  <td class="py-1.5 px-2.5 font-sans font-medium text-neutral-900 whitespace-nowrap">{{ item.titikUji }}</td>
+                  <td class="py-1.5 px-2 text-center text-neutral-600 whitespace-nowrap font-sans">{{ item.team }}</td>
+                  <td class="py-1.5 px-2 text-center text-neutral-600 whitespace-nowrap font-sans">{{ item.area }}</td>
+                  <td class="py-1.5 px-2 text-center text-neutral-600 whitespace-nowrap font-sans">{{ item.zona }}</td>
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap" :class="item.ecoli === 'Negatif' ? 'text-neutral-700' : 'text-neutral-950 font-extrabold underline'">
                     {{ item.ecoli }}
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-800">
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap font-semibold text-neutral-900">
                     {{ item.coliform }}
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap font-semibold" :class="item.entero === 'Negatif' ? 'text-emerald-700' : 'text-rose-600 font-bold'">
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap" :class="item.entero === 'Negatif' ? 'text-neutral-700' : 'text-neutral-950 font-extrabold underline'">
                     {{ item.entero }}
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-800">
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap font-semibold text-neutral-900">
                     {{ item.tpc }}
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap font-semibold text-slate-800">
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap font-semibold text-neutral-900">
                     {{ item.ym }}
                   </td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span> OK
-                    </span>
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap font-sans font-bold text-neutral-900">
+                    OK
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap">
                     <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
                       <a
                         :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        class="h-6 w-6 rounded-md flex items-center justify-center shrink-0 bg-white border border-neutral-300 text-neutral-700 cursor-pointer transition-all duration-150 hover:scale-105 hover:border-neutral-800 hover:text-neutral-950 active:scale-95 no-underline"
                         :title="'Buka Google Sheets baris #' + item.sheetRow"
                         :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
                       >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                       </a>
-                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                        Sheet #{{ item.sheetRow }}
+                      <span class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-30">
+                        #{{ item.sheetRow }}
                       </span>
                     </div>
-                    <span v-else class="text-slate-300">-</span>
+                    <span v-else class="text-neutral-300">-</span>
                   </td>
                 </tr>
                 <tr v-if="filteredInspectEmpItems.length === 0">
-                  <td colspan="14" class="py-8 text-center text-slate-400 italic">
-                    Tidak ada data Environmental Swab yang sesuai filter / pencarian.
+                  <td colspan="14" class="py-8 text-center text-neutral-400 italic font-sans">
+                    Data tidak ditemukan.
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <!-- 3. CHECKLIST EMP EKSTERNAL (Pathogen External Lab Testing) -->
-          <div v-else-if="activeInspectModal.type === 'emp_external'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-300 bg-white shadow-xs">
-            <table class="w-full min-w-[950px] text-left text-xs border-collapse">
-              <thead class="sticky top-0 z-10 shadow-2xs font-bold uppercase tracking-wider text-[11px]">
-                <tr class="bg-blue-700 text-white">
-                  <th rowspan="2" class="py-2.5 px-3 w-12 text-center border-r border-b border-blue-600">No.</th>
-                  <th rowspan="2" class="py-2.5 px-3 w-36 text-center whitespace-nowrap border-r border-b border-blue-600">Tanggal</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-16 text-center whitespace-nowrap border-r border-b border-blue-600">Jam</th>
-                  <th rowspan="2" class="py-2.5 px-3 min-w-[220px] border-r border-b border-blue-600">Sampling Point</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-16 text-center whitespace-nowrap border-r border-b border-blue-600">Team</th>
-                  <th rowspan="2" class="py-2.5 px-3 w-28 text-center whitespace-nowrap border-r border-b border-blue-600">Tanggal Uji</th>
-                  <th colspan="2" class="py-1.5 px-2 text-center border-r border-b border-blue-600 bg-blue-800 text-[10px] tracking-widest font-extrabold">Patogen</th>
-                  <th rowspan="2" class="py-2.5 px-3 w-20 text-center whitespace-nowrap border-b border-blue-600">Status</th>
+          <!-- 3. CHECKLIST EMP EKSTERNAL (Monokrom Hitam-Putih Padat) -->
+          <div v-else-if="activeInspectModal.type === 'emp_external'" class="flex-1 min-h-0 overflow-auto rounded-lg border border-neutral-200 bg-white">
+            <table class="w-full min-w-[900px] text-left text-[11.5px] border-collapse">
+              <thead class="sticky top-0 z-10 font-bold uppercase tracking-wider text-[10px]">
+                <tr class="bg-neutral-100 text-neutral-800 border-b border-neutral-200">
+                  <th rowspan="2" class="py-1.5 px-2.5 w-10 text-center border-r border-neutral-200">No</th>
+                  <th rowspan="2" class="py-1.5 px-2.5 w-28 text-center whitespace-nowrap border-r border-neutral-200">Tanggal</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-14 text-center whitespace-nowrap border-r border-neutral-200">Jam</th>
+                  <th rowspan="2" class="py-1.5 px-2.5 min-w-[200px] border-r border-neutral-200">Sampling Point</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-14 text-center whitespace-nowrap border-r border-neutral-200">Team</th>
+                  <th rowspan="2" class="py-1.5 px-2.5 w-24 text-center whitespace-nowrap border-r border-neutral-200">Tanggal Uji</th>
+                  <th colspan="2" class="py-1 px-2 text-center border-r border-b border-neutral-200 bg-neutral-200/60 text-neutral-800 text-[9.5px] tracking-widest">Patogen</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-16 text-center whitespace-nowrap">Status</th>
                 </tr>
-                <tr class="bg-blue-800 text-blue-100 text-[10px]">
-                  <th class="py-1.5 px-3 text-center whitespace-nowrap border-r border-blue-600 w-28">Salmonella</th>
-                  <th class="py-1.5 px-3 text-center whitespace-nowrap border-r border-blue-600 w-28">S.Aureus</th>
+                <tr class="bg-neutral-50 text-neutral-600 text-[9.5px] border-b border-neutral-200">
+                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-neutral-200 w-24">Salmonella</th>
+                  <th class="py-1 px-2.5 text-center whitespace-nowrap border-r border-neutral-200 w-24">S.Aureus</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100 font-mono text-slate-900">
+              <tbody class="divide-y divide-neutral-100 font-mono text-neutral-900">
                 <tr
                   v-for="item in filteredInspectEmpItems"
                   :key="item.no"
-                  class="hover:bg-blue-50/40 transition-colors bg-white"
+                  class="hover:bg-neutral-50 transition-colors bg-white"
                 >
-                  <td class="py-2.5 px-3 text-center text-slate-500 font-sans whitespace-nowrap">{{ item.no }}</td>
-                  <td class="py-2.5 px-3 text-center text-slate-700 whitespace-nowrap font-sans">{{ item.tanggalIndo || item.tanggal }}</td>
-                  <td class="py-2.5 px-2.5 text-center font-bold text-slate-800 whitespace-nowrap">{{ item.jam }}</td>
-                  <td class="py-2.5 px-3 font-sans font-medium text-slate-900 whitespace-nowrap">{{ item.titikUji }}</td>
-                  <td class="py-2.5 px-2.5 text-center text-slate-600 whitespace-nowrap font-sans">{{ item.team }}</td>
-                  <td class="py-2.5 px-3 text-center text-slate-700 whitespace-nowrap">{{ item.tanggalUji }}</td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap font-semibold" :class="item.salmonella === 'Negative' ? 'text-emerald-700' : 'text-slate-400'">
+                  <td class="py-1.5 px-2.5 text-center text-neutral-400 font-sans whitespace-nowrap">{{ item.no }}</td>
+                  <td class="py-1.5 px-2.5 text-center text-neutral-700 whitespace-nowrap font-sans">{{ item.tanggalIndo || item.tanggal }}</td>
+                  <td class="py-1.5 px-2 text-center font-semibold text-neutral-800 whitespace-nowrap">{{ item.jam }}</td>
+                  <td class="py-1.5 px-2.5 font-sans font-medium text-neutral-900 whitespace-nowrap">{{ item.titikUji }}</td>
+                  <td class="py-1.5 px-2 text-center text-neutral-600 whitespace-nowrap font-sans">{{ item.team }}</td>
+                  <td class="py-1.5 px-2.5 text-center text-neutral-700 whitespace-nowrap">{{ item.tanggalUji }}</td>
+                  <td class="py-1.5 px-2.5 text-center whitespace-nowrap" :class="item.salmonella === 'Negative' ? 'text-neutral-800' : 'text-neutral-400'">
                     {{ item.salmonella }}
                   </td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap font-semibold" :class="item.sAureus === 'Negative' ? 'text-emerald-700' : 'text-slate-400'">
+                  <td class="py-1.5 px-2.5 text-center whitespace-nowrap" :class="item.sAureus === 'Negative' ? 'text-neutral-800' : 'text-neutral-400'">
                     {{ item.sAureus }}
                   </td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                    <span v-if="item.status === 'OK'" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-900 whitespace-nowrap">
-                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span> OK
-                    </span>
-                    <span v-else class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
-                      {{ item.status }}
-                    </span>
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap font-sans font-bold text-neutral-900">
+                    {{ item.status }}
                   </td>
                 </tr>
                 <tr v-if="filteredInspectEmpItems.length === 0">
-                  <td colspan="9" class="py-8 text-center text-slate-400 italic">
-                    Tidak ada data Environmental Swab Eksternal yang sesuai filter / pencarian.
+                  <td colspan="9" class="py-8 text-center text-neutral-400 italic font-sans">
+                    Data tidak ditemukan.
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <!-- 4. CHECKLIST AIR BACTERIA EXPOSED (Form F/QC.2.5 - TPC & Yeast/Mold) -->
-          <div v-else-if="activeInspectModal.type === 'abe'" class="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 bg-white">
-            <table class="w-full min-w-[960px] text-left text-xs border-collapse">
-              <thead class="sticky top-0 z-10 font-bold tracking-wider text-[10.5px]">
-                <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 uppercase">
-                  <th rowspan="2" class="py-2.5 px-3 w-12 text-center border-r border-slate-200">No.</th>
-                  <th rowspan="2" class="py-2.5 px-3 w-40 border-r border-slate-200">Ruangan / Kategori</th>
-                  <th rowspan="2" class="py-2.5 px-4 min-w-[240px] border-r border-slate-200">Titik Uji &amp; Waktu Sampling</th>
-                  <th colspan="2" class="py-1.5 px-3 text-center border-r border-b border-slate-200 bg-slate-200/70 text-[10px]">
+          <!-- 4. CHECKLIST AIR BACTERIA EXPOSED (Monokrom Hitam-Putih Padat) -->
+          <div v-else-if="activeInspectModal.type === 'abe'" class="flex-1 min-h-0 overflow-auto rounded-lg border border-neutral-200 bg-white">
+            <table class="w-full min-w-[900px] text-left text-[11.5px] border-collapse">
+              <thead class="sticky top-0 z-10 font-bold tracking-wider text-[10px]">
+                <tr class="bg-neutral-100 text-neutral-800 border-b border-neutral-200 uppercase">
+                  <th rowspan="2" class="py-1.5 px-2.5 w-10 text-center border-r border-neutral-200">No</th>
+                  <th rowspan="2" class="py-1.5 px-2.5 w-36 border-r border-neutral-200">Ruangan / Kategori</th>
+                  <th rowspan="2" class="py-1.5 px-3 min-w-[220px] border-r border-neutral-200">Titik Uji &amp; Waktu Sampling</th>
+                  <th colspan="2" class="py-1 px-2.5 text-center border-r border-b border-neutral-200 bg-neutral-200/60 text-[9.5px]">
                     Total Plate Count (TPC)
                   </th>
-                  <th colspan="2" class="py-1.5 px-3 text-center border-r border-b border-slate-200 bg-slate-200/70 text-[10px]">
+                  <th colspan="2" class="py-1 px-2.5 text-center border-r border-b border-neutral-200 bg-neutral-200/60 text-[9.5px]">
                     Yeast &amp; Mold (YM)
                   </th>
-                  <th rowspan="2" class="py-2.5 px-3 w-28 text-center border-r border-slate-200">Status</th>
-                  <th rowspan="2" class="py-2.5 px-2.5 w-20 text-center whitespace-nowrap">Sheet</th>
+                  <th rowspan="2" class="py-1.5 px-2.5 w-28 text-center border-r border-neutral-200">Status</th>
+                  <th rowspan="2" class="py-1.5 px-2 w-14 text-center whitespace-nowrap">Sheet</th>
                 </tr>
-                <tr class="bg-slate-50 text-slate-500 text-[10px] border-b border-slate-200">
-                  <th class="py-1.5 px-3 text-center w-28 border-r border-slate-200">Hasil</th>
-                  <th class="py-1.5 px-3 text-center w-28 border-r border-slate-200 font-mono font-normal">Std: 1000 CFU/m&sup3;</th>
-                  <th class="py-1.5 px-3 text-center w-28 border-r border-slate-200">Hasil</th>
-                  <th class="py-1.5 px-3 text-center w-28 border-r border-slate-200 font-mono font-normal">Std: 1000 CFU/m&sup3;</th>
+                <tr class="bg-neutral-50 text-neutral-500 text-[9.5px] border-b border-neutral-200">
+                  <th class="py-1 px-2.5 text-center w-24 border-r border-neutral-200">Hasil</th>
+                  <th class="py-1 px-2.5 text-center w-24 border-r border-neutral-200 font-mono font-normal">Std: 1000 CFU/m&sup3;</th>
+                  <th class="py-1 px-2.5 text-center w-24 border-r border-neutral-200">Hasil</th>
+                  <th class="py-1 px-2.5 text-center w-24 border-r border-neutral-200 font-mono font-normal">Std: 1000 CFU/m&sup3;</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100 font-mono text-slate-900">
+              <tbody class="divide-y divide-neutral-100 font-mono text-neutral-900">
                 <tr
                   v-for="item in filteredInspectAbeItems"
                   :key="item.no"
-                  class="hover:bg-slate-50 transition-colors bg-white"
+                  class="hover:bg-neutral-50 transition-colors bg-white"
                 >
-                  <td class="py-2.5 px-3 text-center text-slate-400 font-sans whitespace-nowrap">{{ item.no }}</td>
-                  <td class="py-2.5 px-3 font-sans font-medium text-slate-700 whitespace-nowrap">
-                    <span class="inline-block px-2 py-0.5 rounded text-[10.5px] bg-slate-100 text-slate-700 border border-slate-200">
-                      {{ item.room }}
+                  <td class="py-1.5 px-2.5 text-center text-neutral-400 font-sans whitespace-nowrap">{{ item.no }}</td>
+                  <td class="py-1.5 px-2.5 font-sans text-neutral-700 whitespace-nowrap">{{ item.room }}</td>
+                  <td class="py-1.5 px-3 font-sans font-medium text-neutral-900">
+                    <span>{{ item.titikUji }}</span>
+                    <span v-if="item.tanggal && item.tanggal !== '-'" class="ml-2 text-[10px] text-neutral-500 font-mono">
+                      ({{ item.tanggal }} &middot; {{ item.waktuTeam }})
                     </span>
                   </td>
-                  <td class="py-2.5 px-4 font-sans font-medium text-slate-900">
-                    <div>{{ item.titikUji }}</div>
-                    <div v-if="item.tanggal && item.tanggal !== '-'" class="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Sampling: {{ item.tanggal }} &bull; {{ item.waktuTeam }}
-                    </div>
-                  </td>
-                  <td class="py-2.5 px-3 text-center font-semibold text-slate-900 text-xs">
+                  <td class="py-1.5 px-2.5 text-center font-semibold text-neutral-900">
                     {{ item.tpc }}
                   </td>
-                  <td class="py-2.5 px-3 text-center text-slate-400 text-[10.5px]">
+                  <td class="py-1.5 px-2.5 text-center text-neutral-400 text-[10px]">
                     {{ item.tpcStandard }}
                   </td>
-                  <td class="py-2.5 px-3 text-center font-semibold text-slate-900 text-xs">
+                  <td class="py-1.5 px-2.5 text-center font-semibold text-neutral-900">
                     {{ item.ym }}
                   </td>
-                  <td class="py-2.5 px-3 text-center text-slate-400 text-[10.5px]">
+                  <td class="py-1.5 px-2.5 text-center text-neutral-400 text-[10px]">
                     {{ item.ymStandard }}
                   </td>
-                  <td class="py-2.5 px-3 text-center whitespace-nowrap font-sans">
-                    <span v-if="item.status === 'Sesuai Standar' || item.status === 'OK'" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span> Sesuai Standar
+                  <td class="py-1.5 px-2.5 text-center whitespace-nowrap font-sans">
+                    <span v-if="item.status === 'Sesuai Standar' || item.status === 'OK'" class="font-semibold text-neutral-900">
+                      Sesuai Standar
                     </span>
-                    <span v-else-if="item.status.includes('Melebihi')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
-                      <span class="w-1.5 h-1.5 rounded-full bg-rose-600 shrink-0"></span> {{ item.status }}
+                    <span v-else-if="item.status && item.status.includes('Melebihi')" class="inline-block px-1.5 py-0.5 rounded bg-neutral-900 text-white text-[10px] font-bold">
+                      ! {{ item.status }}
                     </span>
-                    <span v-else class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-medium bg-slate-100 text-slate-500 whitespace-nowrap">
+                    <span v-else class="text-neutral-500">
                       {{ item.status }}
                     </span>
                   </td>
-                  <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap">
                     <div v-if="item.sheetRow && getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)" class="relative inline-flex group">
                       <a
                         :href="getSheetRowUrl(activeInspectModal.tableName, item.sheetRow)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-white border border-slate-300 text-emerald-800 shadow-2xs cursor-pointer transition-all duration-150 hover:scale-105 hover:shadow-md hover:border-emerald-500 active:scale-95 no-underline"
+                        class="h-6 w-6 rounded-md flex items-center justify-center shrink-0 bg-white border border-neutral-300 text-neutral-700 cursor-pointer transition-all duration-150 hover:scale-105 hover:border-neutral-800 hover:text-neutral-950 active:scale-95 no-underline"
                         :title="'Buka Google Sheets baris #' + item.sheetRow"
                         :aria-label="'Buka Google Sheets baris #' + item.sheetRow"
                       >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                       </a>
-                      <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-150 z-30">
-                        Sheet #{{ item.sheetRow }}
+                      <span class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-30">
+                        #{{ item.sheetRow }}
                       </span>
                     </div>
-                    <span v-else class="text-slate-300">-</span>
+                    <span v-else class="text-neutral-300">-</span>
                   </td>
                 </tr>
                 <tr v-if="filteredInspectAbeItems.length === 0">
-                  <td colspan="9" class="py-8 text-center text-slate-400 italic font-sans">
-                    Tidak ada rekaman data Air Bacteria Exposed di tabel {{ activeInspectModal.tableName }} yang sesuai filter / pencarian.
+                  <td colspan="9" class="py-8 text-center text-neutral-400 italic font-sans">
+                    Data tidak ditemukan.
                   </td>
                 </tr>
               </tbody>
@@ -728,11 +725,11 @@
             <!-- Mode B: Raw Sampling Data DB (Padat Ala Data Explorer + Sticky NO) -->
             <template v-else>
               <div class="flex-1 min-h-0 overflow-auto bg-white">
-                <div :style="{ zoom: (tableZoomLevel / 100) }" class="min-w-full origin-top-left">
+                <div :style="tableZoomLevel !== 100 ? { zoom: (tableZoomLevel / 100) } : undefined" class="sticky-table-wrap">
                   <table v-if="filteredInspectQcRawRows.length > 0" class="w-full text-left text-[11px] border-collapse bg-white">
-                    <thead class="sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[9.5px] tracking-tight shadow-2xs select-none">
+                    <thead class="sticky top-0 z-30 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[9.5px] tracking-tight shadow-2xs select-none">
                       <tr>
-                        <th class="sticky left-0 z-30 sticky-no-col bg-slate-100 py-1.5 px-2 whitespace-nowrap text-left border-r-2 border-slate-300 select-none w-11">
+                        <th class="sticky top-0 left-0 z-40 sticky-no-col bg-slate-100 py-1.5 px-2 whitespace-nowrap text-left border-r-2 border-slate-300 select-none w-11">
                           <span class="text-slate-400 text-[8.5px] font-mono mr-0.5">A</span><span>NO</span>
                         </th>
                         <th
@@ -856,11 +853,11 @@
 
             <div class="flex-1 min-h-0 flex flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
               <div class="flex-1 min-h-0 overflow-auto bg-white">
-                <div :style="{ zoom: (tableZoomLevel / 100) }" class="min-w-full origin-top-left">
+                <div :style="tableZoomLevel !== 100 ? { zoom: (tableZoomLevel / 100) } : undefined" class="sticky-table-wrap">
                   <table v-if="filteredInspectTableRows.length > 0" class="w-full text-left text-[11px] border-collapse bg-white">
-                    <thead class="sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[9.5px] tracking-tight shadow-2xs select-none">
+                    <thead class="sticky top-0 z-30 bg-slate-100 border-b-2 border-slate-300 text-slate-700 font-extrabold uppercase text-[9.5px] tracking-tight shadow-2xs select-none">
                       <tr>
-                        <th class="sticky left-0 z-30 sticky-no-col bg-slate-100 py-1.5 px-2 whitespace-nowrap text-left border-r-2 border-slate-300 select-none w-11">
+                        <th class="sticky top-0 left-0 z-40 sticky-no-col bg-slate-100 py-1.5 px-2 whitespace-nowrap text-left border-r-2 border-slate-300 select-none w-11">
                           <span class="text-slate-400 text-[8.5px] font-mono mr-0.5">A</span><span>NO</span>
                         </th>
                         <th
@@ -1037,9 +1034,9 @@
           </div>
         </div>
 
-        <!-- Inspector Footer (Khusus Checklist saja; mode Tabel Data bersih maksimal tanpa footer duplikat) -->
+        <!-- Inspector Footer (Khusus QC Checklist mode Evaluasi saja; PA Checklist & Tabel Data bersih tanpa footer) -->
         <div
-          v-if="!(activeInspectModal.columns || (activeInspectModal.type === 'qc_checklist' && inspectQcMode === 'raw'))"
+          v-if="activeInspectModal.type === 'qc_checklist' && inspectQcMode !== 'raw' && !activeInspectModal.columns"
           class="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 shrink-0"
         >
           <div class="flex items-center gap-2">

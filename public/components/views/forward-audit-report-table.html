@@ -4,13 +4,24 @@
           <div v-if="forwardResult?.affected_batches?.length"
             class="no-print flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
             <div class="flex items-center gap-2 flex-wrap">
-              <span v-if="forwardReportLoadedCount < forwardResult.affected_batches.length"
+              <span v-if="forwardReportLoadedCount < forwardResult.affected_batches.length && forwardReportLoading"
                 class="inline-flex items-center gap-1.5 font-bold text-teal-800">
                 <svg class="w-3.5 h-3.5 spin text-teal-700" fill="none" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle>
                   <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" class="opacity-75"></path>
                 </svg>
                 <span>Memuat detail Produksi, PA &amp; QC: {{ forwardReportLoadedCount }}/{{ forwardResult.affected_batches.length }} batch...</span>
+              </span>
+              <span v-else-if="forwardReportLoadedCount < forwardResult.affected_batches.length"
+                class="inline-flex items-center gap-2 font-bold text-amber-800">
+                <span>Detail batch belum lengkap ({{ forwardReportLoadedCount }}/{{ forwardResult.affected_batches.length }}).</span>
+                <button
+                  type="button"
+                  @click="ensureAllForwardBatchDetails()"
+                  class="px-2.5 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer transition"
+                >
+                  Muat Ulang
+                </button>
               </span>
               <span v-else class="font-bold text-emerald-800">
                 Seluruh {{ forwardResult.affected_batches.length }} batch lengkap (Produksi, PA, QC) &bull; Siap Cetak / Unduh

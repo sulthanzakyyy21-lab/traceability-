@@ -43,24 +43,29 @@
 }
 
 .cascade-entry {
-  opacity: 0;
-  animation: slideUpFade 0.65s var(--bento-ease) forwards;
-  will-change: transform, opacity;
+  animation: slideUpFade 0.42s var(--bento-ease-smooth) backwards;
 }
 
-.delay-topbar { animation-delay: 0.05s; }
-.delay-hero   { animation-delay: 0.14s; }
-.delay-kpi-1  { animation-delay: 0.22s; }
-.delay-kpi-2  { animation-delay: 0.28s; }
-.delay-kpi-3  { animation-delay: 0.34s; }
-.delay-kpi-4  { animation-delay: 0.40s; }
-.delay-bento  { animation-delay: 0.46s; }
-.delay-table  { animation-delay: 0.54s; }
+.delay-topbar { animation-delay: 0.02s; }
+.delay-hero   { animation-delay: 0.06s; }
+.delay-kpi-1  { animation-delay: 0.10s; }
+.delay-kpi-2  { animation-delay: 0.14s; }
+.delay-kpi-3  { animation-delay: 0.18s; }
+.delay-kpi-4  { animation-delay: 0.22s; }
+.delay-kpi-5  { animation-delay: 0.26s; }
+.delay-bento  { animation-delay: 0.20s; }
+.delay-table  { animation-delay: 0.26s; }
 
 @media (prefers-reduced-motion: reduce) {
   .cascade-entry {
     animation: none;
     opacity: 1;
+  }
+  .bento-track-fill,
+  .bento-track span,
+  .bento-ring-fill {
+    transition: none !important;
+    transform: none !important;
   }
 }
 
@@ -86,7 +91,11 @@
   background: var(--bento-btn);
   border-radius: var(--bento-r-pill);
   box-shadow: 0 4px 14px rgba(19, 32, 30, 0.2);
-  transition: transform 0.38s var(--bento-ease), width 0.38s var(--bento-ease);
+  transition: transform 0.34s var(--bento-ease-smooth),
+              width 0.34s var(--bento-ease-smooth),
+              opacity 0.2s ease;
+  will-change: transform;
+  backface-visibility: hidden;
   pointer-events: none;
   z-index: 1;
 }
@@ -124,6 +133,7 @@
 ══════════════════════════════════════════════════════════════ */
 .bento-kpi-grid {
   position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 16px;
@@ -138,39 +148,27 @@
   .bento-kpi-grid { grid-template-columns: 1fr; }
 }
 
-/* Kapsul Meluncur Fisik Hijau Teal di Bawah 4 Kartu */
+/* Kapsul Meluncur Fisik Hijau Teal (GPU Compositor Only: transform + opacity) */
 .bento-kpi-slider {
   position: absolute;
   top: 0;
   left: 0;
   background: linear-gradient(135deg, #0f5c55 0%, #1a7e73 100%);
   border-radius: var(--bento-r-card);
-  box-shadow: 0 14px 28px -6px rgba(15, 92, 85, 0.45);
-  transition: transform 0.36s var(--bento-ease),
-              width 0.36s var(--bento-ease),
-              height 0.36s var(--bento-ease),
-              opacity 0.25s ease;
+  box-shadow: 0 14px 28px -6px rgba(15, 92, 85, 0.38);
+  transition: transform 0.38s var(--bento-ease-smooth),
+              opacity 0.22s ease;
   pointer-events: none;
-  z-index: 1;
-  will-change: transform, width, height;
+  z-index: 2;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  contain: layout style paint;
   opacity: 0;
 }
 
 @media (min-width: 1025px) {
-  .bento-kpi-grid {
-    --kpi-idx: 0;
-  }
-  .bento-kpi-slider {
-    width: calc((100% - 64px) / 5) !important;
-    height: 100% !important;
-    transform: translate3d(calc(var(--kpi-idx) * (100% + 16px)), 0, 0) !important;
-    transition: transform 0.36s var(--bento-ease), opacity 0.22s ease !important;
-  }
   .bento-kpi-grid-4 {
     grid-template-columns: repeat(4, 1fr) !important;
-  }
-  .bento-kpi-grid-4 .bento-kpi-slider {
-    width: calc((100% - 48px) / 4) !important;
   }
 }
 
@@ -188,7 +186,6 @@
 
 .bento-kpi {
   position: relative;
-  z-index: 2;
   background: #ffffff;
   border: 1px solid var(--bento-line);
   border-radius: var(--bento-r-card);
@@ -198,36 +195,35 @@
   overflow: hidden;
   text-align: left;
   user-select: none;
-  transition: color 0.35s ease,
-              background-color 0.35s ease,
-              border-color 0.35s ease,
-              box-shadow 0.35s ease,
-              transform 0.28s var(--bento-ease);
+  transition: border-color 0.24s ease,
+              box-shadow 0.24s ease;
 }
 
 .bento-kpi:hover {
-  transform: translateY(-4px) scale(1.015);
   box-shadow: var(--bento-shadow-hover);
   border-color: #0f5c55;
 }
 
-.bento-kpi:active {
-  transform: translateY(-1px) scale(0.97);
-}
-
 .bento-kpi:hover .bento-kpi-icon {
-  transform: scale(1.1) rotate(5deg);
+  transform: scale(1.08);
 }
 
-/* Saat Hot/Aktif: kartu menjadi transparan sehingga slider fisik di bawahnya terlihat meluncur */
+/* Saat Hot/Aktif: biarkan slider fisik (z-index: 2) terlihat meluncur mulus di atas latar putih */
 .bento-kpi.is-hot {
-  background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
 }
 
 .bento-kpi.is-hot:hover {
-  transform: translateY(-4px) scale(1.015);
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.bento-kpi-head,
+.bento-kpi-num,
+.bento-kpi-foot {
+  position: relative;
+  z-index: 3;
 }
 
 .bento-kpi-head {
@@ -249,22 +245,24 @@
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--bento-ink);
-  transition: color 0.3s ease;
+  transition: color 0.22s ease;
 }
 
 .bento-kpi-title span {
   font-size: 12px;
   color: var(--bento-mute);
   font-weight: 500;
-  transition: color 0.3s ease;
+  transition: color 0.22s ease;
 }
 
 .bento-kpi.is-hot .bento-kpi-title b {
   color: #ffffff !important;
+  transition-delay: 0.06s;
 }
 
 .bento-kpi.is-hot .bento-kpi-title span {
   color: rgba(255, 255, 255, 0.78) !important;
+  transition-delay: 0.06s;
 }
 
 .bento-kpi-icon {
@@ -277,16 +275,17 @@
   border: 1px solid var(--bento-line);
   color: var(--bento-ink);
   flex-shrink: 0;
-  transition: transform 0.25s var(--bento-ease),
-              background-color 0.3s ease,
-              border-color 0.3s ease,
-              color 0.3s ease;
+  transition: transform 0.22s var(--bento-ease-smooth),
+              background-color 0.22s ease,
+              border-color 0.22s ease,
+              color 0.22s ease;
 }
 
 .bento-kpi.is-hot .bento-kpi-icon {
   background: rgba(255, 255, 255, 0.18) !important;
   border-color: rgba(255, 255, 255, 0.25) !important;
   color: #ffffff !important;
+  transition-delay: 0.06s;
 }
 
 .bento-kpi-num {
@@ -300,7 +299,7 @@
   align-items: baseline;
   gap: 6px;
   font-family: "JetBrains Mono", monospace;
-  transition: color 0.3s ease;
+  transition: color 0.22s ease;
 }
 
 .bento-kpi-num small {
@@ -309,15 +308,17 @@
   color: var(--bento-mute);
   letter-spacing: 0;
   font-family: "Plus Jakarta Sans", sans-serif;
-  transition: color 0.3s ease;
+  transition: color 0.22s ease;
 }
 
 .bento-kpi.is-hot .bento-kpi-num {
   color: #ffffff !important;
+  transition-delay: 0.06s;
 }
 
 .bento-kpi.is-hot .bento-kpi-num small {
   color: rgba(255, 255, 255, 0.8) !important;
+  transition-delay: 0.06s;
 }
 
 .bento-kpi-foot {
@@ -338,7 +339,7 @@
   font-family: "JetBrains Mono", monospace;
   background: var(--bento-warn-soft);
   color: var(--bento-warn);
-  transition: all 0.3s ease;
+  transition: background-color 0.22s ease, color 0.22s ease;
 }
 
 .bento-chip.err {
@@ -352,9 +353,9 @@
 }
 
 .bento-kpi.is-hot .bento-chip {
-  background: rgba(255, 255, 255, 0.18) !important;
+  background: rgba(255, 255, 255, 0.22) !important;
   color: #ffffff !important;
-  backdrop-filter: blur(4px);
+  transition-delay: 0.06s;
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -454,7 +455,6 @@
 
 .bento-track {
   display: flex;
-  gap: 3px;
   height: 26px;
   border-radius: 10px;
   padding: 3px;
@@ -463,13 +463,48 @@
   overflow: hidden;
 }
 
+.bento-track-fill {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(1) translateZ(0);
+  opacity: 1;
+  will-change: transform, opacity;
+}
+
+.bento-track-fill.is-bar-reset {
+  transform: scaleX(0) translateZ(0);
+  opacity: 0;
+  transition: none !important;
+}
+
+.bento-track-fill.is-bar-entering {
+  transform: scaleX(1) translateZ(0);
+  opacity: 1;
+  transition:
+    transform 0.62s var(--bento-ease-smooth),
+    opacity 0.26s ease-out;
+}
+
+.bento-bar-row:nth-child(1) .bento-track-fill.is-bar-entering,
+.bento-top-bar-row:nth-child(1) .bento-track-fill.is-bar-entering { transition-delay: 0ms; }
+.bento-bar-row:nth-child(2) .bento-track-fill.is-bar-entering,
+.bento-top-bar-row:nth-child(2) .bento-track-fill.is-bar-entering { transition-delay: 45ms; }
+.bento-bar-row:nth-child(3) .bento-track-fill.is-bar-entering,
+.bento-top-bar-row:nth-child(3) .bento-track-fill.is-bar-entering { transition-delay: 90ms; }
+.bento-bar-row:nth-child(4) .bento-track-fill.is-bar-entering,
+.bento-top-bar-row:nth-child(4) .bento-track-fill.is-bar-entering { transition-delay: 135ms; }
+.bento-bar-row:nth-child(5) .bento-track-fill.is-bar-entering,
+.bento-top-bar-row:nth-child(5) .bento-track-fill.is-bar-entering { transition-delay: 180ms; }
+
 .bento-track span {
   display: block;
   height: 100%;
   border-radius: 7px;
   width: 0%;
-  transition: width 1.1s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: width;
+  transition: width 0.45s var(--bento-ease-smooth);
 }
 
 .bento-bar-e {
@@ -541,7 +576,7 @@
   stroke-dashoffset: 339.29;
   transform: rotate(-90deg);
   transform-origin: 70px 70px;
-  transition: stroke-dashoffset 1.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: stroke-dashoffset 0.72s var(--bento-ease-smooth);
   will-change: stroke-dashoffset;
 }
 

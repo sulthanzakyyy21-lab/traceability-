@@ -655,8 +655,7 @@
       pointer-events: none;
     }
     #app-topbar.is-split-dashboard .topbar-user-btn {
-      padding-top: 2px;
-      padding-bottom: 2px;
+      padding: 2px;
     }
     #app-topbar.is-split-dashboard > * {
       pointer-events: auto;

@@ -11,6 +11,7 @@ const {
 } = require('../services/googleSheetService');
 const { verifyToken, requireRole } = require('../middleware/auth');
 const { recordAuditLog } = require('../services/auditLogService');
+const { listSyncFailures, dismissSyncFailure, recordSyncResults } = require('../services/syncFailureService');
 
 const SyncBodySchema = z.object({
   sheetId: z.string().optional().nullable(),
@@ -26,6 +27,28 @@ router.get('/status', (req, res) => {
 router.get('/progress', (req, res) => {
   const { getLiveSyncProgress } = require('../services/googleSheetStatusService');
   res.json({ success: true, progress: getLiveSyncProgress() });
+});
+
+router.get('/failures', verifyToken, async (req, res) => {
+  try {
+    const failures = await listSyncFailures({ role: req.user?.role, jobLevel: req.user?.job_level });
+    res.json({ success: true, count: failures.length, failures });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/failures/:tableName', verifyToken, requireRole('admin'), async (req, res) => {
+  try {
+    const paramValidation = TableNameParamSchema.safeParse(req.params);
+    if (!paramValidation.success) {
+      return res.status(400).json({ error: paramValidation.error.issues?.[0]?.message || 'Nama tabel tidak valid.' });
+    }
+    const cleared = await dismissSyncFailure(paramValidation.data.tableName);
+    res.json({ success: true, cleared });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 async function handleUnifiedSync(req, res) {
@@ -87,6 +110,9 @@ router.post('/sync-pa', verifyToken, requireRole('admin'), async (req, res) => {
   try {
     const { syncAllPaTables } = require('../services/googleSheetPaService');
     const summary = await syncAllPaTables({ force: true, tower: req.body?.tower || 'all', customSheetId: req.body?.sheetId || null });
+    if (Array.isArray(summary?.results)) {
+      await recordSyncResults(summary.results.map(r => ({ ...r, pic: 'PA' })), { triggerSource: 'manual' }).catch(() => {});
+    }
     res.json(summary);
   } catch (err) {
     console.error('Google Sheet PA Sync Error:', err);
@@ -99,6 +125,10 @@ router.post('/sync-gbb', verifyToken, requireRole('admin'), async (req, res) => 
   try {
     const { syncGbbData } = require('../services/gbbSyncService');
     const summary = await syncGbbData(req.body?.sheetId);
+    await recordSyncResults([
+      { table: 'gbb_penerimaan', label: 'Penerimaan Kopi Mentah', pic: 'RMW', success: !summary.errorPenerimaan, message: summary.errorPenerimaan || 'OK' },
+      { table: 'gbb_transaksi_keluar', label: 'Pengeluaran ke UPBM', pic: 'RMW', success: !summary.errorKeluar, message: summary.errorKeluar || 'OK' },
+    ], { triggerSource: 'manual' }).catch(() => {});
     res.json(summary);
   } catch (err) {
     console.error('Google Sheet GBB Sync Error:', err);

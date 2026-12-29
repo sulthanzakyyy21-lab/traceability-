@@ -1,6 +1,6 @@
 window.SJA_ACCESS_MATRIX = {
   roles: [
-    { key: 'admin', label: 'Super Admin', short: 'Admin', scope: 'Administrasi, Sync, Explorer & Setting' },
+    { key: 'admin', label: 'Admin', short: 'Admin', scope: 'Administrasi, Sync, Explorer & Setting' },
     { key: 'manager_all', label: 'Manager (Semua Divisi)', short: 'Manager', scope: 'Persetujuan Checklist Semua Divisi (Produksi, QC, PA, FGW, RMW)' },
     { key: 'produksi', label: 'Produksi', short: 'Produksi', scope: 'Traceability + Pemeriksaan Blok Produksi' },
     { key: 'qc', label: 'Analis QC', short: 'QC', scope: 'Traceability + Pemeriksaan Blok QC' },
@@ -81,7 +81,7 @@ window.SJA_ACCESS_MATRIX = {
       module: 'Setting: Kelola Akun (Buat, Penugasan, Reset Sandi, Hapus), Backup & Audit Log',
       endpoint: '/api/auth/users*, /api/backup*, /api/audit-logs',
       access: {
-        admin: { level: 'full', text: 'Khusus Super Admin' },
+        admin: { level: 'full', text: 'Khusus Admin' },
         staff: { level: 'none', text: 'Ditolak' },
         spv: { level: 'none', text: 'Ditolak' },
         manager: { level: 'none', text: 'Ditolak' },

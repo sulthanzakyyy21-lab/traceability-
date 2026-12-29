@@ -1,6 +1,7 @@
 /**
- * NIST SP 800-63B-4 Password Policy Validator
- * Minimum 15 characters for single-factor authentication.
+ * Password Policy Validator
+ * Minimum 8 characters, maximum 72 characters (bcrypt limit),
+ * requiring lowercase, uppercase, and numeric characters.
  * Prohibits common, compromised, and predictable dictionary passwords.
  */
 
@@ -22,16 +23,27 @@ function validatePasswordPolicy(password, username = '') {
     return { valid: false, error: 'Password wajib diisi.' };
   }
 
-  // NIST SP 800-63B-4: Minimum 15 characters for single-factor
-  if (password.length < 15) {
+  if (password.length < 8) {
     return {
       valid: false,
-      error: 'Password minimal 15 karakter sesuai standar keamanan NIST SP 800-63B-4.',
+      error: 'Password minimal 8 karakter.',
     };
   }
 
-  if (password.length > 128) {
-    return { valid: false, error: 'Password maksimal 128 karakter.' };
+  if (password.length > 72) {
+    return { valid: false, error: 'Password maksimal 72 karakter.' };
+  }
+
+  if (!/[a-z]/.test(password)) {
+    return { valid: false, error: 'Password harus mengandung huruf kecil (a-z).' };
+  }
+
+  if (!/[A-Z]/.test(password)) {
+    return { valid: false, error: 'Password harus mengandung huruf besar (A-Z).' };
+  }
+
+  if (!/[0-9]/.test(password)) {
+    return { valid: false, error: 'Password harus mengandung angka (0-9).' };
   }
 
   const normalized = password.toLowerCase();
@@ -49,12 +61,12 @@ function validatePasswordPolicy(password, username = '') {
     if (normalized.includes(blocked)) {
       return {
         valid: false,
-        error: 'Password terlalu umum atau mudah ditebak. Gunakan kombinasi kalimat sandi unik.',
+        error: 'Password terlalu umum atau mudah ditebak. Gunakan kombinasi kata sandi unik.',
       };
     }
   }
 
-  // Check repetitive single characters (e.g. 'aaaaaaaaaaaaaaaa')
+  // Check repetitive single characters (e.g. 'aaaaaaaa')
   if (/^(.)\1+$/.test(password)) {
     return {
       valid: false,

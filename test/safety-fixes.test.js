@@ -629,7 +629,10 @@ describe('Safety & Audit Fix Verification (Isolated In-Memory)', () => {
         hasCycleCompletedFn: async (d) => completedCycles.has(d),
         syncFn: async (opts) => {
           syncCalls += 1;
-          assert.deepStrictEqual(opts, { division: 'all', tower: 'all', force: false });
+          assert.strictEqual(opts.division, 'all');
+          assert.strictEqual(opts.tower, 'all');
+          assert.strictEqual(opts.force, false);
+          assert.ok(['daily_catchup', 'daily_auto'].includes(opts.triggerSource));
           return { success: true, totalTables: 47, totalImported: 12, totalDuplicates: 3, durationSeconds: '2.1s' };
         },
         auditFn: async (entry) => {

@@ -4,6 +4,7 @@ const { syncProduksiDivision } = require('./googleSheetProduksiService');
 const { syncRmwDivision } = require('./googleSheetRmwService');
 const { DEFAULT_PROD_SHEETS, PROD_TABLE_MAP, QC_TABLES_BY_TOWER, getSpreadsheetId, getTableSheetUrl } = require('../config/sheetConfig');
 const { hasEmptyTablesInScope, computeExpectedSyncCount, reportSyncTableStart, reportSyncTableDone } = require('./googleSheetScopeService');
+const { recordSyncResults, recordSingleFailure, buildFailedPaResults, buildFailedQcRoastingResults } = require('./syncFailureService');
 
 let syncState = { lastSyncTime: null, isSyncing: false, lastSummary: null };
 let activeSyncPromise = null;
@@ -11,7 +12,7 @@ const lastSyncByScope = {}, lastSummaryByScope = {}, sheetBufferHashes = {};
 const SYNC_COOLDOWN_MS = 2 * 60 * 1000;
 const SYNC_FORCE_AFTER_MS = 30 * 60 * 1000;
 
-async function executeUnifiedSync({ division = 'all', tower = 'all', customSheetId = null, force = false } = {}) {
+async function executeUnifiedSync({ division = 'all', tower = 'all', customSheetId = null, force = false, triggerSource = 'manual' } = {}) {
   const startTime = Date.now(), signal = beginSyncSession();
   let allResults = [], totalImported = 0, totalDuplicates = 0;
   const expectedTotal = computeExpectedSyncCount(division, tower);
@@ -66,7 +67,12 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
             totalImported += roastQcRes.imported || 0;
             totalDuplicates += roastQcRes.duplicates || 0;
           } catch (rqErr) {
-            if (!isSyncCancelled() && rqErr.name !== 'AbortError') console.error('QC Roasting Sync Error:', rqErr);
+            if (!isSyncCancelled() && rqErr.name !== 'AbortError') {
+              console.error('QC Roasting Sync Error:', rqErr);
+              const failedRq = buildFailedQcRoastingResults(rqErr);
+              allResults = allResults.concat(failedRq);
+              failedRq.forEach(() => reportSyncTableDone(0, 0));
+            }
           }
         }
       }
@@ -81,7 +87,12 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
         totalImported += paRes.imported;
         totalDuplicates += paRes.duplicates;
       } catch (paErr) {
-        if (!isSyncCancelled() && paErr.name !== 'AbortError') console.error('PA Sync Error in Unified:', paErr);
+        if (!isSyncCancelled() && paErr.name !== 'AbortError') {
+          console.error('PA Sync Error in Unified:', paErr);
+          const failedPa = buildFailedPaResults(tower, paErr);
+          allResults = allResults.concat(failedPa);
+          failedPa.forEach(() => reportSyncTableDone(0, 0));
+        }
       }
     }
 
@@ -103,15 +114,19 @@ async function executeUnifiedSync({ division = 'all', tower = 'all', customSheet
     }
 
     const cancelled = isSyncCancelled();
-    const allFailed = !cancelled && allResults.length > 0 && allResults.every(r => !r.success);
+    const failedTables = allResults.filter(r => r && r.success === false);
+    const allFailed = !cancelled && allResults.length > 0 && failedTables.length === allResults.length;
     const summary = {
       division, tower, totalTables: allResults.length, totalImported, totalDuplicates, cancelled,
+      failedCount: failedTables.length,
+      failedTables: failedTables.map(r => ({ table: r.table, label: r.label, division: r.pic || r.division, message: r.message })),
       durationSeconds: `${((Date.now() - startTime) / 1000).toFixed(1)}s`, timestamp: new Date().toISOString(), results: allResults,
       success: !allFailed,
       message: cancelled ? `Penarikan data dibatalkan oleh pengguna (${allResults.length} tabel selesai diproses).` : undefined,
       error: allFailed ? allResults[0]?.message : null,
     };
     if (!cancelled) {
+      await recordSyncResults(allResults, { triggerSource }).catch((e) => console.warn('[SyncFailure] Record error:', e.message));
       syncState.lastSyncTime = summary.timestamp;
       syncState.lastSummary = summary;
       const scopeKey = `${division}:${tower}`;
@@ -160,7 +175,14 @@ async function syncSingleTable(tableName, customSheetId, force = false) {
     await activeSyncPromise;
     return { table: tableName, label: PROD_TABLE_MAP[tableName]?.title || tableName, pic: PROD_TABLE_MAP[tableName] ? 'Produksi' : 'QC', tower: PROD_TABLE_MAP[tableName]?.tower || 'Tower 1', imported: 0, duplicates: 0, message: 'Tabel telah dimutakhirkan.', success: true };
   }
-  return runSyncSingleTable(tableName, customSheetId, force, sheetBufferHashes);
+  try {
+    const res = await runSyncSingleTable(tableName, customSheetId, force, sheetBufferHashes);
+    await recordSyncResults([res], { triggerSource: 'single' }).catch(() => {});
+    return res;
+  } catch (err) {
+    await recordSingleFailure({ table: tableName, message: err.message, triggerSource: 'single' }).catch(() => {});
+    throw err;
+  }
 }
 
 module.exports = {
