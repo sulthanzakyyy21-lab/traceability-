@@ -84,8 +84,12 @@ async function recordSyncResults(results = [], { triggerSource = 'manual' } = {}
   return { recorded, cleared };
 }
 
+const UPLOAD_ONLY_TABLES = new Set([
+  'fgw_distribusi', 'fgw_incoming_kemas', 'transfer_kopi_t1', 'transfer_kopi_t2',
+]);
+
 async function recordSingleFailure({ table, label, division, tower = null, message, triggerSource = 'single' }, dbPool = pool) {
-  if (!table) return;
+  if (!table || UPLOAD_ONLY_TABLES.has(table)) return;
   await recordSyncResults([{ table, label, pic: division, tower, message, success: false }], { triggerSource }, dbPool);
 }
 

@@ -180,7 +180,7 @@ async function syncSingleTable(tableName, customSheetId, force = false) {
     await recordSyncResults([res], { triggerSource: 'single' }).catch(() => {});
     return res;
   } catch (err) {
-    await recordSingleFailure({ table: tableName, message: err.message, triggerSource: 'single' }).catch(() => {});
+    if (err?.name !== 'AbortError') await recordSingleFailure({ table: tableName, message: err.message, triggerSource: 'single' }).catch(() => {});
     throw err;
   }
 }
