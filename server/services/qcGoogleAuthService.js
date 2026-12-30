@@ -1,6 +1,7 @@
 const { GoogleAuth } = require('google-auth-library');
 const path = require('path');
 const fs = require('fs');
+const { fetchBufferWithRetry } = require('../utils/fetchWithRetry');
 
 const QC_KEY_PATH = process.env.GOOGLE_APPLICATION_CREDENTIALS_QC
   ? path.resolve(process.cwd(), process.env.GOOGLE_APPLICATION_CREDENTIALS_QC)
@@ -43,24 +44,24 @@ async function getQcAccessToken() {
 async function fetchQcSheetBuffer(sheetId, options = {}) {
   const token = await getQcAccessToken();
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'User-Agent': 'Traceability-SJA-QC/1.0',
+  const emailInfo = cachedEmail ? ` (${cachedEmail})` : '';
+  return fetchBufferWithRetry(
+    url,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'User-Agent': 'Traceability-SJA-QC/1.0',
+      },
+      redirect: 'follow',
+      signal: options.signal,
     },
-    redirect: 'follow',
-    signal: options.signal,
-  });
-
-  if (!res.ok) {
-    const emailInfo = cachedEmail ? ` (${cachedEmail})` : '';
-    throw new Error(
-      `Gagal mengunduh spreadsheet QC [${sheetId}] (HTTP ${res.status}). Pastikan file spreadsheet telah dibagikan ke Service Account QC${emailInfo}.`
-    );
-  }
-
-  const arrayBuffer = await res.arrayBuffer();
-  return Buffer.from(arrayBuffer);
+    {
+      label: `Spreadsheet QC/PA [${sheetId}]`,
+      onErrorStatus: (res) => new Error(
+        `Gagal mengunduh spreadsheet QC [${sheetId}] (HTTP ${res.status}). Pastikan file spreadsheet telah dibagikan ke Service Account QC${emailInfo}.`
+      ),
+    }
+  );
 }
 
 function getQcConnectorStatus() {

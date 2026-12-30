@@ -68,7 +68,6 @@
               <span class="text-[11px] font-bold text-slate-800 uppercase tracking-wider">{{ cleanSectionTitle(sec.title) }}</span>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span v-if="sec.refForm" class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border" :class="getProdTheme(flow).secRef">{{ sec.refForm }}</span>
               <span v-if="sec.badge" class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border" :class="getProdTheme(flow).secBadge">{{ sec.badge }}</span>
               <button v-if="sec.prodTable && sec.prodTable.rows?.length > 0" type="button" @click="openInspectProd(sec)"
                 class="btn-secondary-action inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-white rounded-lg cursor-pointer border"
@@ -270,7 +269,6 @@
                 class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-blue-50 text-blue-950 border border-blue-300 rounded-lg cursor-pointer">
                 Inspect Table ({{ sec.paTable.rows.length }})
               </button>
-              <span v-if="sec.refForm" class="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-100/70 text-blue-950 font-semibold border border-blue-300">{{ sec.refForm }}</span>
             </div>
           </div>
           <div v-if="sec.fields && sec.fields.length > 0" class="dynamic-param-grid">
@@ -349,7 +347,6 @@
                 class="px-2 py-0.5 text-[10.5px] font-bold bg-white hover:bg-amber-50 text-amber-950 border border-amber-300 rounded-lg cursor-pointer">
                 Inspect {{ sec.badge || cleanSectionTitle(sec.title) }} ({{ sec.qcTable.rows.length }})
               </button>
-              <span v-if="sec.refForm" class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100/70 text-amber-900 font-semibold border border-amber-300">{{ sec.refForm }}</span>
             </div>
           </div>
           <div v-if="sec.metrics && sec.metrics.length > 0" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">

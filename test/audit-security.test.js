@@ -22,16 +22,24 @@ describe('SJA-PRAS v1.0 Security, Audit & DR Controls', () => {
     } catch {}
   });
 
-  test('TC-11: Kebijakan Password NIST SP 800-63B-4 (>=15 Karakter & Blocklist)', () => {
-    const shortPass = validatePasswordPolicy('Abc12345678');
+  test('TC-11: Kebijakan Password (>=8 Karakter, Kombinasi Huruf/Angka & Blocklist)', () => {
+    const shortPass = validatePasswordPolicy('Abc1234');
     assert.strictEqual(shortPass.valid, false);
-    assert.ok(shortPass.error.includes('15 karakter'));
+    assert.ok(shortPass.error.includes('8 karakter'));
 
     for (const blocked of COMMON_BLOCKLIST.slice(0, 3)) {
       const blockedRes = validatePasswordPolicy(blocked);
       assert.strictEqual(blockedRes.valid, false);
-      assert.ok(blockedRes.error.includes('terlalu umum') || blockedRes.error.includes('15 karakter'));
+      assert.ok(
+        blockedRes.error.includes('terlalu umum')
+        || blockedRes.error.includes('8 karakter')
+        || blockedRes.error.includes('huruf besar')
+      );
     }
+
+    const validShort = validatePasswordPolicy('Admin123');
+    assert.strictEqual(validShort.valid, true);
+    assert.strictEqual(validShort.error, null);
 
     const validPass = validatePasswordPolicy('KopiSantosJayaAbadi2026!ProdStrongKey');
     assert.strictEqual(validPass.valid, true);

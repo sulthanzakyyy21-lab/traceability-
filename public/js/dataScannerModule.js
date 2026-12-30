@@ -1,5 +1,6 @@
 window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision } = {}) {
   const { ref, reactive, computed } = Vue;
+  const nextTick = Vue.nextTick || ((fn) => Promise.resolve().then(fn));
   const ALL_DIVISIONS = ['Produksi', 'QC', 'PA', 'RMW', 'FGW'];
 
   function getAllowedDivisions() {
@@ -85,25 +86,58 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     }
   }
 
-  async function loadScannerResults() {
-    try {
-      const res = await fetch('/api/scanner/results', { cache: 'no-store', headers: getAuthHeaders() });
-      if (!res.ok) return;
-      const json = await res.json();
-      if (json.success && json.data) {
-        scanData.value = json.data;
-        syncExpandedDefaults(json.data);
-        syncLiveDiagrams(yearFilteredScanData.value, false);
-        triggerDashboardEntranceAnimations();
+  let _loadResultsPromise = null;
+  let isEntranceRunning = false;
+
+  function getScanDataFingerprint(d) {
+    if (!d) return '';
+    return `${d.totalErrors || 0}|${d.totalWarnings || 0}|${d.scannedTables || 0}|${d.problemTables || 0}|${d.lastScannedAt || ''}`;
+  }
+
+  async function loadScannerResults(options = {}) {
+    const { silent = false, animate = null } = options || {};
+    if (_loadResultsPromise) return _loadResultsPromise;
+
+    const hadDataBefore = Boolean(
+      scanData.value && Array.isArray(scanData.value.tables) && scanData.value.tables.length > 0
+    );
+    const prevFp = getScanDataFingerprint(scanData.value);
+
+    _loadResultsPromise = (async () => {
+      try {
+        const res = await fetch('/api/scanner/results', { cache: 'no-store', headers: getAuthHeaders() });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json.success && json.data) {
+          const nextFp = getScanDataFingerprint(json.data);
+          const dataChanged = prevFp !== nextFp;
+
+          if (silent && isEntranceRunning && !dataChanged) {
+            return;
+          }
+
+          scanData.value = json.data;
+          syncExpandedDefaults(json.data);
+          const shouldAnimate = animate === true || (animate !== false && !silent && !hadDataBefore);
+          if (shouldAnimate || (isEntranceRunning && dataChanged)) {
+            triggerDashboardEntranceAnimations({ replayCascade: false, force: true });
+          } else {
+            syncLiveDiagrams(yearFilteredScanData.value, false);
+          }
+        }
+        if (json.success && json.progress && json.progress.isScanning) {
+          scanLoading.value = true;
+          Object.assign(scanProgress, json.progress);
+          startProgressPolling();
+        }
+      } catch (err) {
+        console.warn('[Scanner] Results load error:', err.message);
+      } finally {
+        _loadResultsPromise = null;
       }
-      if (json.success && json.progress && json.progress.isScanning) {
-        scanLoading.value = true;
-        Object.assign(scanProgress, json.progress);
-        startProgressPolling();
-      }
-    } catch (err) {
-      console.warn('[Scanner] Results load error:', err.message);
-    }
+    })();
+
+    return _loadResultsPromise;
   }
 
   function startProgressPolling() {
@@ -123,10 +157,10 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
             stopProgressPolling();
             scanLoading.value = false;
             scanningSingleTable.value = '';
-            await loadScannerResults();
+            await loadScannerResults({ silent: true });
           }
         }
-      } catch {}
+      } catch { }
     }, 800);
   }
 
@@ -164,7 +198,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
       }
     } catch (err) {
       if (scanAbortController) {
-        try { scanAbortController.abort(); } catch {}
+        try { scanAbortController.abort(); } catch { }
       }
       showToast(err.message || 'Permintaan batal pemindaian dikirim.', 3000);
     }
@@ -285,8 +319,11 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   }
 
   const scanTableSwitching = ref(false);
+  let switchTableTimer = null;
+  let kpiResizeObserver = null;
+  let resizeRafId = null;
 
-  function updateSlidingPill(containerId, indicatorId, activeSelector) {
+  function updateSlidingPill(containerId, indicatorId, activeSelector, { instant = false } = {}) {
     if (typeof document === 'undefined') return;
     const container = document.getElementById(containerId);
     const indicator = document.getElementById(indicatorId);
@@ -296,8 +333,24 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
 
     const left = activeBtn.offsetLeft;
     const width = activeBtn.offsetWidth;
-    indicator.style.transform = `translateX(${left}px)`;
-    indicator.style.width = `${width}px`;
+    if (width <= 0) return;
+
+    if (instant || indicator.dataset.ready !== '1') {
+      indicator.style.transition = 'none';
+      indicator.style.transform = `translate3d(${left}px, 0, 0)`;
+      indicator.style.width = `${width}px`;
+      indicator.style.opacity = '1';
+      indicator.dataset.ready = '1';
+      void indicator.offsetWidth;
+      indicator.style.transition = '';
+      return;
+    }
+
+    indicator.style.transform = `translate3d(${left}px, 0, 0)`;
+    if (indicator.dataset.w !== String(width)) {
+      indicator.style.width = `${width}px`;
+      indicator.dataset.w = String(width);
+    }
     indicator.style.opacity = '1';
   }
 
@@ -307,31 +360,74 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     return scanActiveDivision.value && scanActiveDivision.value !== 'all' ? scanActiveDivision.value : '';
   }
 
-  function updateKpiSlider() {
+  function positionCardSlider(gridId, sliderId, cardSelector, { visible = true, instant = false } = {}) {
     if (typeof document === 'undefined') return;
-    const grid = document.getElementById('bentoKpiGrid');
-    const slider = document.getElementById('kpiSliderIndicator');
+    const grid = document.getElementById(gridId);
+    const slider = document.getElementById(sliderId);
     if (!grid || !slider) return;
 
-    const fixed = getFixedDivision();
-    if (!fixed && scanActiveDivision.value === 'all') {
+    if (!visible) {
       slider.style.opacity = '0';
+      slider.dataset.visible = '0';
       return;
     }
-    const divList = ALL_DIVISIONS;
-    const targetDiv = fixed && fixed !== '__NONE__' ? fixed : scanActiveDivision.value;
-    const idx = fixed ? 0 : Math.max(0, divList.indexOf(targetDiv));
-    grid.style.setProperty('--kpi-idx', String(idx));
 
-    if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
-      const card = grid.querySelector(`[data-kpi-div="${targetDiv}"]`);
-      if (card) {
-        slider.style.transform = `translate3d(${card.offsetLeft}px, ${card.offsetTop}px, 0)`;
-        slider.style.width = `${card.offsetWidth}px`;
-        slider.style.height = `${card.offsetHeight}px`;
+    const card = grid.querySelector(cardSelector);
+    if (!card || card.offsetWidth <= 0 || card.offsetHeight <= 0) return;
+
+    const x = card.offsetLeft;
+    const y = card.offsetTop;
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
+    const wasVisible = slider.dataset.visible === '1';
+
+    if (instant || !wasVisible) {
+      slider.style.transition = 'none';
+      slider.style.width = `${w}px`;
+      slider.style.height = `${h}px`;
+      slider.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      slider.dataset.w = String(w);
+      slider.dataset.h = String(h);
+      if (instant) {
+        slider.style.opacity = '1';
+        slider.dataset.visible = '1';
+        void slider.offsetWidth;
+        slider.style.transition = '';
+        return;
       }
+      // Snap coordinates silently while invisible, then fade smoothly into place
+      void slider.offsetWidth;
+      slider.style.transition = '';
+      slider.style.opacity = '1';
+      slider.dataset.visible = '1';
+      return;
     }
+
+    if (slider.dataset.w !== String(w)) {
+      slider.style.width = `${w}px`;
+      slider.dataset.w = String(w);
+    }
+    if (slider.dataset.h !== String(h)) {
+      slider.style.height = `${h}px`;
+      slider.dataset.h = String(h);
+    }
+    slider.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     slider.style.opacity = '1';
+    slider.dataset.visible = '1';
+  }
+
+  function updateKpiSlider(targetDivOverride, { instant = false } = {}) {
+    const fixed = getFixedDivision();
+    const activeDiv = targetDivOverride !== undefined ? targetDivOverride : scanActiveDivision.value;
+    if (!fixed && activeDiv === 'all') {
+      positionCardSlider('bentoKpiGrid', 'kpiSliderIndicator', '', { visible: false, instant });
+      return;
+    }
+    const targetDiv = fixed && fixed !== '__NONE__' ? fixed : activeDiv;
+    positionCardSlider('bentoKpiGrid', 'kpiSliderIndicator', `[data-kpi-div="${targetDiv}"]`, {
+      visible: true,
+      instant,
+    });
   }
 
   function setScanDivision(div) {
@@ -341,8 +437,14 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     } else if (!div) {
       div = 'all';
     }
+    const prevDiv = scanActiveDivision.value;
+
+    // 1. Kick off GPU-composited sliders IMMEDIATELY (0ms delay, before Vue DOM patch)
+    updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${div}"]`);
+    updateKpiSlider(div);
+
     scanActiveDivision.value = div;
-    
+
     // Sync scope parameter untuk tombol scan
     if (div === 'all') {
       scanScope.value = 'all';
@@ -350,20 +452,20 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
       scanScope.value = 'div:' + div;
     }
 
-    // Silky slow table crossfade transition (280ms)
+    // Silky table crossfade transition (220ms)
+    if (switchTableTimer) clearTimeout(switchTableTimer);
     scanTableSwitching.value = true;
-    setTimeout(() => {
+    switchTableTimer = setTimeout(() => {
       scanTableSwitching.value = false;
-    }, 280);
+      switchTableTimer = null;
+    }, 220);
 
-    // Update diagram (Overview all-divisions vs per-division ring & bars)
-    syncLiveDiagrams(yearFilteredScanData.value, false);
-
-    // Animate sliding pill pada topbar dan physical slider pada 5 kartu KPI
-    setTimeout(() => {
-      updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${div}"]`);
-      updateKpiSlider();
-    }, 15);
+    // Replay bar chart & donut ring smoothly after slider launches on GPU
+    if (scanData.value && prevDiv !== div) {
+      triggerDashboardEntranceAnimations({ replayCascade: false, chartsOnly: true, force: true });
+    } else {
+      syncLiveDiagrams(yearFilteredScanData.value, false);
+    }
   }
 
   function toggleScanDivisionFilter(div) {
@@ -373,68 +475,84 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   }
 
   function setScanYear(year) {
+    const prevYear = scanActiveYear.value;
     scanActiveYear.value = year || 'all';
+    if (switchTableTimer) clearTimeout(switchTableTimer);
     scanTableSwitching.value = true;
-    setTimeout(() => {
+    switchTableTimer = setTimeout(() => {
       scanTableSwitching.value = false;
-    }, 280);
-    syncLiveDiagrams(yearFilteredScanData.value, false);
+      switchTableTimer = null;
+    }, 220);
+    if (scanData.value && prevYear !== scanActiveYear.value) {
+      triggerDashboardEntranceAnimations({ replayCascade: false, chartsOnly: false, force: true });
+    } else {
+      syncLiveDiagrams(yearFilteredScanData.value, false);
+    }
   }
 
-  function updateAreaKpiSlider() {
-    if (typeof document === 'undefined') return;
-    const grid = document.getElementById('areaKpiGrid');
-    const slider = document.getElementById('areaKpiSlider');
-    if (!grid || !slider) return;
-
+  function updateAreaKpiSlider(targetFilterOverride, { instant = false } = {}) {
     const tabs = ['error', 'warning', 'problems', 'all'];
-    const cur = tabs.includes(scanViewFilter.value) ? scanViewFilter.value : 'problems';
-    const idx = Math.max(0, tabs.indexOf(cur));
-    grid.style.setProperty('--kpi-idx', String(idx));
-
-    if (typeof window !== 'undefined' && window.innerWidth <= 1024) {
-      const card = grid.querySelector(`[data-area-kpi="${cur}"]`);
-      if (card) {
-        slider.style.transform = `translate3d(${card.offsetLeft}px, ${card.offsetTop}px, 0)`;
-        slider.style.width = `${card.offsetWidth}px`;
-        slider.style.height = `${card.offsetHeight}px`;
-      }
-    }
-    slider.style.opacity = '1';
+    const raw = targetFilterOverride !== undefined ? targetFilterOverride : scanViewFilter.value;
+    const cur = tabs.includes(raw) ? raw : 'problems';
+    positionCardSlider('areaKpiGrid', 'areaKpiSlider', `[data-area-kpi="${cur}"]`, {
+      visible: true,
+      instant,
+    });
   }
 
   function setScanViewFilter(filter) {
-    scanViewFilter.value = filter;
-    scanTableSwitching.value = true;
-    setTimeout(() => {
-      scanTableSwitching.value = false;
-    }, 280);
+    updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${filter}"]`);
+    updateAreaKpiSlider(filter);
 
-    setTimeout(() => {
-      updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${filter}"]`);
-      updateAreaKpiSlider();
-    }, 15);
+    scanViewFilter.value = filter;
+    if (switchTableTimer) clearTimeout(switchTableTimer);
+    scanTableSwitching.value = true;
+    switchTableTimer = setTimeout(() => {
+      scanTableSwitching.value = false;
+      switchTableTimer = null;
+    }, 220);
   }
 
-  function syncAllBentoSlidersNow() {
-    updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${scanActiveDivision.value}"]`);
-    updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${scanViewFilter.value}"]`);
-    updateKpiSlider();
-    updateAreaKpiSlider();
+  function syncAllBentoSlidersNow({ instant = false } = {}) {
+    updateSlidingPill('topbarBentoNav', 'topbarPillIndicator', `button[data-div="${scanActiveDivision.value}"]`, { instant });
+    updateSlidingPill('tableBentoTabs', 'tabsPillIndicator', `button[data-tab="${scanViewFilter.value}"]`, { instant });
+    updateKpiSlider(scanActiveDivision.value, { instant });
+    updateAreaKpiSlider(scanViewFilter.value, { instant });
+  }
+
+  function observeKpiGrids() {
+    if (typeof ResizeObserver === 'undefined' || typeof document === 'undefined') return;
+    if (!kpiResizeObserver) {
+      kpiResizeObserver = new ResizeObserver(() => {
+        if (resizeRafId) cancelAnimationFrame(resizeRafId);
+        resizeRafId = requestAnimationFrame(() => {
+          resizeRafId = null;
+          syncAllBentoSlidersNow({ instant: true });
+        });
+      });
+    }
+    ['bentoKpiGrid', 'areaKpiGrid', 'topbarBentoNav'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.dataset.roObserved !== '1') {
+        kpiResizeObserver.observe(el);
+        el.dataset.roObserved = '1';
+      }
+    });
   }
 
   function initBentoAnimations() {
-    syncAllBentoSlidersNow();
-
-    setTimeout(syncAllBentoSlidersNow, 80);
-
-    // Re-posisi setelah animasi cascade entrance selesai (700ms)
-    setTimeout(syncAllBentoSlidersNow, 700);
+    observeKpiGrids();
+    syncAllBentoSlidersNow({ instant: true });
+    requestAnimationFrame(() => syncAllBentoSlidersNow({ instant: true }));
   }
 
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', () => {
-      initBentoAnimations();
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = null;
+        syncAllBentoSlidersNow({ instant: true });
+      });
     });
   }
 
@@ -726,22 +844,64 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
   );
 
   let activeAnimRaf = null;
+  let activeAnimRaf2 = null;
   let activeAnimTimer = null;
+  let activeBarCleanupTimer = null;
+  let lastEntranceAt = 0;
 
   function cancelActiveAnimation() {
+    isEntranceRunning = false;
     if (activeAnimRaf) {
       cancelAnimationFrame(activeAnimRaf);
       activeAnimRaf = null;
+    }
+    if (activeAnimRaf2) {
+      cancelAnimationFrame(activeAnimRaf2);
+      activeAnimRaf2 = null;
     }
     if (activeAnimTimer) {
       clearTimeout(activeAnimTimer);
       activeAnimTimer = null;
     }
+    if (activeBarCleanupTimer) {
+      clearTimeout(activeBarCleanupTimer);
+      activeBarCleanupTimer = null;
+    }
+    if (typeof document !== 'undefined') {
+      const container = document.getElementById('dashboard-view-container');
+      if (container) {
+        container.querySelectorAll('.bento-track-fill').forEach((el) => {
+          el.classList.remove('is-bar-reset', 'is-bar-entering');
+        });
+      }
+    }
   }
 
-  function syncLiveDiagrams(data, immediate = false) {
-    if (!data) return;
+  function prepareDashboardForEntrance() {
+    if (typeof document === 'undefined') return;
+    const prefersReduced = typeof window !== 'undefined'
+      && window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
     cancelActiveAnimation();
+    const container = document.getElementById('dashboard-view-container');
+    if (container) {
+      container.querySelectorAll('.bento-track-fill').forEach((el) => {
+        el.classList.remove('is-bar-entering');
+        el.classList.add('is-bar-reset');
+      });
+    }
+    const ringEl = document.getElementById('bentoScanRing');
+    if (ringEl) {
+      ringEl.style.transition = 'none';
+      ringEl.style.strokeDashoffset = '339.29';
+    }
+  }
+
+  function syncLiveDiagrams(data, immediate = false, { skipCancel = false, skipDom = false } = {}) {
+    if (!data) return;
+    if (!skipCancel) cancelActiveAnimation();
 
     const cards = data.divisionSummary || [];
     const activeDiv = getActiveChartDivision();
@@ -788,18 +948,16 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     animRingStats.totalAnomalies = totalAnomalies;
     animRingStats.dashOffset = dashOffset;
 
-    if (typeof document !== 'undefined') {
+    if (!skipDom && typeof document !== 'undefined') {
       const ringEl = document.getElementById('bentoScanRing');
       if (ringEl) {
-        ringEl.style.transition = immediate ? 'none' : 'stroke-dashoffset 0.6s cubic-bezier(0.16, 1, 0.3, 1)';
-        ringEl.style.strokeDashoffset = String(dashOffset);
-      }
-      const container = document.getElementById('dashboard-view-container');
-      if (container) {
-        const barSpans = container.querySelectorAll('.bento-track span');
-        barSpans.forEach((sp) => {
-          sp.style.transition = immediate ? 'none' : 'width 0.6s cubic-bezier(0.16, 1, 0.3, 1)';
-        });
+        if (immediate) {
+          ringEl.style.transition = 'none';
+          ringEl.style.strokeDashoffset = String(dashOffset);
+        } else {
+          ringEl.style.transition = '';
+          ringEl.style.strokeDashoffset = String(dashOffset);
+        }
       }
     }
   }
@@ -812,148 +970,191 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     return 0;
   }
 
-  function triggerDashboardEntranceAnimations() {
-    cancelActiveAnimation();
-
-    // 1. Restart CSS slideUpFade cascade entrance
+  function triggerDashboardEntranceAnimations({ replayCascade = false, chartsOnly = false, force = false } = {}) {
+    if (!scanData.value) return;
     const container = typeof document !== 'undefined' ? document.getElementById('dashboard-view-container') : null;
-    if (container) {
+    if (typeof document !== 'undefined' && (!container || container.offsetParent === null)) return;
+
+    const nowTs = Date.now();
+    if (!force && nowTs - lastEntranceAt < 350) return;
+    lastEntranceAt = nowTs;
+
+    cancelActiveAnimation();
+    isEntranceRunning = true;
+
+    // Sync all reactive targets ONCE (final state) — zero Vue mutations per frame
+    const filteredData = yearFilteredScanData.value;
+    syncLiveDiagrams(filteredData, true, { skipCancel: true, skipDom: true });
+
+    const prefersReduced = typeof window !== 'undefined'
+      && window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      isEntranceRunning = false;
+      initBentoAnimations();
+      return;
+    }
+
+    // Optionally restart CSS slideUpFade cascade using a single batched reflow
+    if (replayCascade && container) {
       const cascadeEls = container.querySelectorAll('.cascade-entry');
       cascadeEls.forEach((el) => {
         el.style.animation = 'none';
-        void el.offsetHeight;
+      });
+      void container.offsetWidth;
+      cascadeEls.forEach((el) => {
         el.style.animation = '';
       });
     }
 
-    // 2. Resolve target metrics
     const summary = scanDivisionCards.value || [];
     const ring = scanRingStats.value || { problem: 0, clean: 0, percent: 0, percentFloat: 0, totalAnomalies: 0, dashOffset: 339.29 };
-    const maxIssues = scanMaxDivisionIssues.value || 1;
-    const tgtErrors = yearFilteredScanData.value?.totalErrors || 0;
-    const tgtWarnings = yearFilteredScanData.value?.totalWarnings || 0;
+    const tgtErrors = filteredData?.totalErrors || 0;
+    const tgtWarnings = filteredData?.totalWarnings || 0;
     const targetPercent = ring.percentFloat || ring.percent || 0;
+    const finalPercentText = (targetPercent % 1 === 0 ? targetPercent : targetPercent.toFixed(1)).toString().replace('.', ',') + '%';
 
-    const targets = Object.fromEntries(ALL_DIVISIONS.map((d) => [d, { error: 0, warning: 0 }]));
-
+    const targets = Object.fromEntries(ALL_DIVISIONS.map((d) => [d, { error: 0, warning: 0, kpi: 0 }]));
     summary.forEach((c) => {
       if (targets[c.division]) {
-        targets[c.division].error = c.errorCount || 0;
-        targets[c.division].warning = c.warningCount || 0;
+        const err = c.errorCount || 0;
+        const warn = c.warningCount || 0;
+        targets[c.division].error = err;
+        targets[c.division].warning = warn;
+        targets[c.division].kpi = c.scannedTables === 0 ? 0 : (err > 0 ? err : (warn > 0 ? warn : 0));
       }
     });
 
-    const targetBarWidths = {};
-    ALL_DIVISIONS.forEach((div) => {
-      const e = targets[div]?.error || 0;
-      const w = targets[div]?.warning || 0;
-      targetBarWidths[div + '_error'] = e > 0 ? Math.max(3, Math.round((e / maxIssues) * 100)) : 0;
-      targetBarWidths[div + '_warning'] = w > 0 ? Math.max(3, Math.round((w / maxIssues) * 100)) : 0;
-    });
+    nextTick(() => {
+      if (!container) return;
+      const barFills = container.querySelectorAll('.bento-track-fill');
+      const ringEl = document.getElementById('bentoScanRing');
 
-    // 3. Immediately snap bars and ring to 0 / empty WITHOUT transition
-    const ringEl = typeof document !== 'undefined' ? document.getElementById('bentoScanRing') : null;
-    const barSpans = container ? container.querySelectorAll('.bento-track span') : [];
-
-    if (ringEl) {
-      ringEl.style.transition = 'none';
-      ringEl.style.strokeDashoffset = '339.29';
-    }
-    barSpans.forEach((sp) => {
-      sp.style.transition = 'none';
-      sp.style.width = '0%';
-    });
-
-    // Reset reactive animated states
-    ALL_DIVISIONS.forEach((div) => {
-      animKpiValues[div].error = 0;
-      animKpiValues[div].warning = 0;
-      animBarWidths[div + '_error'] = 0;
-      animBarWidths[div + '_warning'] = 0;
-    });
-    animRingStats.problem = 0;
-    animRingStats.clean = 0;
-    animRingStats.percent = 0;
-    animRingStats.percentText = '0%';
-    animRingStats.totalAnomalies = 0;
-    animRingStats.dashOffset = 339.29;
-    animTotalErrors.value = 0;
-    animTotalWarnings.value = 0;
-
-    // Force browser reflow to seal the 0 / empty state
-    if (ringEl) void ringEl.getBoundingClientRect();
-    if (barSpans.length && barSpans[0]) void barSpans[0].getBoundingClientRect();
-
-    // 4. Stagger: Trigger gradual diagram growth at 200ms as card settles into view
-    activeAnimTimer = setTimeout(() => {
-      // Re-enable smooth spring transitions on DOM elements
-      if (ringEl) {
-        ringEl.style.transition = 'stroke-dashoffset 1.35s cubic-bezier(0.16, 1, 0.3, 1)';
-        ringEl.style.strokeDashoffset = String(ring.dashOffset);
-      }
-      barSpans.forEach((sp) => {
-        sp.style.transition = 'width 1.1s cubic-bezier(0.16, 1, 0.3, 1)';
-        const targetW = sp.getAttribute('data-target-w');
-        if (targetW) {
-          sp.style.width = targetW;
-        }
-      });
-
-      // Update reactive bindings as well
-      animRingStats.totalTables = ring.totalTables || 0;
-      animRingStats.dashOffset = ring.dashOffset;
-      Object.keys(targetBarWidths).forEach((k) => {
-        animBarWidths[k] = targetBarWidths[k];
-      });
-
-      // 5. Start smooth RAF count-up (1000ms, cubic ease out)
-      const duration = 1000;
-      const startTime = performance.now();
-
-      function step(now) {
-        const elapsed = now - startTime;
-        const progress = Math.min(elapsed / duration, 1);
-        const ease = 1 - Math.pow(1 - progress, 3);
-
-        ALL_DIVISIONS.forEach((div) => {
-          animKpiValues[div].error = Math.round(targets[div].error * ease);
-          animKpiValues[div].warning = Math.round(targets[div].warning * ease);
+      // Cache DOM nodes for zero-VDOM direct textContent count-up
+      const kpiNodes = {};
+      const barErrNodes = {};
+      const barWarnNodes = {};
+      if (!chartsOnly) {
+        container.querySelectorAll('[data-anim-kpi]').forEach((el) => {
+          kpiNodes[el.getAttribute('data-anim-kpi')] = el;
         });
+      }
+      container.querySelectorAll('[data-anim-bar-err]').forEach((el) => {
+        barErrNodes[el.getAttribute('data-anim-bar-err')] = el;
+      });
+      container.querySelectorAll('[data-anim-bar-warn]').forEach((el) => {
+        barWarnNodes[el.getAttribute('data-anim-bar-warn')] = el;
+      });
+      const countNodes = Array.from(container.querySelectorAll('[data-anim-count]')).map((el) => ({
+        el,
+        target: Number(el.getAttribute('data-anim-count')) || 0,
+      }));
+      const totalErrNodes = container.querySelectorAll('[data-anim-total="errors"]');
+      const totalWarnNodes = container.querySelectorAll('[data-anim-total="warnings"]');
+      const ringProblemNodes = container.querySelectorAll('[data-anim-ring="problem"]');
+      const ringCleanNodes = container.querySelectorAll('[data-anim-ring="clean"]');
+      const ringTotalNodes = container.querySelectorAll('[data-anim-ring="totalAnomalies"]');
+      const ringPctNodes = container.querySelectorAll('[data-anim-ring="percentText"]');
 
-        animRingStats.problem = Math.round(ring.problem * ease);
-        animRingStats.clean = Math.round(ring.clean * ease);
-        const currentPct = (targetPercent * ease).toFixed(1);
-        animRingStats.percent = Math.round(targetPercent * ease);
-        animRingStats.percentText = currentPct.replace('.', ',') + '%';
-        animRingStats.totalAnomalies = Math.round(ring.totalAnomalies * ease);
-        animTotalErrors.value = Math.round(tgtErrors * ease);
-        animTotalWarnings.value = Math.round(tgtWarnings * ease);
+      const applyCounts = (ease, isDone = false) => {
+        ALL_DIVISIONS.forEach((div) => {
+          const t = targets[div];
+          if (!chartsOnly && kpiNodes[div]) kpiNodes[div].textContent = String(isDone ? t.kpi : Math.round(t.kpi * ease));
+          if (barErrNodes[div]) barErrNodes[div].textContent = String(isDone ? t.error : Math.round(t.error * ease));
+          if (barWarnNodes[div]) barWarnNodes[div].textContent = String(isDone ? t.warning : Math.round(t.warning * ease));
+        });
+        countNodes.forEach(({ el, target }) => {
+          el.textContent = String(isDone ? target : Math.round(target * ease));
+        });
+        const eVal = String(isDone ? tgtErrors : Math.round(tgtErrors * ease));
+        const wVal = String(isDone ? tgtWarnings : Math.round(tgtWarnings * ease));
+        const pVal = String(isDone ? ring.problem : Math.round(ring.problem * ease));
+        const cVal = String(isDone ? ring.clean : Math.round(ring.clean * ease));
+        const aVal = String(isDone ? ring.totalAnomalies : Math.round(ring.totalAnomalies * ease));
+        const pctVal = isDone ? finalPercentText : ((targetPercent * ease).toFixed(1).replace('.', ',') + '%');
 
-        if (progress < 1) {
-          activeAnimRaf = requestAnimationFrame(step);
-        } else {
-          // Snap exact targets on finish
-          ALL_DIVISIONS.forEach((div) => {
-            animKpiValues[div].error = targets[div].error;
-            animKpiValues[div].warning = targets[div].warning;
-          });
-          animRingStats.problem = ring.problem;
-          animRingStats.clean = ring.clean;
-          animRingStats.percent = ring.percent;
-          animRingStats.percentText = (targetPercent % 1 === 0 ? targetPercent : targetPercent.toFixed(1)).toString().replace('.', ',') + '%';
-          animRingStats.totalAnomalies = ring.totalAnomalies;
-          animRingStats.dashOffset = ring.dashOffset;
-          animTotalErrors.value = tgtErrors;
-          animTotalWarnings.value = tgtWarnings;
-          activeAnimRaf = null;
-        }
+        totalErrNodes.forEach((el) => { el.textContent = eVal; });
+        totalWarnNodes.forEach((el) => { el.textContent = wVal; });
+        ringProblemNodes.forEach((el) => { el.textContent = pVal; });
+        ringCleanNodes.forEach((el) => { el.textContent = cVal; });
+        ringTotalNodes.forEach((el) => { el.textContent = aVal; });
+        ringPctNodes.forEach((el) => { el.textContent = pctVal; });
+      };
+
+      // Snap initial visual state to empty/0 without transition
+      barFills.forEach((el) => {
+        el.classList.remove('is-bar-entering');
+        el.classList.add('is-bar-reset');
+      });
+      if (ringEl) {
+        ringEl.style.transition = 'none';
+        ringEl.style.strokeDashoffset = '339.29';
+      }
+      applyCounts(0, false);
+
+      // Only force synchronous reflow on full entrance; chartsOnly relies on double-rAF to avoid blocking the KPI slider
+      if (!chartsOnly) {
+        void container.offsetWidth;
       }
 
-      activeAnimRaf = requestAnimationFrame(step);
+      const startEntrance = () => {
+        activeAnimRaf = requestAnimationFrame(() => {
+          activeAnimRaf2 = requestAnimationFrame(() => {
+            activeAnimRaf2 = null;
 
-      // Reposition sliding pill elements
-      initBentoAnimations();
-    }, 200);
+            // GPU-composited staggered bar entrance (scaleX + opacity only)
+            barFills.forEach((el) => {
+              el.classList.remove('is-bar-reset');
+              el.classList.add('is-bar-entering');
+            });
+
+            if (ringEl) {
+              ringEl.style.transition = '';
+              ringEl.style.strokeDashoffset = String(ring.dashOffset);
+            }
+
+            // Lightweight direct-DOM count-up (650ms, cubic ease-out)
+            const duration = 650;
+            const startTime = performance.now();
+
+            function step(now) {
+              const progress = Math.min((now - startTime) / duration, 1);
+              const ease = 1 - Math.pow(1 - progress, 3);
+              if (progress < 1) {
+                applyCounts(ease, false);
+                activeAnimRaf = requestAnimationFrame(step);
+              } else {
+                applyCounts(1, true);
+                activeAnimRaf = null;
+              }
+            }
+
+            activeAnimRaf = requestAnimationFrame(step);
+
+            activeBarCleanupTimer = setTimeout(() => {
+              barFills.forEach((el) => {
+                el.classList.remove('is-bar-entering');
+              });
+              isEntranceRunning = false;
+              if (!chartsOnly) {
+                initBentoAnimations();
+              }
+              activeBarCleanupTimer = null;
+            }, 900);
+          });
+        });
+      };
+
+      const startDelay = replayCascade ? 140 : (chartsOnly ? 60 : 0);
+      if (startDelay > 0) {
+        activeAnimTimer = setTimeout(() => {
+          activeAnimTimer = null;
+          startEntrance();
+        }, startDelay);
+      } else {
+        startEntrance();
+      }
+    });
   }
 
   // ── Option C: Slide-over Drawer Methods ──
@@ -1249,6 +1450,7 @@ window.useDataScanner = function useDataScanner({ copiedToast, allowedDivision }
     animTotalErrors,
     animTotalWarnings,
     getAnimKpiNum,
+    prepareDashboardForEntrance,
     triggerDashboardEntranceAnimations,
     // Scan Dropdown Exports
     scanDropdownOpen,

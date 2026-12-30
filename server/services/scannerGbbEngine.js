@@ -84,6 +84,14 @@ function scanGbbTable(item, workbook) {
     const keyVal = r[0] !== undefined && r[0] !== null ? String(r[0]).trim() : '';
     if (!keyVal) {
       issues.push(makeIssue(item, item.sheetName, excelRow, 'error', keyColLabel, r[0], `${keyColLabel} kosong`, 'A', effYear));
+    } else if (keyVal.includes('\n') || keyVal.length > 100) {
+      const lineCount = keyVal.split(/\r?\n/).length;
+      const first = keyVal.split(/\r?\n/)[0].trim();
+      issues.push(makeIssue(
+        item, item.sheetName, excelRow, 'warning', keyColLabel, keyVal.slice(0, 120),
+        `${keyColLabel} berisi ${lineCount} baris teks (${keyVal.length} karakter) dalam 1 sel; sistem memakai baris pertama "${first}"`,
+        'A', effYear
+      ));
     }
 
     if (!parsedDate) {

@@ -18,6 +18,17 @@ createApp({
     // ── High-Performance Interactive Tactile Tools ──
     const copiedToast = ref('');
     const scannerModule = window.useDataScanner ? window.useDataScanner({ copiedToast, allowedDivision: userDashboardArea }) : {};
+    const syncAlertModule = window.useSyncAlerts
+      ? window.useSyncAlerts({
+        authIsLoggedIn,
+        isAdmin,
+        copiedToast,
+        onAfterRetry: async () => {
+          await refreshAllCounts();
+          if (scannerModule.loadScannerResults) await scannerModule.loadScannerResults({ silent: true }).catch(() => {});
+        },
+      })
+      : {};
     function copyToClipboard(text, label) {
       if (!text) return;
       navigator.clipboard.writeText(String(text)).then(() => {
@@ -37,7 +48,7 @@ createApp({
     const loginError = ref('');
     const loginState = ref('idle'); // 'idle' | 'loading' | 'success'
 
-    // ── Audit Trail Log (NIST SSDF v1.1 / SJA-PRAS - Khusus Super Admin) ──
+    // ── Audit Trail Log (NIST SSDF v1.1 / SJA-PRAS - Khusus Admin) ──
     const isAuditLogModalOpen = ref(false);
     const auditLogs = ref([]);
     const auditLogsLoading = ref(false);
@@ -135,6 +146,27 @@ createApp({
     const userForm = reactive({ username: '', full_name: '', role: 'produksi', job_level: '', department: '', password: '' });
     const usersSearch = ref('');
     const usersStatusFilter = ref('all');
+    const usersRoleFilter = ref('all');
+    const USER_GROUP_DEFS = [
+      { key: 'admin', label: 'Admin' },
+      { key: 'manager_all', label: 'Manager' },
+      { key: 'produksi', label: 'Produksi' },
+      { key: 'qc', label: 'QC' },
+      { key: 'pa', label: 'PA' },
+      { key: 'fgw', label: 'FGW' },
+      { key: 'rmw', label: 'RMW' },
+      { key: 'viewer', label: 'Viewer' },
+    ];
+    function getUserGroupKey(u) {
+      if (u?.job_level === 'manager') return 'manager_all';
+      return u?.role || 'viewer';
+    }
+    function getUserLevelRank(u) {
+      if (u?.job_level === 'manager') return 0;
+      if (u?.job_level === 'spv') return 1;
+      if (u?.job_level === 'staff') return 2;
+      return 3;
+    }
     const assignRowId = ref(null);
     const resetPassUser = ref(null);
     const resetPassValue = ref('');
@@ -151,6 +183,40 @@ createApp({
         return [u.full_name, u.username, u.role, u.job_level, u.department]
           .some((v) => String(v || '').toLowerCase().includes(q));
       });
+    });
+    const usersRoleTabs = computed(() => {
+      const counts = {};
+      (usersList.value || []).forEach((u) => {
+        const k = getUserGroupKey(u);
+        counts[k] = (counts[k] || 0) + 1;
+      });
+      const tabs = [{ key: 'all', label: 'Semua', count: (usersList.value || []).length }];
+      USER_GROUP_DEFS.forEach((g) => {
+        const count = counts[g.key] || 0;
+        if (g.key === 'viewer' && count === 0 && usersRoleFilter.value !== 'viewer') return;
+        tabs.push({ key: g.key, label: g.label, count });
+      });
+      return tabs;
+    });
+    const groupedUsersList = computed(() => {
+      const buckets = {};
+      filteredUsersList.value.forEach((u) => {
+        const k = getUserGroupKey(u);
+        if (usersRoleFilter.value !== 'all' && k !== usersRoleFilter.value) return;
+        if (!buckets[k]) buckets[k] = [];
+        buckets[k].push(u);
+      });
+      return USER_GROUP_DEFS
+        .filter((g) => buckets[g.key]?.length)
+        .map((g) => ({
+          key: g.key,
+          label: g.label,
+          users: [...buckets[g.key]].sort((a, b) => {
+            const rankDiff = getUserLevelRank(a) - getUserLevelRank(b);
+            if (rankDiff !== 0) return rankDiff;
+            return String(a.full_name || a.username || '').localeCompare(String(b.full_name || b.username || ''), 'id');
+          }),
+        }));
     });
 
     async function fetchBackups() {
@@ -378,7 +444,7 @@ createApp({
     }
 
     function getRoleDisplayName(role) {
-      if (role === 'admin') return 'Super Admin';
+      if (role === 'admin') return 'Admin';
       if (role === 'produksi') return 'Plant Produksi';
       if (role === 'qc') return 'Analis QC';
       if (role === 'pa') return 'Analis PA';
@@ -798,10 +864,30 @@ createApp({
           triggerLoginConfetti();
           // Tampilkan selebrasi confetti & status Logged In! sebelum beralih ke dashboard
           await new Promise((r) => setTimeout(r, 850));
+
+          // Bersihkan modal/drawer/submenu lintas-akun dan selalu mulai dari Dashboard saat login baru / ganti akun
+          isAuditLogModalOpen.value = false;
+          activeInspectModal.value = null;
+          if (scannerModule.closeScanDrawer) scannerModule.closeScanDrawer();
+          settingsMenuOpen.value = false;
+          dataExplorerMenuOpen.value = false;
+          batchTraceMenuOpen.value = false;
+
           if (typeof res.commit === 'function') res.commit();
+          try {
+            localStorage.setItem('traceability_active_tab', 'dashboard');
+            history.replaceState({ tab: 'dashboard' }, '', '#dashboard');
+          } catch {}
+          activeTab.value = 'dashboard';
+          if (typeof window === 'undefined' || window.innerWidth >= 768) {
+            sidebarOpen.value = true;
+          }
           loginModalOpen.value = false;
           loginState.value = 'idle';
           if (isAdmin.value) refreshAllCounts();
+          nextTick(() => {
+            syncPostLoginLayout({ triggerEntrance: false });
+          });
         }
       } catch (err) {
         loginError.value = err.message || 'Terjadi kesalahan sistem.';
@@ -816,6 +902,7 @@ createApp({
       if (window.sjaAuth) {
         isLoggingOut = true;
         userMenuOpen.value = false;
+        try { localStorage.removeItem('traceability_active_tab'); } catch {}
         window.sjaAuth.logout();
         window.location.replace('/');
       }
@@ -878,7 +965,7 @@ createApp({
       _scrollHeaderRaf = requestAnimationFrame(applyScrollHeader);
     }
     const validTabs = ['dashboard', 'pipeline', 'report', 'review', 'sync', 'pic', 'users', 'backup'];
-    const ADMIN_ONLY_TABS = ['sync', 'pic', 'users', 'backup'];
+    const ADMIN_ONLY_TABS = ['sync', 'users', 'backup'];
     function isTabAllowed(tab) {
       if (!validTabs.includes(tab)) return false;
       if (ADMIN_ONLY_TABS.includes(tab) && !isAdmin.value) return false;
@@ -888,12 +975,12 @@ createApp({
       try {
         const hash = window.location.hash.replace('#', '').toLowerCase();
         const canTrustTab = (t) => authIsLoggedIn.value ? isTabAllowed(t) : validTabs.includes(t);
-        if (hash === 'data-explorer' || hash === 'explorer') return canTrustTab('pic') ? 'pic' : 'pipeline';
+        if (hash === 'data-explorer' || hash === 'explorer') return canTrustTab('pic') ? 'pic' : 'dashboard';
         if (canTrustTab(hash)) return hash;
         const saved = localStorage.getItem('traceability_active_tab');
         if (saved && canTrustTab(saved)) return saved;
       } catch {}
-      return isAdmin.value ? 'dashboard' : 'pipeline';
+      return 'dashboard';
     }
     const activeTab = ref(getInitialTab());
 
@@ -1324,7 +1411,7 @@ createApp({
 
     async function executeConfirmedIngestion() {
       if (authRole.value !== 'admin') {
-        alert('Akses Dibatasi: Penambahan data, impor file, dan sinkronisasi Google Sheets merupakan aksi kritis yang hanya diizinkan untuk Super Admin.');
+        alert('Akses Dibatasi: Penambahan data, impor file, dan sinkronisasi Google Sheets merupakan aksi kritis yang hanya diizinkan untuk Admin.');
         openLoginModal();
         return;
       }
@@ -1368,6 +1455,10 @@ createApp({
               lastIngestionSuccess.dupCount = d.totalDuplicates || 0;
               lastIngestionSuccess.target = `${d.totalTables || 0} Tabel MySQL`;
               lastIngestionSuccess.results = Array.isArray(d.results) ? d.results : [];
+              if (d.failedCount > 0) {
+                copiedToast.value = `⚠ Penarikan selesai dengan ${d.failedCount} tabel gagal — cek notifikasi merah di pojok kanan atas.`;
+                setTimeout(() => { if (copiedToast.value.includes('tabel gagal')) copiedToast.value = ''; }, 6000);
+              }
             } else {
               const res = await fetch(`/api/gsheet/sync/${liveSyncTarget.value}`, {
                 method: 'POST',
@@ -1390,6 +1481,7 @@ createApp({
             }
           } finally {
             stopSyncPolling();
+            if (syncAlertModule.fetchSyncFailures) syncAlertModule.fetchSyncFailures();
             if (scannerModule.loadScannerResults) {
               scannerModule.loadScannerResults().catch(() => {});
             }
@@ -2053,6 +2145,112 @@ createApp({
       };
     }
 
+    function openInspectFromReview(section) {
+      const allRows = Array.isArray(section?.rows) ? section.rows : [];
+      if (!allRows.length) return;
+      inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      inspectCalcMode.value = 'none';
+      resetInspectSelection();
+
+      const groupMap = new Map();
+      for (const row of allRows) {
+        const src = String(row?._sumber || section?.id || 'bukti_mysql').trim();
+        if (!groupMap.has(src)) groupMap.set(src, []);
+        groupMap.get(src).push(row);
+      }
+
+      const role = String(section?.role || '').toLowerCase();
+      const sourceTabs = Array.from(groupMap.entries()).map(([tblName, rows], idx) => {
+        const colSet = new Set();
+        rows.forEach((r) => {
+          Object.keys(r || {}).forEach((k) => {
+            if (k !== '_sumber') colSet.add(k);
+          });
+        });
+        const columns = Array.from(colSet);
+        const lowerTbl = tblName.toLowerCase();
+        const type = (lowerTbl.startsWith('qc_') || role === 'qc')
+          ? 'qc'
+          : (lowerTbl.includes('fwt') ? 'pa_water' : (role === 'pa' ? 'pa' : 'prod'));
+        const averages = (type === 'qc' || lowerTbl.includes('fwt'))
+          ? computeTableAverages(rows, columns)
+          : null;
+        return {
+          index: idx,
+          tableName: tblName,
+          label: tblName,
+          type,
+          columns,
+          rows,
+          averages,
+        };
+      });
+
+      const first = sourceTabs[0];
+      const baseTitle = section?.title || section?.label || section?.id || 'Bukti Sumber MySQL';
+      activeInspectModal.value = {
+        type: first.type,
+        title: `Bukti Sumber MySQL • ${baseTitle}`,
+        subtitle: `Rekaman asli database MySQL untuk blok ${baseTitle} (${allRows.length} baris).`,
+        tableName: first.tableName,
+        refForm: String(section?.role || 'MYSQL').toUpperCase(),
+        columns: first.columns,
+        rows: first.rows,
+        averages: first.averages,
+        sourceTabs: sourceTabs.length > 1 ? sourceTabs : null,
+        activeSourceTab: 0,
+      };
+    }
+
+    function switchInspectSourceTab(tabIndex) {
+      const m = activeInspectModal.value;
+      if (!m || !Array.isArray(m.sourceTabs)) return;
+      const tab = m.sourceTabs[tabIndex];
+      if (!tab) return;
+      inspectSearchInput.value = ''; inspectSearchQuery.value = '';
+      resetInspectSelection();
+      activeInspectModal.value = {
+        ...m,
+        type: tab.type,
+        tableName: tab.tableName,
+        columns: tab.columns,
+        rows: tab.rows,
+        averages: tab.averages,
+        activeSourceTab: tabIndex,
+      };
+    }
+
+    function openInspectFromReviewItem(btn) {
+      if (!btn || btn.disabled) return;
+      switch (btn.kind) {
+        case 'cip':
+          openInspectCip(btn.payload, btn.title);
+          break;
+        case 'emp_internal':
+          openInspectEmp(btn.payload, btn.title, 'internal');
+          break;
+        case 'emp_external':
+          openInspectEmp(btn.payload, btn.title, 'external');
+          break;
+        case 'abe':
+          openInspectAbe(btn.payload, btn.title);
+          break;
+        case 'pa':
+          openInspectPa(btn.payload);
+          break;
+        case 'qc':
+          openInspectQc(btn.payload);
+          break;
+        case 'prod':
+          openInspectProd(btn.payload);
+          break;
+        case 'raw':
+        default:
+          openInspectFromReview(btn.payload);
+          break;
+      }
+    }
+
     function closeInspectModal() {
       activeInspectModal.value = null;
       activeModalProcess.value = null;
@@ -2340,7 +2538,7 @@ createApp({
       const cols = activeInspectModal.value?.columns || [];
       return cols.filter(c => {
         const lc = String(c).trim().toLowerCase();
-        return lc !== 'id' && lc !== 'sheet_row';
+        return lc !== 'id' && lc !== 'sheet_row' && lc !== '_sumber';
       });
     });
 
@@ -3113,7 +3311,7 @@ createApp({
 
     function openCreateSessionModal() {
       if (!isAdmin.value) {
-        copiedToast.value = 'Akses Ditolak: Hanya Super Admin yang berwenang membuat sesi Work Order.';
+        copiedToast.value = 'Akses Ditolak: Hanya Admin yang berwenang membuat sesi Work Order.';
         setTimeout(() => { copiedToast.value = ''; }, 3000);
         return;
       }
@@ -3190,7 +3388,7 @@ createApp({
 
     function openEditSessionModal(s) {
       if (!isAdmin.value) {
-        copiedToast.value = 'Akses Ditolak: Hanya Super Admin yang berwenang mengedit sesi Work Order.';
+        copiedToast.value = 'Akses Ditolak: Hanya Admin yang berwenang mengedit sesi Work Order.';
         setTimeout(() => { copiedToast.value = ''; }, 3000);
         return;
       }
@@ -3445,7 +3643,7 @@ createApp({
 
     async function saveDraftSession(startImmediately = false) {
       if (!isAdmin.value) {
-        alert('Akses Ditolak: Hanya Super Admin yang berwenang menyimpan konfigurasi Work Order.');
+        alert('Akses Ditolak: Hanya Admin yang berwenang menyimpan konfigurasi Work Order.');
         return;
       }
       if (!draftSession.area || !draftSession.tanggalPelaksanaan || !draftSession.picPelaksana) {
@@ -3575,7 +3773,7 @@ createApp({
 
     function deleteSession(sessionId) {
       if (authRole.value !== 'admin') {
-        alert('Akses Ditolak: Hanya Super Admin yang berwenang menghapus sesi work order.');
+        alert('Akses Ditolak: Hanya Admin yang berwenang menghapus sesi work order.');
         return;
       }
       const idx = traceabilitySessions.findIndex(s => s.id === sessionId);
@@ -4002,7 +4200,7 @@ createApp({
 
     async function startTraceabilityAudit() {
       if (!isAdmin.value) {
-        copiedToast.value = 'Hanya Super Admin yang berwenang memulai simulasi audit.';
+        copiedToast.value = 'Hanya Admin yang berwenang memulai simulasi audit.';
         setTimeout(() => { copiedToast.value = ''; }, 3000);
         return;
       }
@@ -4131,7 +4329,7 @@ createApp({
 
     async function resetTraceabilityAudit() {
       if (!isAdmin.value) {
-        copiedToast.value = 'Hanya Super Admin yang berwenang me-reset simulasi audit.';
+        copiedToast.value = 'Hanya Admin yang berwenang me-reset simulasi audit.';
         setTimeout(() => { copiedToast.value = ''; }, 3000);
         return;
       }
@@ -4213,7 +4411,7 @@ createApp({
 
     async function resetSessionWorkOrder(sessionId) {
       if (!isAdmin.value) {
-        copiedToast.value = 'Hanya Super Admin yang berwenang me-reset sesi Work Order.';
+        copiedToast.value = 'Hanya Admin yang berwenang me-reset sesi Work Order.';
         setTimeout(() => { copiedToast.value = ''; }, 3000);
         return;
       }
@@ -4327,15 +4525,30 @@ createApp({
       isVerificationModalOpen.value = true;
     }
 
+    let lastSyncedVerifCtx = '';
+    let lastServerVerifSnap = {};
     watch(auditVerification, (v) => {
-      verifForm.konsentrasi_lye = v?.konsentrasi_lye || '';
-      verifForm.helper_packing = v?.helper_packing || '';
-      verifForm.no_coa = v?.no_coa || '';
-      verifForm.verifikasi_kendaraan = v?.verifikasi_kendaraan || '';
+      const ctxKey = `${traceForm.noBatch || ''}|${traceForm.tahun || ''}|${traceForm.tower || ''}`;
+      const isNewCtx = ctxKey !== lastSyncedVerifCtx;
       const userFullName = authUser.value?.full_name || authUser.value?.username || '';
-      verifForm.pic_pa = v?.pic_pa || (authRole.value === 'pa' ? userFullName : '');
-      verifForm.pic_produksi = v?.pic_produksi || (authRole.value === 'produksi' ? userFullName : '');
-      verifForm.pic_qc = v?.pic_qc || (authRole.value === 'qc' ? userFullName : '');
+      const serverVals = {
+        konsentrasi_lye: v?.konsentrasi_lye || '',
+        helper_packing: v?.helper_packing || '',
+        no_coa: v?.no_coa || '',
+        verifikasi_kendaraan: v?.verifikasi_kendaraan || '',
+        pic_pa: v?.pic_pa || (authRole.value === 'pa' ? userFullName : ''),
+        pic_produksi: v?.pic_produksi || (authRole.value === 'produksi' ? userFullName : ''),
+        pic_qc: v?.pic_qc || (authRole.value === 'qc' ? userFullName : ''),
+      };
+      Object.keys(serverVals).forEach((field) => {
+        const prevServer = lastServerVerifSnap[field] ?? '';
+        const isDirty = !isNewCtx && verifForm[field] !== prevServer;
+        if (!isDirty) {
+          verifForm[field] = serverVals[field];
+        }
+      });
+      lastSyncedVerifCtx = ctxKey;
+      lastServerVerifSnap = serverVals;
     }, { immediate: true });
 
     function closeVerificationModal() {
@@ -4360,7 +4573,13 @@ createApp({
           const res = await fetch(`/api/trace/verify/${encodeURIComponent(batch)}?tahun=${tahun}&tower=${tower}`);
           const data = await res.json();
           if (data.success && data.verification) {
-            auditVerification.value = data.verification;
+            let changed = true;
+            try {
+              changed = JSON.stringify(auditVerification.value || null) !== JSON.stringify(data.verification || null);
+            } catch (_) {}
+            if (changed) {
+              auditVerification.value = data.verification;
+            }
             if (data.verification.helper_packing && traceResult.value?.packing) {
               traceResult.value.packing.helper_packing = data.verification.helper_packing;
             }
@@ -5276,22 +5495,30 @@ createApp({
         refreshActiveTraceAnomalies(newTab === 'pipeline');
       }
       if (newTab === 'dashboard') {
+        const hasScanData = Boolean(scannerModule.scanData?.value);
+        if (hasScanData && oldTab !== 'dashboard') {
+          if (scannerModule.prepareDashboardForEntrance) {
+            scannerModule.prepareDashboardForEntrance();
+          }
+        }
         if ((isAdmin.value || userDashboardArea.value) && scannerModule.loadScannerResults && !scannerModule.scanLoading?.value) {
-          if (scannerModule.setScanDivision && !scannerModule.scanData?.value) {
+          if (scannerModule.setScanDivision && !hasScanData) {
             scannerModule.setScanDivision(userDashboardArea.value || 'all');
           }
           if (scannerModule.loadScannerCatalog && !scannerModule.scanCatalogGrouped?.value?.length) {
             scannerModule.loadScannerCatalog();
           }
-          scannerModule.loadScannerResults();
+          scannerModule.loadScannerResults(hasScanData ? { silent: true } : { animate: true });
         }
-        nextTick(() => {
-          if (scannerModule.triggerDashboardEntranceAnimations) {
-            scannerModule.triggerDashboardEntranceAnimations();
-          } else if (scannerModule.initBentoAnimations) {
-            scannerModule.initBentoAnimations();
-          }
-        });
+        if (hasScanData && oldTab !== 'dashboard') {
+          nextTick(() => {
+            if (scannerModule.triggerDashboardEntranceAnimations) {
+              scannerModule.triggerDashboardEntranceAnimations({ replayCascade: true, force: true });
+            } else if (scannerModule.initBentoAnimations) {
+              scannerModule.initBentoAnimations();
+            }
+          });
+        }
       }
     });
 
@@ -5960,7 +6187,7 @@ createApp({
       try { return parseInt(localStorage.getItem('traceability_pic_page') || '1', 10) || 1; } catch { return 1; }
     })();
     const picPage = ref(savedPicPage);
-    const picLimit = ref(25);
+    const picLimit = ref(100);
     const picTotalRows = ref(0);
     const picTotalPages = ref(1);
     const pageJumpInput = ref(1);
@@ -6021,7 +6248,10 @@ createApp({
         const sDate = encodeURIComponent(picFilterStartDate.value || '');
         const eDate = encodeURIComponent(picFilterEndDate.value || '');
         const bn = isRoastingTable.value ? encodeURIComponent(picFilterBean.value || '') : '';
-        const res = await fetch(`/api/import/${picSelectedTable.value}/rows?page=${picPage.value}&limit=${picLimit.value}&search=${q}&year=${yr}&month=${mo}&date=${dt}&startDate=${sDate}&endDate=${eDate}&bean=${bn}`);
+        const res = await fetch(
+          `/api/import/${picSelectedTable.value}/rows?page=${picPage.value}&limit=${picLimit.value}&search=${q}&year=${yr}&month=${mo}&date=${dt}&startDate=${sDate}&endDate=${eDate}&bean=${bn}`,
+          { headers: window.sjaAuth ? window.sjaAuth.getAuthHeaders() : {} }
+        );
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Gagal memuat baris data dari database.');
         picTableColumns.value = data.columns || [];
@@ -6053,15 +6283,13 @@ createApp({
     const activeColKey = ref('No');
     const openAllSheetsModal = ref(false);
     const columnWidths = ref({});
-    const tableZoomLevel = ref(Number(typeof localStorage !== 'undefined' ? (localStorage.getItem('sja_table_zoom') || 100) : 100));
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem('sja_table_zoom');
+    } catch (e) {}
+    const tableZoomLevel = ref(75);
 
     function setTableZoom(zoom) {
-      tableZoomLevel.value = Number(zoom) || 100;
-      try {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('sja_table_zoom', String(tableZoomLevel.value));
-        }
-      } catch (e) {}
+      tableZoomLevel.value = Number(zoom) || 75;
     }
 
     let resizingCol = null;
@@ -6398,6 +6626,7 @@ createApp({
 
     async function checkActiveSyncStatus() {
       try {
+        if (syncAlertModule.fetchSyncFailures) syncAlertModule.fetchSyncFailures();
         const res = await fetch('/api/gsheet/status');
         if (!res.ok) return;
         const json = await res.json();
@@ -6419,6 +6648,7 @@ createApp({
           await Promise.all([
             refreshAllCounts(),
             loadPicTable(picSelectedTable.value, picPage.value),
+            syncAlertModule.fetchSyncFailures ? syncAlertModule.fetchSyncFailures() : Promise.resolve(),
             scannerModule.loadScannerResults ? scannerModule.loadScannerResults().catch(() => {}) : Promise.resolve(),
           ]);
           if (!silent) syncStatusMessage.value = '✓ Tampilan data berhasil disegarkan dari database lokal.';
@@ -6451,6 +6681,10 @@ createApp({
             const timeStr = new Date().toLocaleTimeString('id-ID');
             if (data.cancelled) {
               syncStatusMessage.value = `ℹ Penarikan data dibatalkan (${data.totalTables || 0} tabel sempat diproses, +${(data.totalImported || 0).toLocaleString()} baris tersimpan, ${timeStr}).`;
+            } else if (data.failedCount > 0) {
+              syncStatusMessage.value = `Gagal sebagian: ${data.failedCount} tabel gagal ditarik (${timeStr}) — klik notifikasi lonceng merah di pojok kanan atas untuk detail & tarik ulang.`;
+              copiedToast.value = `⚠ ${data.failedCount} tabel gagal ditarik — cek notifikasi merah di pojok kanan atas.`;
+              setTimeout(() => { if (copiedToast.value.includes('gagal ditarik')) copiedToast.value = ''; }, 6000);
             } else if (data.totalImported > 0) {
               syncStatusMessage.value = `✓ Berhasil menarik ${data.totalImported.toLocaleString()} baris data lengkap dari semua PIC & semua tabel (${timeStr}, durasi: ${data.durationSeconds})`;
             } else {
@@ -6497,6 +6731,7 @@ createApp({
           await Promise.all([
             refreshAllCounts(),
             loadPicTable(picSelectedTable.value, picPage.value),
+            syncAlertModule.fetchSyncFailures ? syncAlertModule.fetchSyncFailures() : Promise.resolve(),
             scannerModule.loadScannerResults ? scannerModule.loadScannerResults().catch(() => {}) : Promise.resolve(),
           ]);
         }
@@ -6569,11 +6804,10 @@ createApp({
     }
 
     function openUploadPortal() {
+      if (!isAdmin.value) return;
       activeTab.value = 'sync';
       setIngestionTab('file');
-      if (authRole.value === 'admin') {
-        nextTick(() => triggerFileInput());
-      }
+      nextTick(() => triggerFileInput());
     }
 
     function onFileSelected(e) {
@@ -6725,7 +6959,7 @@ createApp({
 
     async function clearTable(key) {
       if (authRole.value !== 'admin') {
-        alert('Akses Ditolak: Tindakan pengosongan data tabel hanya diizinkan untuk Super Admin.');
+        alert('Akses Ditolak: Tindakan pengosongan data tabel hanya diizinkan untuk Admin.');
         return;
       }
       const target = key || picSelectedTable.value;
@@ -6769,7 +7003,7 @@ createApp({
 
     async function clearAllTables() {
       if (authRole.value !== 'admin') {
-        alert('Akses Ditolak: Tindakan pengosongan database hanya diizinkan untuk Super Admin.');
+        alert('Akses Ditolak: Tindakan pengosongan database hanya diizinkan untuk Admin.');
         return;
       }
       if (isClearingAll.value) return;
@@ -6814,7 +7048,7 @@ createApp({
 
     async function deleteTableRow(key, row) {
       if (authRole.value !== 'admin') {
-        alert('Akses Ditolak: Tindakan penghapusan baris data hanya diizinkan untuk Super Admin.');
+        alert('Akses Ditolak: Tindakan penghapusan baris data hanya diizinkan untuk Admin.');
         return;
       }
       const target = key || picSelectedTable.value;
@@ -6959,8 +7193,62 @@ createApp({
     const downloadFormMenuOpen = ref(false);
     const downloadFormLoading = ref(false);
 
+    const isFormDataLoading = computed(() => {
+      if (auditSession.jenis === 'Forward') {
+        const fwd = forwardModule?.forwardResult?.value;
+        const list = Array.isArray(fwd?.affected_batches) ? fwd.affected_batches : [];
+        const loaded = forwardModule?.forwardReportLoadedCount?.value || 0;
+        return Boolean(
+          forwardModule?.forwardTracing?.value
+          || forwardModule?.forwardReportLoading?.value
+          || (fwd && list.length > 0 && loaded < list.length && forwardModule?.forwardReportLoading?.value)
+        );
+      }
+      return Boolean(tracing.value);
+    });
+
+    const isFormExportReady = computed(() => {
+      if (downloadFormLoading.value) return false;
+      if (auditSession.jenis === 'Forward') {
+        if (forwardModule?.forwardTracing?.value || forwardModule?.forwardReportLoading?.value) return false;
+        const fwd = forwardModule?.forwardResult?.value;
+        if (!fwd) return false;
+        const list = Array.isArray(fwd.affected_batches) ? fwd.affected_batches : [];
+        if (list.length > 0) {
+          const loaded = forwardModule?.forwardReportLoadedCount?.value || 0;
+          if (loaded < list.length) return false;
+        }
+        return true;
+      }
+      if (tracing.value) return false;
+      if (!traceResult.value) return false;
+      return true;
+    });
+
+    const formExportNotReadyReason = computed(() => {
+      if (downloadFormLoading.value) return 'Sedang menyiapkan file unduhan...';
+      if (auditSession.jenis === 'Forward') {
+        if (forwardModule?.forwardTracing?.value) return 'Menunggu data penelusuran Forward selesai dimuat...';
+        const fwd = forwardModule?.forwardResult?.value;
+        if (!fwd) return 'Data penelusuran Forward belum dimuat.';
+        const list = Array.isArray(fwd.affected_batches) ? fwd.affected_batches : [];
+        const loaded = forwardModule?.forwardReportLoadedCount?.value || 0;
+        if (forwardModule?.forwardReportLoading?.value || (list.length > 0 && loaded < list.length)) {
+          return `Menunggu data form lengkap 100% (${loaded}/${list.length} batch)...`;
+        }
+        return '';
+      }
+      if (tracing.value) return 'Menunggu data traceability selesai dimuat 100%...';
+      if (!traceResult.value) return 'Data traceability belum dimuat ke dokumen ini.';
+      return '';
+    });
+
+    watch(isFormExportReady, (ready) => {
+      if (!ready) downloadFormMenuOpen.value = false;
+    });
+
     function toggleDownloadFormMenu() {
-      if (downloadFormLoading.value) return;
+      if (!isFormExportReady.value) return;
       downloadFormMenuOpen.value = !downloadFormMenuOpen.value;
     }
 
@@ -7030,6 +7318,7 @@ createApp({
 
     async function downloadFormAs(format) {
       downloadFormMenuOpen.value = false;
+      if (!isFormExportReady.value) return;
       const helper = typeof window !== 'undefined' ? window.sjaFormDownload : null;
       if (!helper) return;
       const ctx = {
@@ -7054,7 +7343,7 @@ createApp({
           showToast('Form F/QC/01.030 (HTML siap cetak) berhasil diunduh.');
         } else if (format === 'xlsx') {
           downloadFormLoading.value = true;
-          if (activeSession.value?.jenisTrace === 'Forward' && typeof forwardModule?.ensureAllForwardBatchDetails === 'function') {
+          if (auditSession.jenis === 'Forward' && typeof forwardModule?.ensureAllForwardBatchDetails === 'function') {
             await forwardModule.ensureAllForwardBatchDetails();
             await nextTick();
           }
@@ -7082,6 +7371,7 @@ createApp({
     }
 
     function printForm() {
+      if (!isFormExportReady.value) return;
       activeTab.value = 'report';
       reportViewMode.value = 'document';
       nextTick(() => {
@@ -7354,11 +7644,7 @@ createApp({
         refreshAllCounts();
         if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
         if (scannerModule.loadScannerResults) {
-          scannerModule.loadScannerResults().then(() => {
-            if (activeTab.value === 'dashboard' && scannerModule.triggerDashboardEntranceAnimations) {
-              scannerModule.triggerDashboardEntranceAnimations();
-            }
-          });
+          scannerModule.loadScannerResults({ animate: activeTab.value === 'dashboard' });
         }
         if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
         checkActiveSyncStatus();
@@ -7368,6 +7654,11 @@ createApp({
 
       if (authIsLoggedIn.value) {
         fetchWorkOrdersFromDB().catch(e => console.warn('[WorkOrder] Mount fetch error:', e));
+        if (!isAdmin.value && activeTab.value === 'pic') {
+          refreshAllCounts();
+          loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
+          loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
+        }
       }
 
       // Real-Time Global Audit Session Synchronization (Lintas Tab & Multi-Device)
@@ -7389,7 +7680,10 @@ createApp({
           refreshActiveTraceAnomalies(activeTab.value === 'pipeline');
         }
         if (activeTab.value === 'dashboard' && (isAdmin.value || userDashboardArea.value) && scannerModule.loadScannerResults && !scannerModule.scanLoading?.value) {
-          scannerModule.loadScannerResults();
+          scannerModule.loadScannerResults({ silent: true });
+        }
+        if (authIsLoggedIn.value && syncAlertModule.fetchSyncFailures) {
+          syncAlertModule.fetchSyncFailures();
         }
       };
       window.addEventListener('focus', revalidateOnReturn);
@@ -7531,8 +7825,8 @@ createApp({
         if (scannerModule.initBentoAnimations) {
           scannerModule.initBentoAnimations();
         }
-        if (triggerEntrance && scannerModule.triggerDashboardEntranceAnimations) {
-          scannerModule.triggerDashboardEntranceAnimations();
+        if (triggerEntrance && scannerModule.scanData?.value && scannerModule.triggerDashboardEntranceAnimations) {
+          scannerModule.triggerDashboardEntranceAnimations({ replayCascade: true });
         }
       } else if (activeTab.value === 'pic') {
         updateExplorerSheetSlider();
@@ -7566,19 +7860,30 @@ createApp({
         if (document.body) document.body.classList.add('logged-in');
         if (activeTab.value === 'users' && isAdmin.value) fetchUsers();
         else if (activeTab.value === 'backup' && isAdmin.value) fetchBackups();
-        else if (activeTab.value === 'pic' && isAdmin.value && picTableRows.value.length === 0) loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
-        else if (!isTabAllowed(activeTab.value)) activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
+        else if (activeTab.value === 'pic' && picTableRows.value.length === 0) {
+          refreshAllCounts();
+          loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
+          loadPicTable(picSelectedTable.value || 'dryer_tower_1', picPage.value);
+        }
+        else if (!isTabAllowed(activeTab.value)) {
+          activeTab.value = 'dashboard';
+          try {
+            localStorage.setItem('traceability_active_tab', 'dashboard');
+            history.replaceState({ tab: 'dashboard' }, '', '#dashboard');
+          } catch {}
+        }
         fetchWorkOrdersFromDB().catch(() => {});
         if (isAdmin.value) {
           refreshAllCounts();
           if (scannerModule.setScanDivision) scannerModule.setScanDivision('all');
           if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
-          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults({ animate: activeTab.value === 'dashboard' });
           checkActiveSyncStatus();
         } else if (userDashboardArea.value) {
           if (scannerModule.setScanDivision) scannerModule.setScanDivision(userDashboardArea.value);
           if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
-          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults({ animate: activeTab.value === 'dashboard' });
+          if (syncAlertModule.fetchSyncFailures) syncAlertModule.fetchSyncFailures();
         }
         nextTick(() => {
           syncPostLoginLayout({ triggerEntrance: false });
@@ -7598,15 +7903,22 @@ createApp({
       const r = String(role || '').toLowerCase();
       document.documentElement.removeAttribute('data-div-theme');
       if (loggedIn) {
+        if (!isTabAllowed(activeTab.value)) {
+          activeTab.value = 'dashboard';
+          try {
+            localStorage.setItem('traceability_active_tab', 'dashboard');
+            history.replaceState({ tab: 'dashboard' }, '', '#dashboard');
+          } catch {}
+        }
         if (r === 'admin') {
           refreshAllCounts();
           if (scannerModule.setScanDivision) scannerModule.setScanDivision('all');
           if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
-          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults({ animate: activeTab.value === 'dashboard' });
         } else if (userDashboardArea.value) {
           if (scannerModule.setScanDivision) scannerModule.setScanDivision(userDashboardArea.value);
           if (scannerModule.loadScannerCatalog) scannerModule.loadScannerCatalog();
-          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults();
+          if (scannerModule.loadScannerResults) scannerModule.loadScannerResults({ animate: activeTab.value === 'dashboard' });
         }
         nextTick(() => {
           if (scannerModule.initBentoAnimations) scannerModule.initBentoAnimations();
@@ -7632,15 +7944,17 @@ createApp({
       topbarHidden.value = false;
       lastScrollY = 0;
       if (!isTabAllowed(newTab)) {
-        activeTab.value = isAdmin.value ? 'dashboard' : 'pipeline';
+        activeTab.value = 'dashboard';
         return;
       }
       if (newTab === 'users') {
         fetchUsers();
       } else if (newTab === 'backup') {
         fetchBackups();
+      } else if (newTab === 'review' && traceForm.noBatch && !traceResult.value) {
+        doTrace(false);
       }
-      if (newTab === 'pic' && isAdmin.value) {
+      if (newTab === 'pic') {
         refreshAllCounts();
         if (!picTableRows.value.length) {
           loadTableEquipments(picSelectedTable.value || 'dryer_tower_1');
@@ -7935,6 +8249,9 @@ createApp({
       filteredInspectQcItems,
       filteredInspectQcRawRows,
       openInspectPa,
+      openInspectFromReview,
+      openInspectFromReviewItem,
+      switchInspectSourceTab,
       closeInspectModal,
       filteredInspectCipItems,
       filteredInspectEmpItems,
@@ -8104,6 +8421,9 @@ createApp({
       printForm,
       downloadFormMenuOpen,
       downloadFormLoading,
+      isFormDataLoading,
+      isFormExportReady,
+      formExportNotReadyReason,
       toggleDownloadFormMenu,
       downloadFormAs,
       refreshAllCounts,
@@ -8310,7 +8630,10 @@ createApp({
       userForm,
       usersSearch,
       usersStatusFilter,
+      usersRoleFilter,
+      usersRoleTabs,
       filteredUsersList,
+      groupedUsersList,
       assignRowId,
       resetPassUser,
       resetPassValue,
@@ -8372,6 +8695,7 @@ createApp({
       currentShift,
       clockSlots,
       ...scannerModule,
+      ...syncAlertModule,
     };
   },
 }).mount('#app');

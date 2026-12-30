@@ -1,5 +1,5 @@
 // Service Worker: PT. Santos Jaya Abadi Traceability Platform (SJA-PWA v10.6)
-const CACHE_NAME = 'sja-traceability-v10.30-forward-gbb-sheet-links';
+const CACHE_NAME = 'sja-traceability-v10.33-users-division-tabs';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -15,11 +15,12 @@ const STATIC_ASSETS = [
   '/js/dataScannerModule.js?v=9.22',
   '/js/forwardUiBuilder.js?v=1.2',
   '/js/forwardTraceModule.js?v=1.8',
-  '/js/divisionWorkspace.js?v=5',
+  '/js/reviewInspectHelper.js?v=1',
+  '/js/divisionWorkspace.js?v=7',
   '/js/accessMatrixData.js?v=2.3',
   '/js/tableSnapshotHelper.js',
   '/js/formDownloadHelper.js',
-  '/js/app-main.js?v=10.16'
+  '/js/app-main.js?v=10.19'
 ];
 
 self.addEventListener('install', (event) => {

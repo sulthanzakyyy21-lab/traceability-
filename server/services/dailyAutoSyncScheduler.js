@@ -43,7 +43,8 @@ async function executeScheduledDailySync({ syncFn, auditFn = recordAuditLog, tri
   try {
     const syncUnified = syncFn || require('./googleSheetService').syncUnifiedTables;
     console.log(`[${tag}] Memulai penarikan otomatis...`);
-    const result = await syncUnified({ division: 'all', tower: 'all', force: false });
+    const triggerSource = trigger === 'catchup' ? 'daily_catchup' : 'daily_auto';
+    const result = await syncUnified({ division: 'all', tower: 'all', force: false, triggerSource });
     const ok = result?.success !== false;
     state.lastRunAt = new Date().toISOString();
     state.lastStatus = ok ? 'success' : 'error';
@@ -53,12 +54,14 @@ async function executeScheduledDailySync({ syncFn, auditFn = recordAuditLog, tri
       totalTables: result?.totalTables || 0,
       totalImported: result?.totalImported || 0,
       totalDuplicates: result?.totalDuplicates || 0,
+      failedCount: result?.failedCount || 0,
       durationSeconds: result?.durationSeconds || '0.0s',
       cached: Boolean(result?.cached),
       cancelled: Boolean(result?.cancelled),
       error: result?.error || null,
     };
-    console.log(`[${tag}] Selesai: +${state.lastSummary.totalImported} baru, ${state.lastSummary.totalDuplicates} duplikat dari ${state.lastSummary.totalTables} tabel (${state.lastSummary.durationSeconds})`);
+    const failNote = state.lastSummary.failedCount > 0 ? `, ${state.lastSummary.failedCount} GAGAL` : '';
+    console.log(`[${tag}] Selesai: +${state.lastSummary.totalImported} baru, ${state.lastSummary.totalDuplicates} duplikat dari ${state.lastSummary.totalTables} tabel${failNote} (${state.lastSummary.durationSeconds})`);
     await auditFn({
       username: 'system',
       role: 'system',

@@ -1,11 +1,14 @@
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
+const XLSX = require('xlsx');
 const {
   excelDateToISO,
   excelTimeToHHMMSS,
   parseGbbInboundRows,
   parseGbbOutboundRows,
 } = require('../server/services/gbbDataParser');
+const { scanGbbTable } = require('../server/services/scannerGbbEngine');
+const { SCANNER_CATALOG_MAP } = require('../server/config/scannerCatalog');
 
 describe('GBB Hardening — Header Mapping, Time Parser & Anti-Halusinasi', () => {
   test('GBB-1: excelTimeToHHMMSS mengonversi pecahan waktu Excel dan teks jam dengan benar', () => {
@@ -69,5 +72,52 @@ describe('GBB Hardening — Header Mapping, Time Parser & Anti-Halusinasi', () =
     assert.strictEqual(validRows[0][11], 'FIFO');
     assert.strictEqual(validRows[0][12], 'UPBM');
     assert.strictEqual(validRows[0][13], 'Blend A');
+  });
+
+  test('GBB-5: parseGbbInboundRows mengambil baris pertama ID_LOT multi-baris, merapikan keterangan, dan memotong supplier >150 kar', () => {
+    const rows = [
+      ['ID_LOT', 'TANGGAL_MASUK', 'SUPPLIER', 'KETERANGAN'],
+      [
+        'G. Krian-G0.SKXX.261217-41325\nSJA 3-G0.OLXX.261217\nSJA 3-G0.OLXX.261217',
+        46000,
+        'X'.repeat(200),
+        'baris1\nbaris2',
+      ],
+    ];
+    const { validRows } = parseGbbInboundRows(rows);
+    assert.strictEqual(validRows.length, 1);
+    assert.strictEqual(validRows[0][0], 'G. Krian-G0.SKXX.261217-41325');
+    assert.strictEqual(validRows[0][8].length, 150);
+    assert.strictEqual(validRows[0][17], 'baris1 baris2');
+  });
+
+  test('GBB-6: parseGbbOutboundRows mengambil baris pertama ID_LOT multi-baris tanpa mengubah ID_KELUAR', () => {
+    const rows = [
+      ['ID_KELUAR', 'ID_PERMINTAAN', 'TANGGAL_KELUAR', 'ID_LOT'],
+      ['OUT-02', 'REQ-02', 46183, 'G. Krian-G0.SKXX.261217-41325\nSJA 3-G0.OLXX.261217'],
+    ];
+    const { validRows } = parseGbbOutboundRows(rows);
+    assert.strictEqual(validRows.length, 1);
+    assert.strictEqual(validRows[0][0], 'OUT-02');
+    assert.strictEqual(validRows[0][5], 'G. Krian-G0.SKXX.261217-41325');
+  });
+
+  test('GBB-7: scanGbbTable menandai ID_LOT multi-baris sebagai warning (bukan error) dengan pesan baris pertama', () => {
+    const item = SCANNER_CATALOG_MAP.gbb_penerimaan;
+    const row = Array(14).fill('');
+    row[0] = 'G. Krian-G0.SKXX.261217-41325\nSJA 3-G0.OLXX.261217';
+    row[1] = 46000;
+    row[13] = 2500;
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      Array(14).fill('H'),
+      row,
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, item.sheetName);
+
+    const res = scanGbbTable(item, wb);
+    assert.strictEqual(res.issues.length, 1);
+    assert.strictEqual(res.issues[0].severity, 'warning');
+    assert.ok(res.issues[0].reason.includes('baris pertama'));
   });
 });

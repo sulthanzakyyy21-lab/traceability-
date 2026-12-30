@@ -310,7 +310,7 @@
 
           <!-- Main Value Number -->
           <div class="bento-kpi-num">
-            <span>{{ getAnimKpiNum(card) }}</span>
+            <span :data-anim-kpi="card.division">{{ getAnimKpiNum(card) }}</span>
             <small>
               <template v-if="card.scannedTables === 0">belum scan</template>
               <template v-else-if="card.errorCount > 0">error</template>
@@ -467,7 +467,7 @@
               <div>
                 <h2>Masalah per divisi</h2>
                 <p class="hint">
-                  Distribusi {{ animTotalErrors }} error dan {{ animTotalWarnings }} peringatan aktif
+                  Distribusi <span data-anim-total="errors">{{ animTotalErrors }}</span> error dan <span data-anim-total="warnings">{{ animTotalWarnings }}</span> peringatan aktif
                 </p>
               </div>
               <!-- Legend -->
@@ -488,25 +488,25 @@
               >
                 <b>{{ card.division }}</b>
                 <div class="bento-track">
-                  <!-- Red Solid Error Bar -->
-                  <span
-                    v-if="card.errorCount > 0"
-                    class="bento-bar-e"
-                    :data-target-w="Math.max(3, Math.round((card.errorCount / scanMaxDivisionIssues) * 100)) + '%'"
-                    :style="{ width: (animBarWidths[card.division + '_error'] || 0) + '%' }"
-                    :title="card.division + ': ' + card.errorCount + ' error'"
-                  ></span>
-                  <!-- Amber Striped Warning Bar -->
-                  <span
-                    v-if="card.warningCount > 0"
-                    class="bento-bar-w"
-                    :data-target-w="Math.max(3, Math.round((card.warningCount / scanMaxDivisionIssues) * 100)) + '%'"
-                    :style="{ width: (animBarWidths[card.division + '_warning'] || 0) + '%' }"
-                    :title="card.division + ': ' + card.warningCount + ' peringatan'"
-                  ></span>
+                  <div class="bento-track-fill">
+                    <!-- Red Solid Error Bar -->
+                    <span
+                      v-if="card.errorCount > 0"
+                      class="bento-bar-e"
+                      :style="{ width: (animBarWidths[card.division + '_error'] || 0) + '%' }"
+                      :title="card.division + ': ' + card.errorCount + ' error'"
+                    ></span>
+                    <!-- Amber Striped Warning Bar -->
+                    <span
+                      v-if="card.warningCount > 0"
+                      class="bento-bar-w"
+                      :style="{ width: (animBarWidths[card.division + '_warning'] || 0) + '%' }"
+                      :title="card.division + ': ' + card.warningCount + ' peringatan'"
+                    ></span>
+                  </div>
                 </div>
                 <div class="v">
-                  <strong>{{ animKpiValues[card.division]?.error ?? card.errorCount }}</strong> / {{ animKpiValues[card.division]?.warning ?? card.warningCount }}
+                  <strong :data-anim-bar-err="card.division">{{ animKpiValues[card.division]?.error ?? card.errorCount }}</strong> / <span :data-anim-bar-warn="card.division">{{ animKpiValues[card.division]?.warning ?? card.warningCount }}</span>
                 </div>
               </div>
             </div>
@@ -516,7 +516,7 @@
           <div v-else>
             <div class="bento-card-head">
               <div>
-                <h2>Top tabel bermasalah &mdash; {{ userDashboardArea || scanActiveDivision }}</h2>
+                <h2>Top tabel bermasalah &mdash; {{ isAdmin ? scanActiveDivision : (userDashboardArea || scanActiveDivision) }}</h2>
                 <p class="hint">
                   5 tabel dengan jumlah anomali tertinggi. Klik baris untuk langsung periksa detail.
                 </p>
@@ -533,28 +533,30 @@
                 :key="'top-' + tbl.table_name"
                 @click="openScanDrawer(tbl)"
                 :title="'Periksa detail ' + tbl.label + (tbl.sheet_name ? ' (Sheet: ' + tbl.sheet_name + ')' : '')"
-                class="grid grid-cols-12 items-center gap-3 group cursor-pointer"
+                class="bento-top-bar-row grid grid-cols-12 items-center gap-3 group cursor-pointer"
               >
                 <div class="col-span-4 min-w-0">
                   <div class="truncate text-xs font-bold text-[#13201e] group-hover:text-[#0f5c55] transition">{{ tbl.label }}</div>
                   <div v-if="tbl.sheet_name && tbl.sheet_name !== '-'" class="truncate text-[10.5px] text-[#637572] font-mono">{{ tbl.sheet_name }}</div>
                 </div>
                 <div class="col-span-6 bento-track">
-                  <span
-                    v-if="tbl.errorPct > 0"
-                    class="bento-bar-e"
-                    :style="{ width: tbl.errorPct + '%' }"
-                    :title="tbl.label + ': ' + tbl.error_count + ' error'"
-                  ></span>
-                  <span
-                    v-if="tbl.warningPct > 0"
-                    class="bento-bar-w"
-                    :style="{ width: tbl.warningPct + '%' }"
-                    :title="tbl.label + ': ' + tbl.warning_count + ' peringatan'"
-                  ></span>
+                  <div class="bento-track-fill">
+                    <span
+                      v-if="tbl.errorPct > 0"
+                      class="bento-bar-e"
+                      :style="{ width: tbl.errorPct + '%' }"
+                      :title="tbl.label + ': ' + tbl.error_count + ' error'"
+                    ></span>
+                    <span
+                      v-if="tbl.warningPct > 0"
+                      class="bento-bar-w"
+                      :style="{ width: tbl.warningPct + '%' }"
+                      :title="tbl.label + ': ' + tbl.warning_count + ' peringatan'"
+                    ></span>
+                  </div>
                 </div>
                 <div class="col-span-2 text-right font-mono text-xs text-[#637572] whitespace-nowrap">
-                  <strong class="text-[#13201e]">{{ tbl.error_count }}</strong> / {{ tbl.warning_count }}
+                  <strong class="text-[#13201e]" :data-anim-count="tbl.error_count">{{ tbl.error_count }}</strong> / <span :data-anim-count="tbl.warning_count">{{ tbl.warning_count }}</span>
                 </div>
               </div>
             </div>
@@ -599,10 +601,10 @@
 
                 <div class="bento-ring-center">
                   <div class="bento-ring-val">
-                    {{ animRingStats.problem }}<span>/{{ animRingStats.totalTables || scanData?.totalTables || (isAdmin ? 55 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
+                    <span data-anim-ring="problem">{{ animRingStats.problem }}</span><span>/{{ animRingStats.totalTables || scanData?.totalTables || (isAdmin ? 55 : (scanDivisionCards[0]?.totalTables || 0)) }}</span>
                   </div>
                   <div class="bento-ring-sub">
-                    {{ animRingStats.percentText || (animRingStats.percent + '%') }} bermasalah
+                    <span data-anim-ring="percentText">{{ animRingStats.percentText || (animRingStats.percent + '%') }}</span> bermasalah
                   </div>
                 </div>
               </div>
@@ -614,21 +616,21 @@
                     <span class="div-ring-dot w-2 h-2 rounded-full bg-[#0f5c55] inline-block shrink-0"></span>
                     Tabel memerlukan perbaikan
                   </span>
-                  <b>{{ animRingStats.problem }} tabel</b>
+                  <b><span data-anim-ring="problem">{{ animRingStats.problem }}</span> tabel</b>
                 </div>
                 <div class="bento-stat-item">
                   <span class="lbl">
                     <span class="w-2 h-2 rounded-full bg-slate-300 inline-block shrink-0"></span>
                     Tabel bersih &amp; tervalidasi
                   </span>
-                  <b>{{ animRingStats.clean }} tabel</b>
+                  <b><span data-anim-ring="clean">{{ animRingStats.clean }}</span> tabel</b>
                 </div>
                 <div class="bento-stat-item">
                   <span class="lbl">
                     <span class="w-2 h-2 rounded-full bg-[#e12d4b] inline-block shrink-0"></span>
                     Total anomali terdeteksi
                   </span>
-                  <b>{{ animRingStats.totalAnomalies }} baris</b>
+                  <b><span data-anim-ring="totalAnomalies">{{ animRingStats.totalAnomalies }}</span> baris</b>
                 </div>
               </div>
             </div>

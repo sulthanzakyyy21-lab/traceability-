@@ -49,7 +49,7 @@
                 <span class="font-extrabold uppercase text-[10px] px-2 py-0.5 rounded bg-teal-100 border border-teal-200 tracking-wider text-teal-900 shrink-0">
                   Akses Dibatasi
                 </span>
-                <span>Anda masuk sebagai <b>{{ authUser?.full_name || 'Pengguna' }} ({{ (authRole || 'viewer').toUpperCase() }})</b>. Aksi kritis seperti impor file, sinkronisasi Google Sheets, dan penambahan data hanya dapat dieksekusi oleh <b>Super Admin</b>.</span>
+                <span>Anda masuk sebagai <b>{{ authUser?.full_name || 'Pengguna' }} ({{ (authRole || 'viewer').toUpperCase() }})</b>. Aksi kritis seperti impor file, sinkronisasi Google Sheets, dan penambahan data hanya dapat dieksekusi oleh <b>Admin</b>.</span>
               </div>
               <button
                 type="button"
@@ -465,7 +465,7 @@
                   class="clean-btn"
                   :disabled="ingestionSubmitting || authRole !== 'admin' || (ingestionTab === 'file' && previewSummary.newCount === 0 && previewSummary.updatedCount === 0)"
                   @click="executeConfirmedIngestion"
-                  :title="authRole !== 'admin' ? 'Aksi pengiriman data hanya diizinkan untuk Super Admin' : ''"
+                  :title="authRole !== 'admin' ? 'Aksi pengiriman data hanya diizinkan untuk Admin' : ''"
                 >
                   <span v-if="ingestionSubmitting" class="spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full mr-1.5"></span>
                   <span>

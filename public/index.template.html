@@ -79,6 +79,7 @@
   <script src="flowSections.js?v=9.19"></script>
   <script src="js/clusterTraceStore.js?v=9.23"></script>
   <script src="js/dataScannerModule.js?v=9.22"></script>
+  <script src="js/syncAlertModule.js?v=1.0"></script>
   <script src="js/forwardUiBuilder.js?v=1.2"></script>
   <script src="js/forwardTraceModule.js?v=1.8"></script>
   <script src="js/tableSnapshotHelper.js?v=1.0"></script>
@@ -134,6 +135,7 @@
         :verif-form="verifForm"
         :verif-submitting="verifSubmitting"
         :packing-operator="traceResult?.packing?.operator_packing || ''"
+        :cluster-data="clusterDataStore"
         @select-session="openSession"
         @open-report="selectBatchReport"
         @open-trace="jumpFromReviewToFlow"
@@ -145,6 +147,8 @@
         @verif-unverify-qc="unverifyQc"
         @verif-admin-correct="submitAdminCorrection"
         @manual-pics-saved="onManualPicsSaved"
+        @inspect-block="openInspectFromReview"
+        @inspect-item="openInspectFromReviewItem"
         @logout="logoutAuth"
       ></division-workspace>
     </div>
@@ -167,9 +171,10 @@
 </div>
 
 <!-- include: components/views/division-workspace.html -->
-<script src="/js/divisionWorkspace.js?v=5"></script>
+<script src="/js/reviewInspectHelper.js?v=1"></script>
+<script src="/js/divisionWorkspace.js?v=7"></script>
 <script src="/js/accessMatrixData.js?v=2.3"></script>
-<script src="/js/app-main.js?v=10.16"></script>
+<script src="/js/app-main.js?v=10.19"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {

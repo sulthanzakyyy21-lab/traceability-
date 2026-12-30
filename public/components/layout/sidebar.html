@@ -254,7 +254,7 @@
         </div>
       </div>
 
-      <!-- Item 3: Data Ingestion (Khusus Super Admin) -->
+      <!-- Item 3: Data Ingestion (Khusus Admin) -->
       <div v-if="isAdmin" class="relative group" data-tab="sync">
         <button
           type="button"
@@ -279,8 +279,8 @@
         </div>
       </div>
 
-      <!-- Item 4: Data Explorer (Khusus Super Admin) -->
-      <div v-if="isAdmin" class="relative group" data-tab="pic">
+      <!-- Item 4: Data Explorer (Semua Akun Login — Read-Only untuk Non-Admin) -->
+      <div class="relative group" data-tab="pic">
         <button
           type="button"
           @click="toggleDataExplorerMenu()"
@@ -404,7 +404,7 @@
         </div>
       </div>
 
-      <!-- Item 5: Setting (Khusus Super Admin: Kelola Akun & Backup Database) -->
+      <!-- Item 5: Setting (Khusus Admin: Kelola Akun & Backup Database) -->
       <div v-if="isAdmin" class="my-1 border-t border-slate-200/70"></div>
       <div v-if="isAdmin" class="relative group" data-tab="settings">
         <button
@@ -417,7 +417,7 @@
             !sidebarOpen ? 'sidebar-item-collapsed' : ''
           ]"
           class="sidebar-item"
-          title="Setting Sistem (Khusus Super Admin)"
+          title="Setting Sistem (Khusus Admin)"
         >
           <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
@@ -457,7 +457,7 @@
                   ? 'text-[#0f625c] font-extrabold'
                   : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
                 class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-                title="Buat & Kelola Akun Login Pengguna (Khusus Super Admin)"
+                title="Buat & Kelola Akun Login Pengguna (Khusus Admin)"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span
@@ -479,7 +479,7 @@
                   ? 'text-[#0f625c] font-extrabold'
                   : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/[0.05] font-semibold'"
                 class="relative z-10 w-full min-h-[32px] flex items-center px-3 py-1.5 rounded-[10px] text-[12px] transition-all duration-150 text-left cursor-pointer group/sub border-0 bg-transparent active:scale-[0.98]"
-                title="Cadangkan, Unduh & Pulihkan Snapshot Database MySQL (Khusus Super Admin)"
+                title="Cadangkan, Unduh & Pulihkan Snapshot Database MySQL (Khusus Admin)"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span
@@ -508,7 +508,7 @@
                 ? 'bg-[#0f625c] text-white font-black shadow-xs'
                 : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
               class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
-              title="Kelola Akun (Super Admin)"
+              title="Kelola Akun (Admin)"
             >
               AKUN
             </button>
@@ -519,7 +519,7 @@
                 ? 'bg-[#0f625c] text-white font-black shadow-xs'
                 : 'text-slate-600 hover:text-[#0f625c] hover:bg-[#0f625c]/10 font-bold'"
               class="w-[38px] h-[24px] rounded-lg text-[9.5px] tracking-wider flex items-center justify-center font-mono transition-all duration-150 cursor-pointer select-none border-0"
-              title="Backup Database (Super Admin)"
+              title="Backup Database (Admin)"
             >
               BKUP
             </button>

@@ -1,7 +1,7 @@
 window.DivisionWorkspace = {
   template: '#division-workspace-template',
-  props: ['actor', 'sessions', 'activeSessionId', 'activeSession', 'activeBatch', 'activeTahun', 'activeTower', 'focusRole', 'focusUnit', 'auditVerification', 'verifForm', 'verifSubmitting', 'packingOperator'],
-  emits: ['logout', 'open-trace', 'open-report', 'select-session', 'updated', 'verif-draft', 'verif-final', 'verif-unverify-pa', 'verif-unverify-produksi', 'verif-unverify-qc', 'verif-admin-correct', 'manual-pics-saved'],
+  props: ['actor', 'sessions', 'activeSessionId', 'activeSession', 'activeBatch', 'activeTahun', 'activeTower', 'focusRole', 'focusUnit', 'auditVerification', 'verifForm', 'verifSubmitting', 'packingOperator', 'clusterData'],
+  emits: ['logout', 'open-trace', 'open-report', 'select-session', 'updated', 'verif-draft', 'verif-final', 'verif-unverify-pa', 'verif-unverify-produksi', 'verif-unverify-qc', 'verif-admin-correct', 'manual-pics-saved', 'inspect-block', 'inspect-item'],
   data() {
     const divisions = ['produksi', 'qc', 'pa', 'fgw', 'rmw'];
     const canSwitch = this.actor?.role === 'admin' || this.actor?.job_level === 'manager';
@@ -31,6 +31,8 @@ window.DivisionWorkspace = {
       busyDivisionRole: null,
       savingPicBlockId: null,
       manualPicDraft: {},
+      lastSyncedPicCtx: '',
+      lastServerManualPics: {},
       blockPicFields: {
         flow1_fgw: [{ key: 'flow1_fgw', label: 'PIC FGW (Distribusi)' }],
         flow2_qc: [{ key: 'flow2_qc_mikro', label: 'PIC QC (Mikrobiologi Packing)' }],
@@ -221,18 +223,30 @@ window.DivisionWorkspace = {
       if (this.isManager) return false;
       return this.actor?.role === block.role;
     },
-    syncManualPicsFromVerification() {
+    syncManualPicsFromVerification(forceReset = false) {
+      const ctxKey = `${this.activeBatch || ''}|${this.activeTahun || ''}|${this.activeTower || ''}`;
+      const isNewContext = ctxKey !== this.lastSyncedPicCtx;
       const raw = this.auditVerification?.manual_pics;
       let parsed = {};
       if (raw && typeof raw === 'object') parsed = { ...raw };
       else if (typeof raw === 'string' && raw.trim()) {
         try { parsed = JSON.parse(raw); } catch { parsed = {}; }
       }
-      const next = {};
+
+      const nextDraft = {};
+      const nextServer = {};
       Object.values(this.blockPicFields).flat().forEach((f) => {
-        next[f.key] = parsed[f.key] || '';
+        const serverVal = parsed[f.key] || '';
+        nextServer[f.key] = serverVal;
+        const prevServerVal = this.lastServerManualPics[f.key] || '';
+        const currentDraftVal = this.manualPicDraft[f.key];
+        const isDirty = !isNewContext && !forceReset && currentDraftVal !== undefined && currentDraftVal !== prevServerVal;
+        nextDraft[f.key] = isDirty ? currentDraftVal : serverVal;
       });
-      this.manualPicDraft = next;
+
+      this.lastSyncedPicCtx = ctxKey;
+      this.lastServerManualPics = nextServer;
+      this.manualPicDraft = nextDraft;
     },
     async saveBlockPics(block) {
       if (!block || !this.loaded || this.savingPicBlockId) return;
@@ -253,6 +267,10 @@ window.DivisionWorkspace = {
             tower: this.loaded.tower,
             pics,
           }),
+        });
+        Object.keys(pics).forEach((k) => {
+          this.lastServerManualPics[k] = pics[k];
+          this.manualPicDraft[k] = pics[k];
         });
         this.$emit('manual-pics-saved', res);
         this.message = `Data PIC manual (${block.flowTitle}) berhasil disimpan dan disinkronkan ke Form F/QC/01.030.`;
@@ -377,6 +395,12 @@ window.DivisionWorkspace = {
       } finally {
         this.busyDivisionRole = null;
       }
+    },
+    getBlockInspectButtons(section) {
+      if (typeof window !== 'undefined' && typeof window.buildReviewInspectButtons === 'function') {
+        return window.buildReviewInspectButtons(this.clusterData, section);
+      }
+      return [];
     },
     openInFullTrace(clusterKey) {
       if (!this.loaded) return;

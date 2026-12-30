@@ -78,7 +78,7 @@
           type="button"
           @click="openCreateSessionModal"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold border border-amber-600 shadow-2xs hover:shadow-xs hover:-translate-y-0.5 active:scale-95 hover:brightness-105 transition-all duration-200 cursor-pointer select-none"
-          title="Buat Sesi Work Order Baru (Khusus Super Admin)"
+          title="Buat Sesi Work Order Baru (Khusus Admin)"
         >
           <svg class="w-3.5 h-3.5 text-white/95" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -326,7 +326,7 @@
               type="button"
               @click="resetTraceabilityAudit"
               class="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-400 text-slate-800 dark:text-slate-100 hover:text-rose-600 shadow-2xs hover:shadow-md hover:scale-105 active:scale-95 transition-all duration-150 cursor-pointer"
-              title="Reset sesi penelusuran & timer ke status awal (Khusus Super Admin)"
+              title="Reset sesi penelusuran & timer ke status awal (Khusus Admin)"
             >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -916,11 +916,6 @@
                         </h6>
                       </div>
                       <div class="flex items-center gap-1.5 flex-wrap">
-                        <span v-if="sec.refForm"
-                          class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border"
-                          :class="getProdTheme(flow).secRef">
-                          {{ sec.refForm }}
-                        </span>
                         <span v-if="sec.badge"
                           class="text-[10px] font-mono px-2 py-0.5 rounded font-semibold border"
                           :class="getProdTheme(flow).secBadge">
@@ -1422,10 +1417,6 @@
                           </span>
                         </button>
 
-                        <span v-if="sec.refForm"
-                          class="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-100/70 text-blue-950 font-semibold border border-blue-300">
-                          {{ sec.refForm }}
-                        </span>
                         <span v-if="sec.badge"
                           class="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-100/40 text-blue-900 font-semibold border border-blue-200">
                           {{ sec.badge }}
@@ -1583,10 +1574,6 @@
                             {{ sec.qcTable.rows.length }} Baris
                           </span>
                         </button>
-                        <span v-if="sec.refForm"
-                          class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100/70 text-amber-900 font-semibold border border-amber-300">
-                          {{ sec.refForm }}
-                        </span>
                         <span v-if="sec.badge"
                           class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold border border-slate-200">
                           {{ sec.badge }}

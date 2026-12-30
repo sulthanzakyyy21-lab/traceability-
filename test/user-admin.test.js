@@ -11,7 +11,7 @@ const pool = require('../server/db');
 const { JWT_SECRET } = require('../server/middleware/auth');
 const authRouter = require('../server/routes/auth');
 
-test('Kelola Akun Super Admin: hanya Admin yang berwenang, reset sandi (NIST 15 char + audit), hapus akun aman & rollback', async (t) => {
+test('Kelola Akun Super Admin: hanya Admin yang berwenang, reset sandi (min 8 char + audit), hapus akun aman & rollback', async (t) => {
   const users = new Map([
     [1, { id: 1, username: 'admin1', full_name: 'Admin', role: 'admin', job_level: null, department: 'IT', is_active: 1, password_hash: 'h1' }],
     [2, { id: 2, username: 'budi.prod', full_name: 'Budi', role: 'produksi', job_level: 'staff', department: 'PRODUKSI', is_active: 1, password_hash: 'h2' }],
@@ -89,7 +89,7 @@ test('Kelola Akun Super Admin: hanya Admin yang berwenang, reset sandi (NIST 15 
     assert.equal((await call(2, m, p, b)).status, 403, `Non-admin wajib 403 pada ${m} ${p}`);
   }
 
-  // Admin reset password rules: <15 chars rejected, self-reset rejected, rollback on audit fail, then success
+  // Admin reset password rules: <8 chars rejected, self-reset rejected, rollback on audit fail, then success
   assert.equal((await call(1, 'PATCH', '/users/2/reset-password', { newPassword: 'short' })).status, 400);
   assert.equal((await call(1, 'PATCH', '/users/1/reset-password', { newPassword: 'Kopi-Santos-2026!Valid' })).status, 400);
 
